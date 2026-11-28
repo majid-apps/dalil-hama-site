@@ -31,7 +31,7 @@ const SYNONYMS = {
   حلاق: 'حلاق', كوافيره: 'كوافير', صالون: 'حلاق', تكسي: 'تكسي', سرفيس: 'نقل', جوال: 'موبايل', خلوي: 'موبايل',
   تلفون: 'موبايل', لابتوب: 'كمبيوتر', محامي: 'محامي', مهندس: 'مهندس', سمان: 'بقاليه', بقال: 'بقاليه', ماركت: 'بقاليه',
   جامع: 'مسجد', مناوبه: 'صيدليه', مناوب: 'صيدليه', صراف: 'صرافه', حواله: 'حوالات', بنزين: 'محروقات', كازيه: 'محروقات', فندق: 'فندق', صيدلاني: 'صيدليه',
-  ميكانيكي: 'ميكانيك', تاكسي: 'تكسي', دكاتر: 'طبيب', اطباء: 'طبيب', اركيله: 'مقهى', اراكيل: 'مقهى',
+  ميكانيكي: 'ميكانيك', تاكسي: 'تكسي', مطعم: 'مطعم', طبيب: 'طبيب', مخبز: 'مخبز', مقهى: 'مقهى', مشفى: 'مشفى', مسجد: 'مسجد', دكاتر: 'طبيب', اطباء: 'طبيب', اركيله: 'مقهى', اراكيل: 'مقهى',
 };
 
 /** المرادف للكلمة كما كُتبت أو بعد التجذيع («السمان»، «سمانة»، «الكازية»...) */
@@ -75,10 +75,9 @@ export class SearchIndex {
     this.catTokens = cats.map((c) => ({
       id: c.i,
       // «عيادات وأطباء»: تُفهرس «أطباء» أيضاً من دون واو العطف
-      stems: [...new Set([
-        ...tokens(c.n).flatMap((t, j) => (j && t.length > 3 && t[0] === 'و' ? [t, t.slice(1)] : [t])),
-        ...tokens(c.k || ''),
-      ].map(stem))],
+      stems: [...new Set(tokens(c.n).flatMap((t, j) => (j && t.length > 3 && t[0] === 'و' ? [t, t.slice(1)] : [t])).map(stem))],
+      // الكلمات المخفية لا تُدخل نشاطاً في النتائج إلا للمرادفات المعرّفة في SYNONYMS («دكتور» ← طبيب): الشرط الصارم بقرار مجيد 28/11
+      kw: [...new Set(tokens(c.k || '').map(stem))],
     }));
     this.areaNames = areas.map((a) => ({ name: a.n, norm: normalize(a.n), stems: tokens(a.n).map(stem) }));
     // بلدات «ريف حماة»: نشاط حيّه بلدة ريفية لا يظهر في قوائم المدينة بل في بوابة الريف
@@ -129,10 +128,12 @@ export class SearchIndex {
     const catHits = stems.map((s, i) => {
       const set = new Set();
       const variants = new Set([s, origStems[i]]);
+      const useKw = !!synonym(terms[i]);
       for (const ct of this.catTokens) {
+        const xs = useKw ? [...ct.stems, ...ct.kw] : ct.stems;
         for (const v of variants) {
           if (v.length < 2) continue;
-          if (ct.stems.some((x) => x === v || (v.length >= 3 && x.startsWith(v)))) set.add(ct.id);
+          if (xs.some((x) => x === v || (v.length >= 3 && x.startsWith(v)))) set.add(ct.id);
         }
       }
       return set;
