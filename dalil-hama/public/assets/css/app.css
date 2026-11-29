@@ -515,3 +515,8 @@ select.input { appearance: none; -webkit-appearance: none; background-image: url
 .owner-box .ob-state .btn { margin-top: 4px; }
 .owner-box form { display: grid; gap: 10px; }
 .owner-box .input { font-size: 15px; }
+
+/* حملة الفجر في بطاقة المسجد */
+.btn-fajr { background: #1b3d86; color: #fff; }
+.btn-sahar { background: #6b3fb3; color: #fff; }
+.btn-fajr, .btn-sahar { flex: 1 1 0; justify-content: center; }

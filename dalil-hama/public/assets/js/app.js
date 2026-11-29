@@ -9,10 +9,16 @@ const ICONS = '/assets/img/icons.svg';
 const I = (name, cls = '') => `<svg class="ico ${cls}" aria-hidden="true"><use href="${ICONS}#${name}"/></svg>`;
 const $ = (s, r = document) => r.querySelector(s);
 
-// حملة «فرسان الفجر وحور السحر»: برنامج مستقل تماماً؛ زرّه في بطاقة المسجد فقط. اترك العنوان فارغاً فيختفي الزر.
-const FAJR_URL = '';
+// حملة «فرسان الفجر وحور السحر»: برنامج مستقل تماماً. في بطاقة المسجد يحلّ زرّاها محل «اتصال» و«واتساب».
+// FAJR_MOSQUES: أرقام المساجد المفعَّلة في البرنامج (أضف رقماً عند تفعيل مسجد)، أو null لإظهارهما لكل المساجد. FAJR_URL فارغ = مخفيان.
+const FAJR_URL = 'https://majid.cfd/fajr/';
+const FAJR_MOSQUES = [10426];
 const MOSQUE_CAT = /(^|\s)(مساجد|مسجد|جامع)(\s|$)/;
-const fajrHref = (it, cat) => (FAJR_URL && cat && MOSQUE_CAT.test(cat.n) ? `${FAJR_URL}?m=${it.i}&n=${encodeURIComponent(it.n || '')}` : '');
+function fajrButtons(it, cat) {
+  if (!FAJR_URL || !cat || !MOSQUE_CAT.test(cat.n) || (FAJR_MOSQUES && !FAJR_MOSQUES.includes(it.i))) return '';
+  const u = (c) => `${FAJR_URL}?m=${it.i}&c=${c}`;
+  return `<a class="btn btn-fajr" href="${u('boys')}" target="_blank" rel="noopener" data-act="fajr">🌅 فرسان الفجر</a><a class="btn btn-sahar" href="${u('girls')}" target="_blank" rel="noopener" data-act="sahar">🌙 حور السحر</a>`;
+}
 const CACHE_KEY = 'dh:data:v1';
 const FULL_SYNC_EVERY = 7 * 24 * 3600 * 1000;
 const PAGE = 36;
@@ -352,6 +358,7 @@ function splitName(n) {
 function card(it, terms = []) {
   const [title, sub] = splitName(it.n);
   const cat = catOf(it);
+  const fj = fajrButtons(it, cat);
   const phone = it.p && it.p[0];
   const wa = waNumber(it);
   const map = mapHref(it);
@@ -371,10 +378,9 @@ function card(it, terms = []) {
       <button class="fav" type="button" data-act="fav" aria-pressed="${state.favs.has(it.i)}" aria-label="المفضلة">${I('heart')}</button>
     </div>
     <div class="actions">
-      ${phone ? `<a class="btn btn-primary call" href="${telHref(phone)}" data-act="call" aria-label="اتصال">${I('phone', 'sm')}اتصال</a>`
-    : `<div class="no-phone"><span>بلا رقم</span><button type="button" data-act="addphone">أضف الرقم</button></div>`}
-      ${wa ? `<a class="btn btn-wa wa" href="${waHref(wa, waMsg(it, wa))}" target="_blank" rel="noopener" data-act="whatsapp" data-ph="${esc(wa)}">${I('wa', 'sm')}واتساب</a>` : ''}
-      ${fajrHref(it, cat) ? `<a class="btn btn-soft fajr" href="${esc(fajrHref(it, cat))}" target="_blank" rel="noopener" data-act="fajr">🌅 حملة الفجر</a>` : ''}
+      ${fj || (phone ? `<a class="btn btn-primary call" href="${telHref(phone)}" data-act="call" aria-label="اتصال">${I('phone', 'sm')}اتصال</a>`
+    : `<div class="no-phone"><span>بلا رقم</span><button type="button" data-act="addphone">أضف الرقم</button></div>`)}
+      ${fj ? '' : wa ? `<a class="btn btn-wa wa" href="${waHref(wa, waMsg(it, wa))}" target="_blank" rel="noopener" data-act="whatsapp" data-ph="${esc(wa)}">${I('wa', 'sm')}واتساب</a>` : ''}
       ${map ? `<a class="btn btn-soft map" href="${esc(map)}" target="_blank" rel="noopener" data-act="map">${I('pin', 'sm')}الموقع</a>` : ''}
       <button class="btn btn-soft share" type="button" data-act="share" aria-label="مشاركة">${I('share', 'sm')}</button>
       ${adminOn() ? `<a class="btn btn-soft" href="/admin/#edit/${it.i}" aria-label="تعديل في الإدارة" title="تعديل في الإدارة">${I('edit', 'sm')}</a>` : ''}
