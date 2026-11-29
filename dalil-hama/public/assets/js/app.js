@@ -10,9 +10,9 @@ const I = (name, cls = '') => `<svg class="ico ${cls}" aria-hidden="true"><use h
 const $ = (s, r = document) => r.querySelector(s);
 
 // حملة «فرسان الفجر وحور السحر»: برنامج مستقل تماماً. في بطاقة المسجد يحلّ زرّاها محل «اتصال» و«واتساب».
-// FAJR_MOSQUES: أرقام المساجد المفعَّلة في البرنامج (أضف رقماً عند تفعيل مسجد)، أو null لإظهارهما لكل المساجد. FAJR_URL فارغ = مخفيان.
+// FAJR_MOSQUES: أرقام المساجد المفعَّلة، أو null (الوضع الحالي منذ التعميم) لإظهارهما لكل المساجد. FAJR_URL فارغ = مخفيان.
 const FAJR_URL = 'https://majid.cfd/fajr/';
-const FAJR_MOSQUES = [10426];
+const FAJR_MOSQUES = null;
 const MOSQUE_CAT = /(^|\s)(مساجد|مسجد|جامع)(\s|$)/;
 function fajrButtons(it, cat) {
   if (!FAJR_URL || !cat || !MOSQUE_CAT.test(cat.n) || (FAJR_MOSQUES && !FAJR_MOSQUES.includes(it.i))) return '';
