@@ -8,6 +8,11 @@ import { SearchIndex, highlight, stem } from './search.js';
 const ICONS = '/assets/img/icons.svg';
 const I = (name, cls = '') => `<svg class="ico ${cls}" aria-hidden="true"><use href="${ICONS}#${name}"/></svg>`;
 const $ = (s, r = document) => r.querySelector(s);
+
+// حملة «فرسان الفجر وحور السحر»: برنامج مستقل تماماً؛ زرّه في بطاقة المسجد فقط. اترك العنوان فارغاً فيختفي الزر.
+const FAJR_URL = '';
+const MOSQUE_CAT = /(^|\s)(مساجد|مسجد|جامع)(\s|$)/;
+const fajrHref = (it, cat) => (FAJR_URL && cat && MOSQUE_CAT.test(cat.n) ? `${FAJR_URL}?m=${it.i}&n=${encodeURIComponent(it.n || '')}` : '');
 const CACHE_KEY = 'dh:data:v1';
 const FULL_SYNC_EVERY = 7 * 24 * 3600 * 1000;
 const PAGE = 36;
@@ -369,6 +374,7 @@ function card(it, terms = []) {
       ${phone ? `<a class="btn btn-primary call" href="${telHref(phone)}" data-act="call" aria-label="اتصال">${I('phone', 'sm')}اتصال</a>`
     : `<div class="no-phone"><span>بلا رقم</span><button type="button" data-act="addphone">أضف الرقم</button></div>`}
       ${wa ? `<a class="btn btn-wa wa" href="${waHref(wa, waMsg(it, wa))}" target="_blank" rel="noopener" data-act="whatsapp" data-ph="${esc(wa)}">${I('wa', 'sm')}واتساب</a>` : ''}
+      ${fajrHref(it, cat) ? `<a class="btn btn-soft fajr" href="${esc(fajrHref(it, cat))}" target="_blank" rel="noopener" data-act="fajr">🌅 حملة الفجر</a>` : ''}
       ${map ? `<a class="btn btn-soft map" href="${esc(map)}" target="_blank" rel="noopener" data-act="map">${I('pin', 'sm')}الموقع</a>` : ''}
       <button class="btn btn-soft share" type="button" data-act="share" aria-label="مشاركة">${I('share', 'sm')}</button>
       ${adminOn() ? `<a class="btn btn-soft" href="/admin/#edit/${it.i}" aria-label="تعديل في الإدارة" title="تعديل في الإدارة">${I('edit', 'sm')}</a>` : ''}
