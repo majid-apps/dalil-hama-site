@@ -522,18 +522,18 @@ select.input { appearance: none; -webkit-appearance: none; background-image: url
 .btn-sahar { background: #d9588f; }
 
 /* لافتة حملة الفجر: أعلى الواجهة، على خلفيتها نفسها وفي قلبها الناعورة (فاخرة) */
-.fajr-hero { position: relative; isolation: isolate; margin: 0 0 24px; padding: 6px 0 24px; text-align: center; color: #fff; border-bottom: 1px solid rgba(255,255,255,.16); }
+.fajr-hero { position: relative; isolation: isolate; margin: 0 0 16px; padding: 0 0 16px; text-align: center; color: #fff; border-bottom: 1px solid rgba(255,255,255,.16); }
 .fajr-noria { position: absolute; z-index: -1; left: 50%; top: 46%; width: 300px; height: 300px; margin: -150px 0 0 -150px; color: #f3d38a; opacity: .17; pointer-events: none; }
 .fajr-noria svg { width: 100%; height: 100%; animation: spin 140s linear infinite; }
-.fajr-hero b { display: block; font-size: clamp(25px, 7.2vw, 36px); line-height: 1.5; font-weight: 800; text-wrap: balance; text-shadow: 0 2px 24px rgba(226,182,90,.35); }
+.fajr-hero b { display: block; font-size: clamp(29px, 8.4vw, 42px); line-height: 1.4; font-weight: 800; text-wrap: balance; text-shadow: 0 2px 24px rgba(226,182,90,.35); }
 .fajr-hero b .g { background: linear-gradient(90deg, #fbe3a1, #e2b65a 55%, #fbe3a1); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; }
-.fajr-hero .orn { display: flex; align-items: center; gap: 12px; max-width: 300px; margin: 4px auto 6px; }
+.fajr-hero .orn { display: flex; align-items: center; gap: 12px; max-width: 300px; margin: 2px auto 4px; }
 .fajr-hero .orn i { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, #e2b65a); }
 .fajr-hero .orn i:last-child { background: linear-gradient(270deg, transparent, #e2b65a); }
 .fajr-hero .orn em { font-style: normal; color: #f3d38a; font-size: 14px; }
-.fajr-hero .fajr-sub { display: block; margin: 0 0 16px; font-size: 14.5px; color: #f6e5bd; }
+.fajr-hero .fajr-sub { display: block; margin: 0 0 12px; font-size: 16px; font-weight: 600; color: #f6e5bd; }
 .fajr-hero .btns { display: flex; gap: 12px; max-width: 460px; margin-inline: auto; }
-.fajr-hero .btn { position: relative; overflow: hidden; flex: 1 1 0; min-width: 0; justify-content: center; font-weight: 800; font-size: 17px; padding-block: 15px; white-space: nowrap; border-radius: 18px; border: 1.5px solid #e2b65a; color: #fff; }
+.fajr-hero .btn { position: relative; overflow: hidden; flex: 1 1 0; min-width: 0; justify-content: center; font-weight: 800; font-size: 19px; padding-block: 13px; white-space: nowrap; border-radius: 18px; border: 1.5px solid #e2b65a; color: #fff; }
 .fajr-hero .btn-fajr { background: linear-gradient(160deg, #2552b8, #0d2760); box-shadow: 0 16px 28px -16px #0b1f4a, inset 0 1px 0 rgba(255,255,255,.32); }
 .fajr-hero .btn-sahar { background: linear-gradient(160deg, #ec6aa3, #b53a76); box-shadow: 0 16px 28px -16px #b53a76, inset 0 1px 0 rgba(255,255,255,.34); }
 .fajr-hero .btn::after { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 38%, rgba(255,255,255,.26) 50%, transparent 62%); transform: translateX(-130%); animation: fajr-shine 5.5s ease-in-out infinite; pointer-events: none; }
