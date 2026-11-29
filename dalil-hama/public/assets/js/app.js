@@ -415,17 +415,22 @@ function renderChrome() {
   $('#announce').innerHTML = an && an.active && an.text
     ? `<div class="announce">${I('megaphone')}<div>${esc(an.text)}${safeUrl(an.link) ? ` <a class="lnk" href="${esc(safeUrl(an.link))}" target="_blank" rel="noopener" style="color:var(--brand);font-weight:700">التفاصيل</a>` : ''}</div></div>` : '';
   const c = state.settings.contact || {};
-  $('#socials').innerHTML = [
-    c.whatsapp && `<a href="${waHref(c.whatsapp)}" target="_blank" rel="noopener">${I('wa')}واتساب</a>`,
-    c.instagram && `<a href="https://instagram.com/${esc(c.instagram)}" target="_blank" rel="noopener">${I('ig')}إنستغرام</a>`,
-    /^\w{1,32}$/.test(c.x || '') && `<a href="https://x.com/${esc(c.x)}" target="_blank" rel="noopener">${I('xx')}إكس</a>`,
-    /^\w{3,64}$/.test(c.telegram || '') && `<a href="https://t.me/${esc(c.telegram)}" target="_blank" rel="noopener">${I('tg')}تلغرام</a>`,
-    safeUrl(c.facebook) && `<a href="${esc(safeUrl(c.facebook))}" target="_blank" rel="noopener">${I('fb')}فيسبوك</a>`,
-    safeUrl(c.wachannel) && `<a href="${esc(safeUrl(c.wachannel))}" target="_blank" rel="noopener" style="border-color:var(--brand);color:var(--brand);font-weight:700">${I('wa')}قناة الدليل على واتساب</a>`,
-    safeUrl(c.fbgroup) && `<a href="${esc(safeUrl(c.fbgroup))}" target="_blank" rel="noopener">${I('fb')}مجموعة الدليل على فيسبوك</a>`,
-    safeUrl(c.upscrolled) && `<a href="${esc(safeUrl(c.upscrolled))}" target="_blank" rel="noopener">${I('globe')}UpScrolled</a>`,
-    `<button type="button" data-act="share-site">${I('share')}شارك الدليل</button>`,
-  ].filter(Boolean).join('');
+  const ext = (href, cls, icon, label, sub = '') => `<a class="${cls}" href="${href}" target="_blank" rel="noopener"><span class="ico">${I(icon)}</span><span class="txt"><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span></a>`;
+  const big = [
+    safeUrl(c.wachannel) && ext(esc(safeUrl(c.wachannel)), 'soc-big wa', 'wa', 'قناة الدليل على واتساب', 'أحدث الأنشطة والمستجدات'),
+    safeUrl(c.fbgroup) && ext(esc(safeUrl(c.fbgroup)), 'soc-big fb', 'fb', 'مجموعة الدليل على فيسبوك', 'شاركنا وتابع أهل حماة'),
+  ].filter(Boolean);
+  const tiles = [
+    c.whatsapp && ext(waHref(c.whatsapp), 'soc-tile', 'wa', 'واتساب'),
+    c.instagram && ext(`https://instagram.com/${esc(c.instagram)}`, 'soc-tile', 'ig', 'إنستغرام'),
+    /^\w{1,32}$/.test(c.x || '') && ext(`https://x.com/${esc(c.x)}`, 'soc-tile', 'xx', 'إكس'),
+    /^\w{3,64}$/.test(c.telegram || '') && ext(`https://t.me/${esc(c.telegram)}`, 'soc-tile', 'tg', 'تلغرام'),
+    safeUrl(c.facebook) && ext(esc(safeUrl(c.facebook)), 'soc-tile', 'fb', 'فيسبوك'),
+    safeUrl(c.upscrolled) && ext(esc(safeUrl(c.upscrolled)), 'soc-tile', 'globe', 'UpScrolled'),
+  ].filter(Boolean);
+  $('#socials').innerHTML = (big.length ? `<div class="soc-bigs">${big.join('')}</div>` : '')
+    + (tiles.length ? `<div class="soc-tiles">${tiles.join('')}</div>` : '')
+    + `<button class="soc-share" type="button" data-act="share-site">${I('share')}شارك الدليل مع أصدقائك</button>`;
   updateFavDot();
   // معاينة الزائر (?preview=visitor): لا زر ولا أثر للإدارة إطلاقاً، كما يرى الزائر بالضبط؛ العودة من أيقونة تطبيق الإدارة (تُلغي المعاينة عند فتحها)
   if (adminOn() && !$('#admin-fab')) {
