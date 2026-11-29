@@ -2,9 +2,9 @@
 const VERSION = 'dh-v81';
 const SHELL = [
   '/',
-  '/assets/css/app.css?v=14',
+  '/assets/css/app.css?v=15',
   '/assets/js/theme.js?v=3',
-  '/assets/js/app.js?v=50',
+  '/assets/js/app.js?v=51',
   '/assets/js/core.js',
   '/assets/js/search.js',
   '/assets/js/config.js',
