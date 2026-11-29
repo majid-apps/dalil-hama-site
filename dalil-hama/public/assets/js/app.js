@@ -17,7 +17,7 @@ const MOSQUE_CAT = /(^|\s)(مساجد|مسجد|جامع)(\s|$)/;
 function fajrButtons(it, cat) {
   if (!FAJR_URL || !cat || !MOSQUE_CAT.test(cat.n) || (FAJR_MOSQUES && !FAJR_MOSQUES.includes(it.i))) return '';
   const u = (c) => `${FAJR_URL}?m=${it.i}&c=${c}`;
-  return `<a class="btn btn-fajr" href="${u('boys')}" target="_blank" rel="noopener" data-act="fajr">فرسان الفجر 🌅</a><a class="btn btn-sahar" href="${u('girls')}" target="_blank" rel="noopener" data-act="sahar">حور السحر 🌙</a>`;
+  return `<a class="btn btn-fajr" href="${u('boys')}" target="_blank" rel="noopener" data-act="fajr">فرسان الفجر 💪</a><a class="btn btn-sahar" href="${u('girls')}" target="_blank" rel="noopener" data-act="sahar">حور السحر 🌙</a>`;
 }
 const CACHE_KEY = 'dh:data:v1';
 const FULL_SYNC_EVERY = 7 * 24 * 3600 * 1000;
