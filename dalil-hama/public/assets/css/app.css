@@ -517,6 +517,6 @@ select.input { appearance: none; -webkit-appearance: none; background-image: url
 .owner-box .input { font-size: 15px; }
 
 /* حملة الفجر في بطاقة المسجد */
-.btn-fajr { background: #1b3d86; color: #fff; }
-.btn-sahar { background: #6b3fb3; color: #fff; }
-.btn-fajr, .btn-sahar { flex: 1 1 0; justify-content: center; }
+.btn-fajr, .btn-sahar { flex: 1 1 0; min-width: 0; justify-content: center; padding-inline: 8px; font-size: .9rem; white-space: nowrap; color: #fff; }
+.btn-fajr { background: #1b3d86; }
+.btn-sahar { background: #d9588f; }
