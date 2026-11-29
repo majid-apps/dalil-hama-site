@@ -541,6 +541,19 @@ function viewDiag(el) {
     <a class="btn btn-soft mt" href="#cands">رجوع</a></div>`;
 }
 
+// بحث داخل قوائم التصنيف والحي في نموذج التعديل: يُبقي الخيار المحدد ويُظهر ما يطابق الكتابة (كل كلمة يجب أن توجد)
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (!t || !t.classList || !t.classList.contains('sel-filter')) return;
+  const sel = t.parentElement.querySelector('select');
+  if (!sel) return;
+  if (!sel._all) sel._all = [...sel.options].map((o) => ({ v: o.value, t: o.textContent, h: normalize(o.textContent) }));
+  const cur = sel.value;
+  const words = normalize(t.value).split(' ').filter(Boolean);
+  sel.innerHTML = sel._all.filter((o) => o.v === cur || !words.length || words.every((w) => o.h.includes(w)))
+    .map((o) => `<option value="${esc(o.v)}"${o.v === cur ? ' selected' : ''}>${esc(o.t)}</option>`).join('');
+});
+
 // بعد حفظ أو حذف يستغرق وقتاً: لا تُعاد الشاشة إن انتقل المستخدم إلى غيرها (كانت تكتب فوق الشاشة الجديدة)
 const onView = (v) => (location.hash.slice(1).split('?')[0].split('/')[0] || 'dash') === v;
 
@@ -1834,12 +1847,12 @@ function editListing(id, preset = {}) {
   const body = `<form class="form" id="edit-form" novalidate>
     <div class="form-grid two">
       <label class="field full"><span>الاسم <i>*</i></span><input class="input" name="name" required maxlength="160" value="${esc(r.name)}"></label>
-      <label class="field"><span>التصنيف</span><select class="input" name="category_id"><option value="">بلا تصنيف</option>${A.cats.map((c) => `<option value="${c.id}"${r.category_id === c.id ? ' selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</select></label>
+      <label class="field"><span>التصنيف</span><input class="input sel-filter" type="search" autocomplete="off" placeholder="ابحث في التصنيفات…" aria-label="ابحث في التصنيفات" style="margin-bottom:6px"><select class="input" name="category_id"><option value="">بلا تصنيف</option>${A.cats.map((c) => `<option value="${c.id}"${r.category_id === c.id ? ' selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</select></label>
       <label class="field"><span>الحالة</span><select class="input" name="status">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${r.status === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
       <div class="field full"><span>الأرقام <em>(الأول هو الأساسي)</em></span><div class="phones-edit" id="phones">${phones.map((p) => phoneInput(p)).join('')}</div>
         <button class="btn btn-ghost" type="button" id="add-phone" style="justify-self:start">${I('plus', 'sm')}رقم آخر</button></div>
       <label class="field"><span>رقم واتساب مختلف <em>(اختياري)</em></span><input class="input" name="whatsapp" dir="ltr" value="${esc(r.whatsapp || '')}" placeholder="تلقائياً: أول رقم جوال"></label>
-      <label class="field"><span>الحي</span><select class="input" name="area"><option value="">—</option>${r.area && !A.areas.some((a) => a.name === r.area) ? `<option selected>${esc(r.area)}</option>` : ''}${A.areas.map((a) => `<option${r.area === a.name ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
+      <label class="field"><span>الحي</span><input class="input sel-filter" type="search" autocomplete="off" placeholder="ابحث في الأحياء…" aria-label="ابحث في الأحياء" style="margin-bottom:6px"><select class="input" name="area"><option value="">—</option>${r.area && !A.areas.some((a) => a.name === r.area) ? `<option selected>${esc(r.area)}</option>` : ''}${A.areas.map((a) => `<option${r.area === a.name ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
       <label class="field full"><span>العنوان</span><input class="input" name="address" maxlength="400" value="${esc(r.address || '')}"></label>
       <div class="field full"><span>رابط الخريطة</span><div style="display:flex;gap:8px"><input class="input" name="map_url" dir="ltr" maxlength="1200" value="${esc(r.map_url || '')}" style="flex:1"><button class="btn btn-soft" type="button" id="parse-map">استخراج الإحداثيات</button></div></div>
       <label class="field"><span>خط العرض</span><input class="input" name="lat" dir="ltr" inputmode="decimal" value="${r.lat ?? ''}"></label>
