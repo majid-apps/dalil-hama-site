@@ -1251,7 +1251,7 @@ async function copy(text, msg = 'تم النسخ') {
 
 function itemText(it) {
   const cat = catOf(it);
-  return [it.n, cat && cat.n, ...(it.p || []).map((p) => `📞 ${p}`), (it.d || it.a) && `📍 ${it.d || it.a}`, mapHref(it) && `🗺 ${mapHref(it)}`, safeUrl(it.s) && `🌐 ${safeUrl(it.s)}`].filter(Boolean).join('\n');
+  return [it.n, cat && cat.n, ...(it.p || []).map((p) => `📞 ${p}`), (it.d || it.a) && `📍 ${it.d || it.a}`, mapHref(it) && `🗺 ${mapHref(it)}`, safeUrl(it.s) && `🌐 ${safeUrl(it.s)}`, it.e && `📝 ${it.e}`].filter(Boolean).join('\n');
 }
 
 async function share(it) {
