@@ -494,7 +494,7 @@ function renderCats() {
     <input class="input" id="cat-filter" type="search" inputmode="search" autocomplete="off" aria-label="ابحث في التصنيفات" placeholder="ابحث في التصنيفات… (مثلاً: محامي، صيدلية، خردة)" style="margin-top:8px">
     <div class="cat-grid" id="cat-grid" style="margin-top:8px">${cats.map(catTile).join('')}</div>
     <p class="notice" id="cat-none" hidden>لا تصنيف بهذا الاسم. جرّب كلمة أخرى، أو اكتب ما تبحث عنه في خانة البحث أعلى الصفحة.</p>
-    <section class="section">${sectionHead('الأحياء')}<div class="filters" style="flex-wrap:wrap;overflow:visible;margin:0;padding:0">${areas.map((a) => `<a class="pill" href="/?a=${encodeURIComponent(a.n)}">${esc(a.n)} <small style="opacity:.6">${fmtNum(state.areaCounts.get(a.n))}</small></a>`).join('')}</div></section>`;
+    <section class="section">${sectionHead('الأحياء')}<input class="input" id="area-filter" type="search" inputmode="search" autocomplete="off" aria-label="ابحث في الأحياء" placeholder="ابحث في الأحياء… (مثلاً: الحاضر، القصور، 15 آذار)" style="margin-bottom:8px"><div class="filters" id="area-grid" style="flex-wrap:wrap;overflow:visible;margin:0;padding:0">${areas.map((a) => `<a class="pill" href="/?a=${encodeURIComponent(a.n)}">${esc(a.n)} <small style="opacity:.6">${fmtNum(state.areaCounts.get(a.n))}</small></a>`).join('')}</div></section>`;
 }
 
 function renderList(p, mode) {
@@ -1195,6 +1195,15 @@ document.addEventListener('input', (e) => {
     if (hit) shown++;
   });
   $('#cat-none').hidden = shown > 0;
+});
+// البحث في قائمة «الأحياء» بصفحة «كل التصنيفات»: يطابق اسم الحي (كل كلمة تكتبها يجب أن توجد)
+document.addEventListener('input', (e) => {
+  if (!e.target || e.target.id !== 'area-filter') return;
+  const words = normalize(e.target.value).split(' ').filter(Boolean);
+  document.querySelectorAll('#area-grid .pill').forEach((a) => {
+    const hay = normalize(a.childNodes[0] ? a.childNodes[0].textContent : '');
+    a.style.display = words.every((w) => hay.includes(w)) ? '' : 'none';
+  });
 });
 // يختفي تنبيه «لم يتغيّر شيء» مع أول تعديل
 document.addEventListener('input', (e) => {
