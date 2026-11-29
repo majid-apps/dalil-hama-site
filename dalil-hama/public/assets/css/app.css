@@ -521,10 +521,16 @@ select.input { appearance: none; -webkit-appearance: none; background-image: url
 .btn-fajr { background: #1b3d86; }
 .btn-sahar { background: #d9588f; }
 
-/* لافتة حملة الفجر داخل الواجهة العليا (تظهر قبل أي تمرير) */
-.fajr-hero { margin-top: 18px; padding: 14px 14px 12px; border-radius: 20px; text-align: center; color: #fff; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.28); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
-.fajr-hero b { display: block; font-size: 18px; line-height: 1.5; }
-.fajr-hero span { display: block; margin: 2px 0 10px; font-size: 13.5px; opacity: .92; }
-.fajr-hero .btns { display: flex; gap: 10px; }
-.fajr-hero .btn { flex: 1 1 0; min-width: 0; justify-content: center; font-weight: 800; white-space: nowrap; }
+/* لافتة حملة الفجر: أعلى الواجهة، على خلفيتها نفسها وفي قلبها الناعورة */
+.fajr-hero { position: relative; isolation: isolate; margin: 0 0 22px; padding: 4px 0 22px; text-align: center; color: #fff; border-bottom: 1px solid rgba(255,255,255,.16); }
+.fajr-noria { position: absolute; z-index: -1; left: 50%; top: 46%; width: 300px; height: 300px; margin: -150px 0 0 -150px; color: #f3d38a; opacity: .17; pointer-events: none; }
+.fajr-noria svg { width: 100%; height: 100%; animation: spin 140s linear infinite; }
+.fajr-hero b { display: block; font-size: clamp(25px, 7.2vw, 36px); line-height: 1.45; font-weight: 800; text-wrap: balance; }
+.fajr-hero b .g { background: linear-gradient(90deg, #f6d688, #e2b65a 60%, #f8e3ae); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.fajr-hero .fajr-sub { display: block; margin: 2px 0 14px; font-size: 14.5px; color: #f6e5bd; }
+.fajr-hero .btns { display: flex; gap: 10px; max-width: 440px; margin-inline: auto; }
+.fajr-hero .btn { flex: 1 1 0; min-width: 0; justify-content: center; font-weight: 800; font-size: 16px; padding-block: 13px; white-space: nowrap; border-radius: 16px; }
+.fajr-hero .btn-fajr { box-shadow: 0 10px 22px -12px #1b3d86, inset 0 0 0 1px rgba(255,255,255,.4); }
+.fajr-hero .btn-sahar { box-shadow: 0 10px 22px -12px #d9588f; }
 .compact .fajr-hero { display: none; }
+@media (prefers-reduced-motion: reduce) { .fajr-noria svg { animation: none; } }
