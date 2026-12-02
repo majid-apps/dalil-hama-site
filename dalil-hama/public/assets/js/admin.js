@@ -1873,7 +1873,7 @@ function editListing(id, preset = {}) {
     ${id ? `<details><summary class="muted" style="cursor:pointer">سجل التعديلات على هذا النشاط</summary><ul class="audit mt" id="audit"><li class="muted">جارٍ التحميل…</li></ul></details>` : ''}
     <div class="form-foot">
       <button class="btn btn-primary" type="submit">${I('check', 'sm')}حفظ</button>
-      ${id ? `<a class="btn btn-soft" href="/?l=${id}" target="_blank">${I('eye', 'sm')}عرض</a><button class="btn btn-soft" type="button" id="merge-btn">${I('merge', 'sm')}دمج</button>${(r.phones || []).length ? `<button class="btn btn-soft" type="button" id="excl-btn">${I('x', 'sm')}استبعاد رقم نهائياً</button>` : ''}<button class="btn btn-danger" type="button" id="del-btn" aria-label="حذف">${I('trash', 'sm')}</button>` : ''}
+      ${id ? `<a class="btn btn-soft" href="/?l=${id}" target="_blank">${I('eye', 'sm')}عرض</a><button class="btn btn-soft" type="button" id="merge-btn">${I('merge', 'sm')}دمج</button>${(r.phones || []).length ? `<button class="btn btn-soft" type="button" id="excl-btn">${I('x', 'sm')}استبعاد رقم نهائياً</button><button class="btn btn-soft" type="button" id="keeplink-btn">🔗 رابط مدير مساعد</button>` : ''}<button class="btn btn-danger" type="button" id="del-btn" aria-label="حذف">${I('trash', 'sm')}</button>` : ''}
     </div>
   </form>`;
   const sh = openSheet(id ? `تعديل: ${esc(r.name)}` : 'نشاط جديد', body);
@@ -1897,6 +1897,17 @@ function editListing(id, preset = {}) {
     }).catch(() => {});
     const exb = sh.querySelector('#excl-btn');
     if (exb) exb.onclick = () => excludeListing(r, () => { closeSheet(); route(); });
+    // رابط إدارة هذه البطاقة وحدها لشخص آخر (سنة، بلا حذف البطاقة): migration 0024
+    const klb = sh.querySelector('#keeplink-btn');
+    if (klb) klb.onclick = async () => {
+      if (!(await confirmBox(`إنشاء رابط يعدّل به شخص آخر بطاقة «${esc(r.name)}» وحدها لمدة سنة؟ لا يستطيع حذف البطاقة، ويبقى رابطك للإدارة كما هو.`, { ok: 'إنشاء الرابط' }))) return;
+      const tok = ownerToken();
+      const link = ownerLink(tok);
+      try {
+        await api('/rest/v1/rpc/admin_owner_link', { method: 'POST', body: { p_listing: id, p_phone: (r.phones || [])[0], p_token: tok, p_days: 365, p_keep: true } });
+      } catch (err) { toast(`لم يُنشأ الرابط: ${errMsg(err)}`, true); return; }
+      try { await navigator.clipboard.writeText(link); toast('نُسخ الرابط ✓ أرسله لصاحبه'); } catch { window.prompt('انسخ الرابط وأرسله لصاحبه:', link); }
+    };
     sh.querySelector('#del-btn').onclick = async () => {
       if (!(await confirmBox(`حذف «${esc(r.name)}» نهائياً؟ يمكنك بدلاً من ذلك تغيير حالته إلى «مخفي».`, { ok: 'حذف نهائي', danger: true }))) return;
       try { await rest(`listings?id=eq.${id}`, { method: 'DELETE' }); removeLocal(id); closeSheet(); toast('تم الحذف'); refreshStats(); route(); } catch (err) { toast(errMsg(err), true); }

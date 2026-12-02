@@ -18,6 +18,7 @@ const ERR = {
   description: 'النبذة طويلة جداً (600 حرف كحد أقصى).',
   phone: 'الرقم غير صالح.',
   phone_excluded: 'هذا الرقم مستبعد من الدليل ولا يمكن استعماله.',
+  keep_card: 'هذا الرابط لإدارة البطاقة فقط، ولا يحذف البطاقة ولا رقمها الوحيد. للحذف تواصلوا معنا.',
   details: 'اكتبوا رسالة أوضح (5 أحرف على الأقل).',
 };
 let info = null;
@@ -38,7 +39,9 @@ function head() {
 const tools = () => `<div class="o-acts">
       <button class="btn btn-soft btn-lg" type="button" data-act="edit">✏️ تعديل البيانات</button>
       <button class="btn btn-soft btn-lg" type="button" data-act="report">🚩 إبلاغ برسالة</button>
-      ${info.others > 0
+      ${info.keep
+    ? (info.others > 0 ? '<button class="btn btn-soft btn-lg" type="button" data-act="ask-reject-phone">🗑 الرقم خطأ — احذفوا هذا الرقم فقط</button>' : '')
+    : info.others > 0
     ? `<button class="btn btn-soft btn-lg" type="button" data-act="ask-reject-phone">🗑 الرقم خطأ — احذفوا هذا الرقم فقط</button>
       <button class="btn btn-soft btn-lg" type="button" data-act="ask-reject-card">🗑 حذف البطاقة كاملة</button>`
     : '<button class="btn btn-soft btn-lg" type="button" data-act="ask-reject-phone">🗑 الرقم خطأ / حذف البطاقة</button>'}</div>`;
