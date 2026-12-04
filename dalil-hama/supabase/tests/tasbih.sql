@@ -60,6 +60,7 @@ select tt.ok(j -> 'me' = 'null'::jsonb and j -> 'board' = 'null'::jsonb and j ->
 select tt.ok(abs((j ->> 'now')::bigint - floor(extract(epoch from clock_timestamp()) * 1000)) < 60000, 'now بالملي ثانية') from tt.v where k = 'r0';
 
 select tt.ok(public.tasbih_claim('dev_aaaaaa1', 'أحمد') = '{"ok": true, "name": "أحمد"}', 'تسجيل اسم جديد');
+select tt.ok(public.tasbih_sync() -> 'active' = '[]', 'التسجيل وحده لا يجعل الاسم نشطاً');
 select tt.ok(public.tasbih_claim('dev_aaaaaa1', E'أحمد\u200B') = '{"ok": true, "name": "أحمد"}', 'الجهاز نفسه يعيد تسجيله (ولو بمحرف خفي)');
 select tt.ok(public.tasbih_claim('dev_bbbbbb2', 'أحمد') ->> 'error' = 'taken', 'جهاز آخر: الاسم محجوز');
 select tt.ok(public.tasbih_claim('x', 'خالد') ->> 'error' = 'device', 'جهاز غير صالح');
@@ -75,6 +76,9 @@ insert into tt.v select 'r2', public.tasbih_sync('dev_aaaaaa1', 'أحمد', '[{"
 select tt.ok(j -> 'done' = '["a1","a2"]' and j -> 'bad' = '[]', 'حُسبت العمليتان') from tt.v where k = 'r2';
 select tt.ok(j -> 'me' @> '{"name":"أحمد","own":true,"week":15,"manual":5,"all":15}' and (j ->> 'total')::bigint = 15, 'الرصيد بعد العمليات') from tt.v where k = 'r2';
 select tt.ok(j -> 'board' = '[["أحمد",15]]', 'قائمة الأوائل') from tt.v where k = 'r2';
+select tt.ok(j -> 'active' = '[]', 'active لا يذكر صاحب الطلب') from tt.v where k = 'r2';
+select tt.ok(public.tasbih_sync('dev_cccccc3', 'سعيد') -> 'active' = '["أحمد"]', 'active: من حُسبت له عملية الآن');
+select tt.ok(public.tasbih_sync() -> 'active' = '["أحمد"]', 'active للزائر بلا اسم');
 insert into tt.v select 'r3', public.tasbih_sync('dev_aaaaaa1', 'أحمد', '[{"id":"a1","n":10},{"id":"a2","n":5,"m":1}]');
 select tt.ok(j -> 'done' = '["a1","a2"]' and (j ->> 'total')::bigint = 15 and (j #>> '{me,week}')::int = 15 and j -> 'board' = 'null', 'إعادة الإرسال لا تكرر الحساب') from tt.v where k = 'r3';
 

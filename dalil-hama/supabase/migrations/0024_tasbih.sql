@@ -15,8 +15,9 @@ create table if not exists tasbih.names (
   name        text primary key check (char_length(name) between 1 and 30),
   device      text,                      -- SHA-256 لمعرّف الجهاز؛ null: حرّره المدير فيأخذه أول جهاز يطلبه
   created_at  timestamptz not null default now(),
-  last_active timestamptz
+  last_active timestamptz                -- آخر عملية حُسبت له (لا التسجيل)
 );
+create index if not exists names_active on tasbih.names (last_active desc);
 
 create table if not exists tasbih.weeks (
   week   date   not null,                -- سبت بداية الأسبوع بتوقيت دمشق
@@ -54,7 +55,7 @@ insert into tasbih.settings (k, v) values
 on conflict (k) do nothing;
 
 insert into private.rate_limits (kind, max_hits) values
-  ('tasbih', 20000),         -- في كل 10 دقائق لكل عنوان: مشتركو سوريا خلف عنوان واحد، والصفحة تستطلع كل 15–45 ثانية
+  ('tasbih', 30000),         -- في كل 10 دقائق لكل عنوان: مشتركو سوريا خلف عنوان واحد، والصفحة تستطلع كل 12–25 ثانية وترسل كل ثانيتين أثناء الضغط
   ('tasbih_claim', 120)
 on conflict (kind) do nothing;
 
@@ -134,6 +135,7 @@ $$;
 -- نداء واحد لكل شيء: يرسل الجوال عملياته المعلقة (إن وُجدت) ويأخذ الأسبوع والعدّاد العام ورصيده والأوائل.
 -- p_ops: [{"id": "معرّف فريد", "n": العدد, "m": 1 للإضافة اليدوية}]؛ العملية تُحسب مرة واحدة ولو أُرسلت مرتين.
 -- done: ما حُسب (أو حُسب من قبل) فيحذفه الجوال. bad: ما رُفض نهائياً مع السبب (owner/limit/invalid).
+-- active: من حُسبت له عملية في آخر 40 ثانية («يصلي على النبي الآن»)؛ board (عند الطلب): أوائل الأسبوع.
 -- إن لم يكن الاسم مسجلاً (claim) تبقى العمليات عند الجوال حتى يسجله.
 create or replace function public.tasbih_sync(p_device text default null, p_name text default null,
                                               p_ops jsonb default '[]'::jsonb, p_board boolean default false)
@@ -159,7 +161,7 @@ declare
   td    date;
   tt    bigint;
 begin
-  if not tasbih.allow('tasbih', 20000) then return jsonb_build_object('error', 'rate'); end if;
+  if not tasbih.allow('tasbih', 30000) then return jsonb_build_object('error', 'rate'); end if;
   if nm is not null then
     select (x.device = dev) into own from tasbih.names x where x.name = nm;
   end if;
@@ -237,6 +239,10 @@ begin
                select jsonb_agg(jsonb_build_array(b.name, b.n) order by b.n desc, b.name)
                  from (select x.name, x.n from tasbih.weeks x where x.week = w and x.n > 0
                         order by x.n desc, x.name limit 200) b), '[]'::jsonb) end,
+    'active', coalesce((select jsonb_agg(a.name order by a.last_active desc)
+                          from (select x.name, x.last_active from tasbih.names x
+                                 where x.last_active > now() - interval '40 seconds' and x.name is distinct from nm
+                                 order by x.last_active desc limit 8) a), '[]'::jsonb),
     'claim', claim,
     'done', done,
     'bad', bad);
@@ -253,8 +259,8 @@ begin
   if not tasbih.allow('tasbih_claim', 120) then return jsonb_build_object('error', 'rate'); end if;
   if dev is null then return jsonb_build_object('error', 'device'); end if;
   if nm is null or char_length(nm) > 30 then return jsonb_build_object('error', 'name'); end if;
-  insert into tasbih.names as x (name, device, last_active) values (nm, dev, now())
-    on conflict (name) do update set device = excluded.device, last_active = now()
+  insert into tasbih.names as x (name, device) values (nm, dev)
+    on conflict (name) do update set device = excluded.device
       where x.device is null or x.device = excluded.device
     returning x.device into cur;
   if cur is null then return jsonb_build_object('error', 'taken', 'name', nm); end if;
