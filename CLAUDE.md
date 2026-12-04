@@ -9,6 +9,7 @@
 - السيرفر خاص (Hetzner) خلف Caddy، وقاعدته PostgreSQL محلية `dalil_hama` خلف PostgREST (`/rest/v1`) وGoTrue (`/auth/v1`).
   **لا يوجد Supabase ولا Render ولا كليبفورد**؛ لا تستخدم أدوات Supabase/Render MCP.
 - لا تملك جلسة Claude وصولاً للسيرفر: أي أمر على السيرفر أو القاعدة تعطيه لمجيد ليلصقه.
+  **استثناء:** إن لصق مجيد رمزاً مؤقتاً (`eyJ…`) في المحادثة وطلب إضافة رقم أو تحديث نشاط أو تصنيف، نفّذ ذلك بنفسك عبر REST على `https://dalil-hama.majid.cfd/rest/v1` (الوصفة والقواعد في `docs/START-HERE.md` القسم 4: ابحث أولاً، الجديد `pending`، لا تحفظ الرمز في ملف).
 
 ## النشر
 - السيرفر يسحب `dalil-hama/public` من فرع `main` هنا كل 10 دقائق (الإعداد في `/etc/dalil-hama-site/config`: `REPO=majid-apps/dalil-hama-site` و`BRANCH=main`).
