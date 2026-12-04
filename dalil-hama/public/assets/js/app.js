@@ -16,7 +16,7 @@ const FAJR_MOSQUES = null;
 const MOSQUE_CAT = /(^|\s)(مساجد|مسجد|جامع)(\s|$)/;
 function fajrButtons(it, cat) {
   if (!FAJR_URL || !cat || !MOSQUE_CAT.test(cat.n) || (FAJR_MOSQUES && !FAJR_MOSQUES.includes(it.i))) return '';
-  const u = (c) => `${FAJR_URL}?m=${it.i}&c=${c}`;
+  const u = (c) => `${FAJR_URL}?m=${it.i}&c=${c}&src=dalil`;   // src=dalil: الحملة تعدّ من انضمّ من الدليل
   return `<a class="btn btn-fajr" href="${u('boys')}" target="_blank" rel="noopener" data-act="fajr">💪 فرسان الفجر</a><a class="btn btn-sahar" href="${u('girls')}" target="_blank" rel="noopener" data-act="sahar">حُورُ السَّحَر 🌙</a>`;
 }
 const CACHE_KEY = 'dh:data:v1';
@@ -48,11 +48,16 @@ const waMsg = (it, ph = '') => {
     + `${location.origin}\n\nنشكر لكم حسن تعاونكم، ونتمنى لكم دوام التوفيق وسعة الرزق 🌹🤍`;
 };
 
+// sessionStorage قد يُمنع (تصفح خاص أو إعدادات المتصفح): لا يُعطّل نموذج الإبلاغ ولا تسجيل عامل الخدمة
+const ssGet = (k) => { try { return sessionStorage.getItem(k); } catch { return null; } };
+const ssSet = (k, v) => { try { if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch { /* ignore */ } };
+// أزرار الرئيسية السريعة: [رقم التصنيف، النص، آخر يوم يظهر فيه (اختياري، بتوقيت دمشق)].
+// بالرقم لا بالاسم: إعادة تسمية التصنيف من الإدارة لا تُخفي الزر (اختفى «موبايلات» هكذا).
 const QUICK = [
-  ['اليوم الوطني الطبي', 'اليوم الوطني الطبي'], ['صيدليات', 'صيدليات'], ['عيادات وأطباء', 'أطباء'], ['مستشفيات', 'مشافي'], ['عيادات أسنان', 'أسنان'],
-  ['مخابر وتحاليل', 'مخابر'], ['مطاعم', 'مطاعم'], ['سوبرماركت وبقاليات', 'سوبرماركت'], ['مخابز وحلويات', 'أفران وحلويات'],
-  ['موبايلات وإلكترونيات', 'موبايلات'], ['تجميل وحلاقة', 'حلاقة وتجميل'], ['صيانة سيارات', 'صيانة سيارات'], ['مدرسون ومعاهد', 'معاهد'],
-  ['خردة وشراء المستعمل', 'بطاريات كسر وخردة'],
+  [100, 'اليوم الوطني الطبي', '2026-12-08'], [4, 'صيدليات'], [2, 'أطباء'], [1, 'مشافي'], [3, 'أسنان'],
+  [5, 'مخابر'], [7, 'مطاعم'], [10, 'سوبرماركت'], [9, 'أفران وحلويات'],
+  [15, 'موبايلات'], [21, 'حلاقة وتجميل'], [22, 'صيانة سيارات'], [39, 'معاهد'],
+  [95, 'بطاريات كسر وخردة'],
 ];
 const REPORT_KINDS = [
   ['wrong_number', 'رقم خاطئ'], ['wrong_info', 'معلومات ناقصة أو خاطئة'], ['closed', 'مغلق نهائياً'],
@@ -417,9 +422,9 @@ function renderChrome() {
   const total = state.items.length;
   const nCats = state.cats.filter((c) => state.allCounts.get(c.i)).length;
   $('#hero-stats').innerHTML = `<span><b>${fmtNum(total)}</b> رقماً وعنواناً</span><span><b>${fmtNum(nCats)}</b> تصنيفاً</span><span>${state.hasRural ? 'حماة ونواحيها' : 'حماة حصراً'}</span>`;
-  const byName = new Map(state.cats.map((c) => [c.n, c]));
-  $('#quick').innerHTML = QUICK.map(([n, label]) => byName.get(n)).filter(Boolean)
-    .map((c) => `<a class="chip-hero" href="/?c=${c.i}" data-cat="${c.i}"><span aria-hidden="true">${c.ic}</span>${esc(QUICK.find((x) => x[0] === c.n)[1])}</a>`).join('')
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Damascus' });
+  $('#quick').innerHTML = QUICK.filter(([id, , until]) => (!until || today <= until) && state.catById.has(id) && state.allCounts.get(id))
+    .map(([id, label]) => { const c = state.catById.get(id); return `<a class="chip-hero" href="/?c=${c.i}" data-cat="${c.i}"><span aria-hidden="true">${c.ic}</span>${esc(label)}</a>`; }).join('')
     + (state.hasRural ? `<a class="chip-hero" href="/?v=rural" data-nav="rural"><span aria-hidden="true">🌾</span>نواحي حماة</a>` : '');
   $('#nav-rural').hidden = !state.hasRural;
   $('#foot-rural').hidden = !state.hasRural;
@@ -1017,6 +1022,7 @@ function openItem(id) {
     ? `<div class="phone-row"><div class="num"><bdi dir="ltr">${esc(formatPhone(wa))}</bdi><span class="kind">واتساب</span></div><a class="btn btn-wa" href="${waHref(wa, waMsg(it, wa))}" target="_blank" rel="noopener" data-act="whatsapp" data-ph="${esc(wa)}">${I('wa', 'sm')}مراسلة</a></div>` : '';
   const cur = new URL(location.href);
   const ownerBox = cur.searchParams.get('w') === '1' ? ownerBoxHtml(it, (cur.hash.match(/^#p=(\d{4,15})$/) || [])[1] || '') : '';
+  const fj = ownerBox ? '' : fajrButtons(it, cat);   // المسجد: زرّا الحملة في نافذته أيضاً (من رابط مشارَك أو نتيجة بحث)
   // رابط رسالة التوثيق (w=1): صاحب الرقم يرى بطاقته كما تظهر في الدليل ثم خياراته الثلاثة تحتها،
   // بلا أزرار الزائر (مفضلة، مشاركة، نسخ، إبلاغ، «هل هذا نشاطك؟») حتى لا تختلط بها
   const body = `<div data-id="${it.i}">
@@ -1029,6 +1035,7 @@ function openItem(id) {
     <div class="block"><p class="block-title">أرقام التواصل</p>
       ${phones || `<div class="no-phone" style="min-height:52px"><span>لا يوجد رقم لهذا النشاط بعد</span><button type="button" data-act="addphone">تعرفه؟ أضفه</button></div>`}${waExtra}
     </div>
+    ${fj ? `<div class="block"><p class="block-title">حملة الفجر في هذا المسجد</p><div style="display:flex;gap:8px">${fj}</div></div>` : ''}
     ${it.d || it.a || map ? `<div class="block"><p class="block-title">العنوان والموقع</p>
       <div class="info-row">${I('pin')}<div class="grow">${esc(it.d || (it.a ? `${isRural ? 'نواحي حماة' : 'حماة'}، ${it.a}` : 'الموقع على الخريطة'))}${d !== null ? `<div class="meta"><span class="dist">يبعد عنك ${fmtDistance(d)}</span></div>` : ''}</div>
       ${map ? `<a class="btn btn-soft" href="${esc(map)}" target="_blank" rel="noopener" data-act="map">${I('map', 'sm')}الخريطة</a>` : ''}</div></div>` : ''}
@@ -1128,8 +1135,8 @@ function openReport(hash) {
   const [kindKey, idStr] = hash.split('-');
   let picked = Number(idStr) || null;
   const addPhone = kindKey === 'addphone';
-  const defKind = addPhone ? 'wrong_info' : (sessionStorage.getItem('dh:rk') || 'wrong_number');
-  sessionStorage.removeItem('dh:rk');
+  const defKind = addPhone ? 'wrong_info' : (ssGet('dh:rk') || 'wrong_number');
+  ssSet('dh:rk', null);
   const body = `<form class="form" id="report-form" novalidate>
     <p style="margin:0;color:var(--ink-2)">${addPhone ? 'شكراً لمساعدتك! اكتب الرقم الصحيح وسنضيفه بعد التحقق.' : 'ساعدنا في إبقاء الدليل دقيقاً. نراجع كل بلاغ ونصحّح البيانات بسرعة.'}</p>
     <div class="field"><span>النشاط المعني</span><div id="pick-box"></div></div>
@@ -1335,7 +1342,7 @@ document.addEventListener('click', (e) => {
   if (actName === 'copy-all' && it) { e.preventDefault(); copy(itemText(it), 'تم نسخ معلومات النشاط'); return; }
   if (actName === 'report') {
     e.preventDefault();
-    if (act.dataset.kind) sessionStorage.setItem('dh:rk', act.dataset.kind);
+    if (act.dataset.kind) ssSet('dh:rk', act.dataset.kind);
     go({ l: null, hash: it ? `report-${it.i}` : 'report' }, { keep: true, push: !history.state?.sheet });
     return;
   }
@@ -1546,7 +1553,7 @@ $('#year').textContent = new Intl.NumberFormat('ar-SY-u-nu-latn', { useGrouping:
 
 history.replaceState({ idx: 0 }, '');
 loadData();
-if (!sessionStorage.getItem('dh:visit')) { sessionStorage.setItem('dh:visit', '1'); track(null, 'visit'); }
+if (!ssGet('dh:visit')) { ssSet('dh:visit', '1'); track(null, 'visit'); }
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }

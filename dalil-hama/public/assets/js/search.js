@@ -138,6 +138,17 @@ export class SearchIndex {
       }
       return set;
     });
+    // كلمات التصنيف المخفية لا تُدخل نشاطاً في النتائج إلا لمرادف (v1.15.24)، لكن تصنيفها يُقترح رابطاً «كل …» فوق النتائج
+    // («ميكانيك» → «كل صيانة سيارات»). للكلمة التي لم تطابق اسم تصنيف فقط، ولا أثر لها في الترتيب.
+    const kwHits = stems.map((s, i) => {
+      const set = new Set();
+      if (catHits[i].size || synonym(terms[i])) return set;
+      for (const v of new Set([s, origStems[i]])) {
+        if (v.length < 3) continue;
+        for (const ct of this.catTokens) if (ct.kw.some((x) => x === v || x.startsWith(v))) set.add(ct.id);
+      }
+      return set;
+    });
     const areaHits = origStems.map((s) => new Set(
       this.areaNames.filter((a) => s.length >= 3 && a.stems.some((x) => x.startsWith(s))).map((a) => a.name),
     ));
@@ -222,7 +233,7 @@ export class SearchIndex {
 
     scored.sort((a, b) => b[0] - a[0] || a[1].n.localeCompare(b[1].n, 'ar'));
     if (fuzzy && scored.length > 40) scored.length = 40;
-    const cats = [...new Set([...catHits, ...fuzzyCat].flatMap((s) => [...s]))].slice(0, 4);
+    const cats = [...new Set([...catHits, ...fuzzyCat, ...kwHits].flatMap((s) => [...s]))].slice(0, 4);
     // الأحياء التي تطابقها كل كلمات البحث («الحاضر»، «حي الحاضر») فقط، لا «سوق» وحدها
     const areas = areaHits.length ? [...areaHits[0]].filter((n) => areaHits.every((s) => s.has(n))).slice(0, 3) : [];
     return { results: scored.map((x) => x[1]), cats, areas, fuzzy, terms: origStems };
