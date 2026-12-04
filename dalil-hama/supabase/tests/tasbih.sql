@@ -1,0 +1,217 @@
+-- اختبار migration 0024 (المسبحة) على قاعدة تجريبية محلية فقط، لا على السيرفر.
+-- كل شيء داخل معاملة تُلغى في آخره (rollback)، ويطبع «ALL TASBIH TESTS PASSED» إن نجح.
+-- التشغيل (بعد تطبيق الـmigrations كلها على قاعدة dh_test):
+--   runuser -u postgres -- psql -X -q -d dh_test -f - < dalil-hama/supabase/tests/tasbih.sql
+\set ON_ERROR_STOP 1
+set client_min_messages = notice;
+begin;
+create schema tt;
+create function tt.ok(c boolean, m text) returns void language plpgsql as $$
+begin
+  if c is not true then raise exception 'FAIL: %', m; end if;
+  raise notice 'ok: %', m;
+end $$;
+create function tt.denied(q text) returns boolean language plpgsql as $$
+begin
+  execute q;
+  return false;
+exception when insufficient_privilege then return true;
+end $$;
+grant usage on schema tt to anon, authenticated;
+grant execute on all functions in schema tt to anon, authenticated;
+create table tt.v (k text primary key, j jsonb);
+grant all on tt.v to anon, authenticated;
+create view tt.weeks as select * from tasbih.weeks;
+create view tt.totals as select * from tasbih.totals;
+create view tt.names as select * from tasbih.names;
+create view tt.counter as select * from tasbih.counter;
+create view tt.similar_ok as select * from tasbih.similar_ok;
+create function tt.dh(p text) returns text language sql security definer as $$ select tasbih.device_hash(p) $$;
+grant select on all tables in schema tt to anon, authenticated;
+grant execute on all functions in schema tt to anon, authenticated;
+
+-- ───── الأسبوع ─────
+select tt.ok(tasbih.week_of('2026-12-04 20:59:00+00') = '2026-11-28', 'الجمعة 23:59 دمشق في أسبوع السبت السابق');
+select tt.ok(tasbih.week_of('2026-12-04 21:00:00+00') = '2026-12-05', 'منتصف ليل السبت بدمشق يبدأ أسبوعاً جديداً');
+select tt.ok(tasbih.saturday('2026-12-10') = '2026-12-05', 'saturday() للخميس');
+select tt.ok(tasbih.saturday('2026-12-05') = '2026-12-05', 'saturday() للسبت نفسه');
+select tt.ok(tasbih.fb_week_key('2026-01-03') = 'week_1_2026', 'أول سبت في السنة = الأسبوع 1');
+select tt.ok(tasbih.fb_week_key('2027-01-02') = 'week_1_2027', 'سبت 2/1/2027');
+
+-- ───── تنظيف الاسم والجهاز ─────
+select tt.ok(tasbih.clean_name(E'  أحمد\u200B\u200F\uFEFF  ') = 'أحمد', 'clean_name يحذف المحارف الخفية والمسافات');
+select tt.ok(tasbih.clean_name('a.b#c$d[e]f/g<h>"i''j`k&l') = 'a_b_c_d_e_f_g_h__i_j_k_l', 'clean_name يستبدل رموز المفاتيح وHTML');
+select tt.ok(tasbih.clean_name(E'\u200B ') is null, 'clean_name الفارغ = null');
+select tt.ok(tasbih.clean_name(E'a\tb') = 'ab', 'clean_name يحذف محارف التحكم');
+select tt.ok(tasbih.device_hash('dev_abc123') ~ '^[0-9a-f]{64}$', 'device_hash = sha256');
+select tt.ok(tasbih.device_hash('x') is null and tasbih.device_hash('a b c d e f') is null and tasbih.device_hash(null) is null, 'device_hash يرفض المعرّف غير الصالح');
+
+-- ───── الزائر (anon) ─────
+set role anon;
+select tt.ok(tt.denied('select 1 from tasbih.names'), 'anon لا يقرأ جداول المسبحة');
+select tt.ok(tt.denied('select tasbih.week_of()'), 'anon لا يستدعي دوال المخطط');
+select tt.ok(tt.denied('select public.admin_tasbih_overview(null)'), 'anon لا يستدعي دوال الإدارة');
+select tt.ok(tt.denied('select public.admin_tasbih_import(''{}'')'), 'anon لا يستورد');
+
+insert into tt.v select 'r0', public.tasbih_sync();
+select tt.ok(extract(isodow from (j #>> '{week,start}')::date) = 6, 'الأسبوع يبدأ السبت') from tt.v where k = 'r0';
+select tt.ok((j #>> '{week,end}')::date = (j #>> '{week,start}')::date + 6, 'وينتهي الجمعة') from tt.v where k = 'r0';
+select tt.ok(j -> 'me' = 'null'::jsonb and j -> 'board' = 'null'::jsonb and j -> 'claim' = 'false'::jsonb and (j ->> 'total')::bigint = 0, 'نداء فارغ') from tt.v where k = 'r0';
+select tt.ok(abs((j ->> 'now')::bigint - floor(extract(epoch from clock_timestamp()) * 1000)) < 60000, 'now بالملي ثانية') from tt.v where k = 'r0';
+
+select tt.ok(public.tasbih_claim('dev_aaaaaa1', 'أحمد') = '{"ok": true, "name": "أحمد"}', 'تسجيل اسم جديد');
+select tt.ok(public.tasbih_claim('dev_aaaaaa1', E'أحمد\u200B') = '{"ok": true, "name": "أحمد"}', 'الجهاز نفسه يعيد تسجيله (ولو بمحرف خفي)');
+select tt.ok(public.tasbih_claim('dev_bbbbbb2', 'أحمد') ->> 'error' = 'taken', 'جهاز آخر: الاسم محجوز');
+select tt.ok(public.tasbih_claim('x', 'خالد') ->> 'error' = 'device', 'جهاز غير صالح');
+select tt.ok(public.tasbih_claim('dev_bbbbbb2', ' ') ->> 'error' = 'name', 'اسم فارغ');
+select tt.ok(public.tasbih_claim('dev_bbbbbb2', repeat('ا', 31)) ->> 'error' = 'name', 'اسم أطول من 30');
+
+-- اسم غير مسجل مع عمليات: يطلب التسجيل ولا يحسب شيئاً
+insert into tt.v select 'r1', public.tasbih_sync('dev_cccccc3', 'سعيد', '[{"id":"s1","n":5}]');
+select tt.ok(j -> 'claim' = 'true'::jsonb and j -> 'done' = '[]'::jsonb and (j ->> 'total')::bigint = 0, 'claim:true قبل التسجيل') from tt.v where k = 'r1';
+
+-- العمليات وتكرارها
+insert into tt.v select 'r2', public.tasbih_sync('dev_aaaaaa1', 'أحمد', '[{"id":"a1","n":10},{"id":"a2","n":5,"m":1}]', true);
+select tt.ok(j -> 'done' = '["a1","a2"]' and j -> 'bad' = '[]', 'حُسبت العمليتان') from tt.v where k = 'r2';
+select tt.ok(j -> 'me' @> '{"name":"أحمد","own":true,"week":15,"manual":5,"all":15}' and (j ->> 'total')::bigint = 15, 'الرصيد بعد العمليات') from tt.v where k = 'r2';
+select tt.ok(j -> 'board' = '[["أحمد",15]]', 'قائمة الأوائل') from tt.v where k = 'r2';
+insert into tt.v select 'r3', public.tasbih_sync('dev_aaaaaa1', 'أحمد', '[{"id":"a1","n":10},{"id":"a2","n":5,"m":1}]');
+select tt.ok(j -> 'done' = '["a1","a2"]' and (j ->> 'total')::bigint = 15 and (j #>> '{me,week}')::int = 15 and j -> 'board' = 'null', 'إعادة الإرسال لا تكرر الحساب') from tt.v where k = 'r3';
+
+-- جهاز آخر يكتب باسم محجوز
+insert into tt.v select 'r4', public.tasbih_sync('dev_bbbbbb2', 'أحمد', '[{"id":"b1","n":7},{"id":"b2","n":1}]');
+select tt.ok(j -> 'bad' = '[{"id":"b1","why":"owner"},{"id":"b2","why":"owner"}]' and j #> '{me,own}' = 'false' and (j ->> 'total')::bigint = 15, 'المالك فقط يكتب') from tt.v where k = 'r4';
+
+-- غير صالحة
+insert into tt.v select 'r5', public.tasbih_sync('dev_aaaaaa1', 'أحمد', '[{"id":"i1","n":-1},{"id":"i2","n":"abc"},{"n":3},{"id":"i3","n":0},{"id":"i4","n":1.5}]');
+select tt.ok(jsonb_array_length(j -> 'bad') = 5 and not exists (select 1 from jsonb_array_elements(j -> 'bad') e where e ->> 'why' <> 'invalid') and (j ->> 'total')::bigint = 15, 'العمليات غير الصالحة تُرفض') from tt.v where k = 'r5';
+select tt.ok((public.tasbih_sync('dev_aaaaaa1', 'أحمد', '{"id":"x"}') ->> 'total')::bigint = 15, 'p_ops ليست مصفوفة: لا خطأ');
+
+-- الحد اليدوي الأسبوعي (99999)
+insert into tt.v select 'r6', public.tasbih_sync('dev_aaaaaa1', 'أحمد', '[{"id":"m1","n":99995,"m":1}]');
+select tt.ok(j -> 'bad' = '[{"id":"m1","why":"limit","left":99994}]', 'تجاوز الحد اليدوي مع المتبقي') from tt.v where k = 'r6';
+insert into tt.v select 'r7', public.tasbih_sync('dev_aaaaaa1', 'أحمد', '[{"id":"m2","n":99994,"m":true},{"id":"m3","n":1,"m":1}]');
+select tt.ok(j -> 'done' = '["m2"]' and j -> 'bad' = '[{"id":"m3","why":"limit","left":0}]' and (j #>> '{me,manual}')::bigint = 99999, 'الحد اليدوي بالضبط') from tt.v where k = 'r7';
+
+-- أكبر عملية وحد اليوم
+insert into tt.v select 'r8', public.tasbih_sync('dev_aaaaaa1', 'أحمد', '[{"id":"t0","n":20001}]');
+select tt.ok(j -> 'bad' = '[{"id":"t0","why":"limit"}]', 'op_max') from tt.v where k = 'r8';
+insert into tt.v select 'r9', public.tasbih_sync('dev_aaaaaa1', 'أحمد',
+  (select jsonb_agg(jsonb_build_object('id', 'd' || i, 'n', 20000)) from generate_series(1, 10) i));
+select tt.ok(jsonb_array_length(j -> 'done') = 9 and j -> 'bad' = '[{"id":"d10","why":"limit"}]', 'حد الضغطات اليومي 200000') from tt.v where k = 'r9';
+select tt.ok((public.tasbih_sync('dev_aaaaaa1', 'أحمد', '[{"id":"d11","n":5,"m":1}]') -> 'done') = '["d11"]', 'اليدوي لا يدخل في حد الضغطات')
+  where false;   -- (اليدوي بلغ حده أعلاه؛ يُفحص بعد تغيير الحد من الإدارة)
+
+-- 300 عملية على الأكثر في النداء
+select public.tasbih_claim('dev_dddddd4', 'كثير');
+insert into tt.v select 'r10', public.tasbih_sync('dev_dddddd4', 'كثير',
+  (select jsonb_agg(jsonb_build_object('id', 'k' || i, 'n', 1)) from generate_series(1, 305) i));
+select tt.ok(jsonb_array_length(j -> 'done') = 300 and (j #>> '{me,week}')::int = 300, '300 عملية في النداء الواحد') from tt.v where k = 'r10';
+
+-- ترتيب الأوائل
+select public.tasbih_claim('dev_cccccc3', 'سعيد');
+insert into tt.v select 'r11', public.tasbih_sync('dev_cccccc3', 'سعيد', '[{"id":"s1","n":5},{"id":"s2","n":295}]', true);
+select tt.ok(j -> 'board' -> 0 ->> 0 = 'أحمد' and j -> 'board' -> 1 = '["سعيد",300]' and j -> 'board' -> 2 = '["كثير",300]', 'الأوائل بالعدد ثم الاسم') from tt.v where k = 'r11';
+reset role;
+select tt.ok((select n from tasbih.counter) = 15 + 99994 + 180000 + 300 + 300, 'العدّاد العام = مجموع المقبول');
+select tt.ok((select taps_today from tasbih.totals where name = 'أحمد') = 180010, 'عدّاد ضغطات اليوم');
+
+-- ───── مستخدم مسجّل غير مدير ─────
+insert into auth.users (id, email) values ('11111111-1111-1111-1111-111111111111', 'a@x'), ('22222222-2222-2222-2222-222222222222', 'b@x');
+insert into public.admins (user_id, email, role) values ('11111111-1111-1111-1111-111111111111', 'a@x', 'owner');
+set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+set role authenticated;
+select tt.ok(not tt.denied('select 1') , 'جاهز');
+do $$ begin perform public.admin_tasbih_overview(null); raise exception 'FAIL: غير المدير دخل'; exception when insufficient_privilege then raise notice 'ok: غير المدير ممنوع'; end $$;
+select tt.ok(tt.denied('select 1 from tasbih.names'), 'authenticated لا يقرأ الجداول');
+reset role;
+
+-- ───── المدير ─────
+create temp table fb as select tasbih.fb_week_key(tasbih.week_of()) as wk, (tasbih.week_json(tasbih.week_of()) ->> 'num')::int as num;
+grant select on fb to authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+set role authenticated;
+insert into tt.v select 'o1', public.admin_tasbih_overview(null);
+select tt.ok(jsonb_array_length(j -> 'names') = 3 and j -> 'names' -> 0 ->> 'name' = 'أحمد' and (j -> 'names' -> 0 -> 'bound')::boolean
+             and (j -> 'names' -> 0 ->> 'week_manual')::bigint = 99999 and j -> 'week' = j -> 'current'
+             and jsonb_array_length(j -> 'weeks') = 1 and (j -> 'weeks' -> 0 ->> 'people')::int = 3
+             and j -> 'settings' = '{"op_max": 20000, "taps_day": 200000, "manual_week": 99999}', 'نظرة عامة') from tt.v where k = 'o1';
+select tt.ok((public.admin_tasbih_overview('2020-01-01') #>> '{week,start}') = '2019-12-28', 'نظرة على أسبوع قديم (السبت)');
+
+select public.admin_tasbih_adjust('سعيد', 100);
+select tt.ok((select n from tt.weeks where name = 'سعيد') = 400 and (select n from tt.totals where name = 'سعيد') = 400, 'إضافة من الإدارة');
+select public.admin_tasbih_adjust('أحمد', -300000, true, false, false);
+select tt.ok((select n from tt.weeks where name = 'أحمد') = 0 and (select manual from tt.weeks where name = 'أحمد') = 0
+             and (select n from tt.totals where name = 'أحمد') = 280009, 'الخصم لا ينزل تحت الصفر، وعلى الأسبوع وحده');
+do $$ begin perform public.admin_tasbih_adjust('مجهول', 5); raise exception 'FAIL'; exception when raise_exception then raise notice 'ok: اسم غير موجود'; end $$;
+
+select public.admin_tasbih_setting('manual_week', 500000);
+select tt.ok((public.tasbih_sync('dev_aaaaaa1', 'أحمد', '[{"id":"d11","n":5,"m":1}]') -> 'done') = '["d11"]', 'اليدوي لا يدخل في حد الضغطات');
+do $$ begin perform public.admin_tasbih_setting('manual_week', 0); raise exception 'FAIL'; exception when raise_exception then raise notice 'ok: قيمة صفر مرفوضة'; end $$;
+do $$ begin perform public.admin_tasbih_setting('wat', 5); raise exception 'FAIL'; exception when raise_exception then raise notice 'ok: إعداد مجهول'; end $$;
+
+select public.admin_tasbih_set_total(1000000);
+select tt.ok((select n from tt.counter) = 1000000, 'تعيين العدّاد العام');
+
+select tt.ok(public.admin_tasbih_rename('سعيد', 'سعيد أحمد') @> '{"merged":false}', 'إعادة تسمية');
+select tt.ok((select n from tt.weeks where name = 'سعيد أحمد') = 400 and not exists (select 1 from tt.names where name = 'سعيد'), 'الأرصدة تتبع الاسم');
+select tt.ok(public.admin_tasbih_rename('كثير', 'سعيد أحمد') @> '{"merged":true}', 'ضمّ اسم إلى موجود');
+select tt.ok((select n from tt.weeks where name = 'سعيد أحمد') = 700 and (select n from tt.totals where name = 'سعيد أحمد') = 700
+             and not exists (select 1 from tt.names where name = 'كثير'), 'الضم يجمع الأرصدة ويحذف القديم');
+
+select public.admin_tasbih_release('أحمد');
+reset role;
+select tt.ok(public.tasbih_claim('dev_bbbbbb2', 'أحمد') = '{"ok": true, "name": "أحمد"}', 'بعد التحرير يأخذه الجهاز الجديد');
+select tt.ok(public.tasbih_sync('dev_aaaaaa1', 'أحمد') #> '{me,own}' = 'false', 'والجهاز القديم لم يعد مالكاً');
+set role authenticated;
+
+select public.admin_tasbih_similar_ok('أحمد|احمد');
+select tt.ok(public.admin_tasbih_overview() -> 'similar_ok' = '["أحمد|احمد"]', 'استثناء التشابه');
+select public.admin_tasbih_similar_ok('أحمد|احمد', false);
+select tt.ok(public.admin_tasbih_overview() -> 'similar_ok' = '[]', 'إلغاء الاستثناء');
+
+select public.admin_tasbih_delete('سعيد أحمد', true);
+select tt.ok((select n from tt.counter) = 1000000 - 700 and not exists (select 1 from tt.weeks where name = 'سعيد أحمد'), 'الحذف مع الخصم من العدّاد');
+
+-- ───── الاستيراد من Firebase (بالفرق) ─────
+insert into tt.v select 'fb1', jsonb_build_object(
+  'nameOwners', jsonb_build_object('عمر', jsonb_build_object('deviceId', 'dev_ffffff9', 'lastActive', 1764800000000), 'a.b', jsonb_build_object('deviceId', 'dev_gggggg0')),
+  'allTimeTotals', '{"عمر": 1000, "يوسف": 50, "a.b": 3}'::jsonb,
+  'allTimeManualTotals', '{"عمر": 200}'::jsonb,
+  'leaderboard', jsonb_build_object(wk, '{"عمر": 300, "يوسف": 20}'::jsonb, 'week_1_1999', '{"عمر": 999999}'::jsonb),
+  'weeklyManualAdditions', jsonb_build_object(wk, '{"عمر": 100}'::jsonb),
+  'totalCount', 5000,
+  'similarityExceptions', '{"x|y": true, "z|w": false}'::jsonb) from fb;
+insert into tt.v select 'i1', public.admin_tasbih_import((select j from tt.v where k = 'fb1'));
+select tt.ok(j @> '{"names_new":2,"all_added":1053,"week_added":320,"total_added":5000}', 'الاستيراد الأول') from tt.v where k = 'i1';
+select tt.ok((select n from tt.totals where name = 'عمر') = 1000 and (select manual from tt.totals where name = 'عمر') = 200
+             and (select n from tt.weeks where name = 'عمر') = 300 and (select manual from tt.weeks where name = 'عمر') = 100
+             and exists (select 1 from tt.names where name = 'a_b' and device = tt.dh('dev_gggggg0'))
+             and (select last_active from tt.names where name = 'عمر') = to_timestamp(1764800000)
+             and exists (select 1 from tt.similar_ok where k = 'x|y') and not exists (select 1 from tt.similar_ok where k = 'z|w'), 'ما استُورد');
+insert into tt.v select 'i2', public.admin_tasbih_import((select j from tt.v where k = 'fb1'));
+select tt.ok(j @> '{"names_new":0,"all_added":0,"week_added":0,"total_added":0}', 'الاستيراد الثاني لا يكرر') from tt.v where k = 'i2';
+insert into tt.v select 'i3', public.admin_tasbih_import(jsonb_set(jsonb_set((select j from tt.v where k = 'fb1'), '{allTimeTotals,عمر}', '1100'), '{totalCount}', '5100'));
+select tt.ok(j @> '{"all_added":100,"week_added":0,"total_added":100}', 'الاستيراد الثالث يضيف الفرق فقط') from tt.v where k = 'i3';
+reset role;
+select tt.ok((select n from tt.totals where name = 'عمر') = 1100, 'الفرق أُضيف');
+-- عمر مربوط بجهازه القديم: يكتب من التطبيق الجديد بالمعرّف نفسه
+select tt.ok(public.tasbih_sync('dev_ffffff9', 'عمر') #> '{me,own}' = 'true', 'الاسم المستورد لجهازه');
+set role authenticated;
+do $$ begin perform public.admin_tasbih_import('[]'); raise exception 'FAIL'; exception when raise_exception then raise notice 'ok: ملف غير صالح'; end $$;
+reset role;
+
+-- ───── حد المعدل ─────
+delete from tasbih.hits;
+update private.rate_limits set max_hits = 2 where kind = 'tasbih_claim';
+create temp table st as select coalesce((select count from public.daily_stats where day = current_date and kind = 'rate'), 0) as c;
+select public.tasbih_claim('dev_hhhhhh1', 'ح1'), public.tasbih_claim('dev_hhhhhh1', 'ح1');
+select tt.ok(public.tasbih_claim('dev_hhhhhh1', 'ح1') = '{"error": "rate"}', 'الحد يرفض الطلب الثالث');
+select tt.ok(public.tasbih_claim('dev_hhhhhh1', 'ح1') = '{"error": "rate"}', 'والرابع');
+select tt.ok((select count from public.daily_stats where day = current_date and kind = 'rate') = (select c from st) + 1, 'يُعدّ المرفوض مرة في النافذة');
+select tt.ok(public.tasbih_sync() ? 'week', 'حد المزامنة مستقل');
+
+select tt.ok((select count(*) from pg_proc p join pg_namespace s on s.oid = p.pronamespace
+               where s.nspname = 'public' and p.proname like '%tasbih%' and has_function_privilege('anon', p.oid, 'execute')) = 2, 'anon ينفّذ دالتين فقط');
+rollback;
+\echo ALL TASBIH TESTS PASSED

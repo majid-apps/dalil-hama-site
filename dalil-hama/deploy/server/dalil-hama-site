@@ -57,6 +57,10 @@ GEN=$BASE/generated
 HBA_LINE="host $DB,${DB}_new authenticator,supabase_auth_admin 127.0.0.1/32 scram-sha-256"
 PGRST_VERSION=v13.0.7
 AUTH_VERSION=v2.197.0
+# مواقع أخرى تستدعي واجهة البيانات من المتصفح (CORS): مسبحة جامع عبد الرحمن بن عوف على GitHub Pages،
+# و«null» لتطبيقها على أندرويد (يفتح صفحته من file://). دوالها العامة (tasbih_sync وtasbih_claim) بلا تسجيل دخول،
+# والإدارة برمز في الترويسة لا بكعكة، فلا يكشف هذا شيئاً.
+API_ORIGINS="https://aposamir.github.io,null"
 # بصمات الملفات الرسمية (x86_64 ثم aarch64)
 PGRST_SHA_X86=4153f81ccc40e7b735edc89cd84b49da25ba27eb37d57c7f6a82c9005a0b762b
 PGRST_SHA_ARM=ded5ac7f15f6655df4bb8911e5d3f50500b26d95e150e6f48009f0dfc1df6748
@@ -1082,7 +1086,7 @@ jwt-aud = "authenticated"
 openapi-mode = "disabled"
 server-host = "127.0.0.1"
 server-port = $API_PORT
-server-cors-allowed-origins = "https://$HOST"
+server-cors-allowed-origins = "https://$HOST,$API_ORIGINS"
 log-level = "warn"
 EOF
   gotrue_env > "$ETC/auth.env.new"
