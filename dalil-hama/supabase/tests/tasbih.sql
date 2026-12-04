@@ -8,6 +8,7 @@ begin;
 -- يبدأ من مسبحة فارغة (داخل المعاملة، فلا يمسّ ما في القاعدة)
 truncate tasbih.names, tasbih.weeks, tasbih.totals, tasbih.ops, tasbih.hits, tasbih.fb_base, tasbih.similar_ok, tasbih.renamed;
 update tasbih.counter set n = 0;
+update tasbih.settings set v = case k when 'manual_week' then 99999 when 'op_max' then 20000 when 'taps_day' then 200000 else v end;
 create schema tt;
 create function tt.ok(c boolean, m text) returns void language plpgsql as $$
 begin
@@ -56,6 +57,7 @@ select tt.ok(tt.denied('select 1 from tasbih.names'), 'anon لا يقرأ جدا
 select tt.ok(tt.denied('select tasbih.week_of()'), 'anon لا يستدعي دوال المخطط');
 select tt.ok(tt.denied('select public.admin_tasbih_overview(null)'), 'anon لا يستدعي دوال الإدارة');
 select tt.ok(tt.denied('select public.admin_tasbih_import(''{}'')'), 'anon لا يستورد');
+select tt.ok(tt.denied('select public.admin_tasbih_export()'), 'anon لا يصدّر');
 
 insert into tt.v select 'r0', public.tasbih_sync();
 select tt.ok(extract(isodow from (j #>> '{week,start}')::date) = 6, 'الأسبوع يبدأ السبت') from tt.v where k = 'r0';
@@ -228,6 +230,11 @@ select tt.ok((select n from tt.totals where name = 'عمر') = 1100, 'الفرق
 select tt.ok(public.tasbih_sync('dev_ffffff9', 'عمر') #> '{me,own}' = 'true', 'الاسم المستورد لجهازه');
 set role authenticated;
 do $$ begin perform public.admin_tasbih_import('[]'); raise exception 'FAIL'; exception when raise_exception then raise notice 'ok: ملف غير صالح'; end $$;
+insert into tt.v select 'x1', public.admin_tasbih_export();
+select tt.ok(jsonb_array_length(j -> 'names') = (select count(*) from tt.names) and jsonb_array_length(j -> 'weeks') = (select count(*) from tt.weeks)
+             and (j ->> 'counter')::bigint = (select n from tt.counter) and j -> 'settings' ? 'manual_week'
+             and j -> 'renamed' @> '[{"old":"يوسف","new":"يوسف أحمد"}]' and jsonb_array_length(j -> 'fb_base') > 0
+             and j #>> '{names,0,device}' is not null and not (j ? 'ops'), 'التصدير للنسخة الكاملة') from tt.v where k = 'x1';
 reset role;
 
 -- ───── حد المعدل ─────

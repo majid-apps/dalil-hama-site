@@ -455,6 +455,7 @@ const VIEWS = [
   ['io', 'استيراد وتصدير', 'download'],
   ['excl', 'الأرقام المستبعدة', 'x'],
   ['log', 'سجل التعديلات', 'history'],
+  ['tasbih', 'المسبحة', 'heart'],
   ['settings', 'الإعدادات', 'settings'],
 ];
 
@@ -466,7 +467,7 @@ const TABS = [
   ['listings', 'البرنامج العام', 'list'],
   ['preview', 'المعاينة', 'eye'],
 ];
-const TAB_OF = { quality: 'dash', cats: 'dash', areas: 'dash', io: 'dash', excl: 'dash', log: 'dash', settings: 'dash' };
+const TAB_OF = { quality: 'dash', cats: 'dash', areas: 'dash', io: 'dash', excl: 'dash', log: 'dash', tasbih: 'dash', settings: 'dash' };
 const ALIAS = { pending: ['inbox', 'req'], reports: ['inbox', 'rep'] };
 
 function renderShell() {
@@ -571,7 +572,7 @@ function route() {
   $$('#tabbar a').forEach((a) => (a.dataset.tab === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   $('#title').textContent = def[1];
   $('#bar-actions').innerHTML = '';
-  const fn = { dash: viewDash, cands: viewCands, inbox: viewInbox, listings: viewListings, quality: viewQuality, cats: viewCats, areas: viewAreas, io: viewIO, excl: viewExcluded, log: viewLog, settings: viewSettings }[def[0]];
+  const fn = { dash: viewDash, cands: viewCands, inbox: viewInbox, listings: viewListings, quality: viewQuality, cats: viewCats, areas: viewAreas, io: viewIO, excl: viewExcluded, log: viewLog, tasbih: viewTasbih, settings: viewSettings }[def[0]];
   window.scrollTo(0, 0);
   fn($('#content'));
   if (dl) {
@@ -833,7 +834,7 @@ function viewDash(el) {
     </div>
     <div class="more-links">
       <a href="#quality">${I('check')}جودة البيانات</a><a href="#cats">${I('grid')}التصنيفات</a><a href="#areas">${I('pin')}الأحياء</a>
-      <a href="#io">${I('download')}استيراد وتصدير</a><a href="#excl">${I('x')}الأرقام المستبعدة</a><a href="#log">${I('history')}سجل التعديلات</a><a href="#settings">${I('settings')}الإعدادات</a>
+      <a href="#io">${I('download')}استيراد وتصدير</a><a href="#excl">${I('x')}الأرقام المستبعدة</a><a href="#log">${I('history')}سجل التعديلات</a><a href="#tasbih">${I('heart')}المسبحة</a><a href="#settings">${I('settings')}الإعدادات</a>
     </div>
     <div class="kpis">
       <a class="kpi good" href="#listings"><small>منشور</small><b>${fmtNum(s.approved)}</b></a>
@@ -2437,6 +2438,10 @@ async function buildFullBackup(setStatus) {
     setStatus(`البيانات: ${name}…`);
     try { data[name] = await fetchPages(q); } catch (e) { data[name] = []; problems.push(`${name}: ${errMsg(e)}`); }
   }
+  // المسبحة (migration 0024): مخطط tasbih لا يعرضه PostgREST فتأتي من دالة، وفي ملف مستقل (يبقى عدد الجداول 13)
+  let tasbih = null;
+  setStatus('البيانات: المسبحة…');
+  try { tasbih = await rpc('admin_tasbih_export'); } catch (e) { if (!tsMissing(e)) problems.push(`tasbih: ${errMsg(e)}`); }
   let release = '';
   try { const r = await fetch('/release.txt', { cache: 'no-store' }); if (r.ok) release = (await r.text()).trim(); } catch { /* بلا سجل إصدار */ }
   const files = [];
@@ -2458,14 +2463,15 @@ async function buildFullBackup(setStatus) {
   }
   setStatus('جارٍ تجهيز الملف…');
   const counts = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v.length]));
-  const meta = { app: 'dalil-hama', exported_at: new Date().toISOString(), release: release || null, counts, tables_with_problems: problems, site_files: files.length, site_files_missing: missing };
+  const meta = { app: 'dalil-hama', exported_at: new Date().toISOString(), release: release || null, counts, tables_with_problems: problems, site_files: files.length, site_files_missing: missing,
+    tasbih: tasbih && { names: tasbih.names.length, weeks: tasbih.weeks.length, counter: tasbih.counter } };
   const sha = /^[0-9a-f]{40}$/.test(release) ? release : 'main';
   const readme = `نسخة كاملة من دليل حماة — ${meta.exported_at}
 إصدار البرنامج على السيرفر: ${release || 'غير معروف'}
 
 محتويات هذا الملف
 - data.json : كل جداول القاعدة (${Object.keys(counts).join('، ')}) بصيغة JSON.
-- site/     : كل ملفات الدليل والإدارة كما يخدمها الموقع الآن (الواجهة كاملة).
+${tasbih ? '- tasbih.json: بيانات مسبحة جامع عبد الرحمن بن عوف (الأسماء، الأسابيع، الإجماليات، العدّاد العام، الحدود).\n' : ''}- site/     : كل ملفات الدليل والإدارة كما يخدمها الموقع الآن (الواجهة كاملة).
 - README.txt: هذا الشرح.
 ${missing.length ? `ملفات لم تُجلب: ${missing.join('، ')}\n` : ''}${problems.length ? `جداول تعذّر جلبها: ${problems.join('؛ ')}\n` : ''}
 ما ليس في الملف
@@ -2477,12 +2483,14 @@ ${missing.length ? `ملفات لم تُجلب: ${missing.join('، ')}\n` : ''}$
 1) على سيرفر جديد: ثبّت الكود من رابط GitHub أعلاه ثم نفّذ sudo dalil-hama-site install-db (يبني القاعدة من migrations).
 2) أعد البيانات من data.json إلى الجداول بالترتيب: categories، areas، listings، settings، ثم البقية.
 3) ملفات site/ نسخة احتياطية للواجهة إن تعذّر الوصول إلى GitHub.
+4) المسبحة: من tasbih.json إلى جداول المخطط tasbih بالترتيب names، ثم weeks وtotals وrenamed وsimilar_ok وfb_base، ثم counter وsettings.
 
 تنبيه: الملف غير مشفّر ويحوي أرقاماً وملاحظات إدارية وروابط أصحاب الأرقام؛ لا تتركه في مكان عام.
 `;
   const all = [
     { name: 'README.txt', data: enc.encode(readme), compress: true },
     { name: 'data.json', data: enc.encode(JSON.stringify({ meta, ...data })), compress: true },
+    ...(tasbih ? [{ name: 'tasbih.json', data: enc.encode(JSON.stringify(tasbih)), compress: true }] : []),
     ...files,
   ];
   return { blob: await makeZip(all), meta, missing, problems };
@@ -2492,7 +2500,7 @@ function viewIO(el) {
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
   const age = backupAgeDays();
   el.innerHTML = `<div class="panel" style="margin-top:0"><h2>${I('download')}نسخة كاملة: البيانات والبرنامج</h2>
-      <p class="muted" style="margin-top:0">ملف ZIP واحد يُحفظ على جوالك: كل جداول القاعدة (البطاقات والبلاغات والأرقام المستبعدة وسجل روابط أصحاب الأرقام بلا رموزها والإعدادات والإحصاءات وسجل التعديلات) مع كل ملفات الدليل والإدارة كما هي على الموقع الآن وشرح للاسترجاع. لا يحوي كلمات المرور. الملف غير مشفّر فلا تتركه في مكان عام.</p>
+      <p class="muted" style="margin-top:0">ملف ZIP واحد يُحفظ على جوالك: كل جداول القاعدة (البطاقات والبلاغات والأرقام المستبعدة وسجل روابط أصحاب الأرقام بلا رموزها والإعدادات والإحصاءات وسجل التعديلات) وبيانات المسبحة مع كل ملفات الدليل والإدارة كما هي على الموقع الآن وشرح للاسترجاع. لا يحوي كلمات المرور. الملف غير مشفّر فلا تتركه في مكان عام.</p>
       <div class="toolbar" style="margin:0"><button class="btn btn-primary" id="ex-full">${I('download', 'sm')}تنزيل النسخة الكاملة (ZIP)</button></div>
       <p class="muted" id="ex-full-st" style="margin:8px 0 0">${age === null ? 'لم تؤخذ نسخة من هذا الجهاز بعد.' : `آخر نسخة من هذا الجهاز قبل ${fmtNum(age)} يوماً.`}</p></div>
     <div class="panel"><h2>${I('download')}تصدير نسخة احتياطية</h2>
@@ -2635,6 +2643,286 @@ async function viewLog(el) {
     const logs = await rest('audit_log?order=created_at.desc&limit=200');
     el.innerHTML = logs.length ? `<ul class="audit">${logs.map(auditItem).join('')}</ul>` : '<div class="empty"><p>لا توجد تعديلات بعد.</p></div>';
   } catch (err) { el.innerHTML = `<p class="form-error">${esc(errMsg(err))}</p>`; }
+}
+
+// ─────────────── المسبحة ───────────────
+// مسبحة جامع عبد الرحمن بن عوف (v1.16.0، migration 0024): بياناتها في مخطط tasbih على خادمنا بدل Firebase.
+// الأسبوع من السبت إلى الجمعة بتوقيت دمشق ويحدده الخادم. كل تعديل عبر دوال admin_tasbih_* (للمدير وحده).
+// تغيير الاسم أو ضمّه يترك تحويلاً على الخادم (tasbih.renamed) فيتبع جوالُ صاحبه الاسمَ الجديد.
+// الأسماء المتشابهة: متطابقة بعد normalize (أ/ا، ة/ه، المسافات…)؛ «أشخاص مختلفون» يحفظ مفتاح المجموعة (الأسماء مرتبة بينها |).
+
+const TS = { week: null, tab: 'week', q: '', show: 100, d: null, imp: null };
+const TS_STEP = 100;
+const TS_MEDAL = ['🥇', '🥈', '🥉'];
+const TS_INSTALL = 'sudo dalil-hama-site update && curl -fsSL https://raw.githubusercontent.com/majid-apps/dalil-hama-site/main/dalil-hama/deploy/server/dalil-hama-site -o /tmp/dalil-hama-site && sudo bash /tmp/dalil-hama-site install-db';
+const TS_FB_KEYS = ['nameOwners', 'allTimeTotals', 'allTimeManualTotals', 'leaderboard', 'weeklyManualAdditions', 'totalCount', 'similarityExceptions'];
+const tsDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('ar-SY-u-nu-latn', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const tsShift = (d, days) => new Date(Date.parse(`${d}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+/** عدد من حقل كتابة: يقبل الأرقام الهندية والفواصل؛ null إن لم يكن فيه رقم */
+const tsNum = (v) => { const t = toLatinDigits(v).replace(/[^\d]/g, ''); const n = Number(t); return t && Number.isSafeInteger(n) ? n : null; };
+const tsMissing = (e) => e && e.status === 404 && e.body && e.body.code === 'PGRST202';
+
+/** مجموعات الأسماء المتشابهة التي لم تُعلَّم «أشخاص مختلفون» */
+function tsSimilar(d) {
+  const by = new Map();
+  for (const x of d.names) {
+    const k = normalize(x.name).replace(/\s+/g, '');
+    if (!k) continue;
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(x);
+  }
+  const ok = new Set(d.similar_ok || []);
+  return [...by.values()].filter((g) => g.length > 1)
+    .map((g) => ({ key: g.map((x) => x.name).sort().join('|'), names: [...g].sort((a, b) => b.all - a.all) }))
+    .filter((g) => !ok.has(g.key));
+}
+
+function viewTasbih(el) {
+  if (TS.d) renderTasbih(el); // آخر ما حُمّل يظهر فوراً ثم يُحدَّث
+  else el.innerHTML = '<p class="muted">جارٍ التحميل…</p>';
+  tsLoad();
+}
+
+async function tsLoad() {
+  try {
+    const d = await rpc('admin_tasbih_overview', { p_week: TS.week });
+    if (!onView('tasbih')) return;
+    TS.d = d;
+    renderTasbih($('#content'));
+  } catch (err) {
+    if (!onView('tasbih')) return;
+    const el = $('#content');
+    if (tsMissing(err)) {
+      el.innerHTML = `<div class="panel" style="margin-top:0"><h2>📿 المسبحة غير مثبّتة على الخادم بعد</h2>
+        <p style="margin-top:0">انسخ هذا الأمر والصقه على السيرفر مرة واحدة، ثم ارجع هنا:</p>
+        <pre dir="ltr" style="white-space:pre-wrap;word-break:break-all;font-size:12.5px;background:var(--surface-2);padding:10px;border-radius:12px;margin:0 0 10px">${esc(TS_INSTALL)}</pre>
+        <div class="toolbar" style="margin:0"><button class="btn btn-primary" type="button" id="ts-copy">${I('copy', 'sm')}نسخ الأمر</button><button class="btn btn-soft" type="button" id="ts-retry">${I('refresh', 'sm')}إعادة المحاولة</button></div></div>`;
+      $('#ts-copy', el).onclick = () => navigator.clipboard.writeText(TS_INSTALL).then(() => toast('نُسخ الأمر ✓'), () => toast('تعذّر النسخ، انسخه يدوياً', true));
+      $('#ts-retry', el).onclick = () => tsLoad();
+      return;
+    }
+    if (TS.d) toast(errMsg(err), true);
+    else {
+      el.innerHTML = `<p class="form-error">${esc(errMsg(err))}</p><button class="btn btn-soft" type="button" id="ts-retry">${I('refresh', 'sm')}إعادة المحاولة</button>`;
+      $('#ts-retry', el).onclick = () => tsLoad();
+    }
+  }
+}
+
+function tsRowsHtml() {
+  const d = TS.d;
+  const words = normalize(TS.q).split(' ').filter(Boolean);
+  const base = TS.tab === 'week' ? d.names.filter((x) => x.week > 0)
+    : [...d.names].sort((a, b) => b.all - a.all || (a.name < b.name ? -1 : 1));
+  const list = base.map((x, i) => ({ x, rank: i + 1 })).filter(({ x }) => !words.length || words.every((w) => normalize(x.name).includes(w)));
+  if (!list.length) return `<div class="empty" style="padding:24px 8px"><p>${TS.q ? 'لا اسم يطابق البحث.' : TS.tab === 'week' ? 'لا تسبيح في هذا الأسبوع بعد.' : 'لا أسماء بعد.'}</p></div>`;
+  return list.slice(0, TS.show).map(({ x, rank }) => `<div class="row" data-tn="${esc(x.name)}" role="button" tabindex="0" style="cursor:pointer">
+      <span class="avatar" style="width:40px;height:40px;font-size:${rank <= 3 ? 22 : 14}px;font-weight:700;border-radius:12px;--hue:${rank <= 3 ? 45 : 170}">${rank <= 3 ? TS_MEDAL[rank - 1] : fmtNum(rank)}</span>
+      <div style="min-width:0"><div class="nm">${esc(x.name)}</div><div class="sub">
+        ${x.week ? `<span>الأسبوع <b>${fmtNum(x.week)}</b>${x.week_manual ? ` (يدوي ${fmtNum(x.week_manual)})` : ''}</span>` : ''}
+        <span>الإجمالي ${fmtNum(x.all)}${x.all_manual ? ` (يدوي ${fmtNum(x.all_manual)})` : ''}</span>
+        <span>${x.last ? `آخر تسبيح ${timeAgo(x.last)}` : 'لم يسبّح بعد'}</span>${x.bound ? '' : '<span>غير مربوط بجوال</span>'}</div></div></div>`).join('')
+    + (list.length > TS.show ? `<button class="btn btn-soft" type="button" id="ts-more" style="width:100%">عرض المزيد (${fmtNum(list.length - TS.show)})</button>` : '');
+}
+
+function renderTasbih(el) {
+  const d = TS.d;
+  const cur = d.week.start === d.current.start;
+  const weekSum = d.names.reduce((a, x) => a + x.week, 0);
+  const people = d.names.filter((x) => x.week > 0).length;
+  const sim = tsSimilar(d);
+  const st = d.settings || {};
+  const imp = TS.imp;
+  el.innerHTML = `<div id="ts">
+    <div class="kpis">
+      <button class="kpi good" type="button" id="ts-total"><small>العدّاد العام ✏️</small><b>${fmtNum(d.total)}</b></button>
+      <div class="kpi"><small>مجموع الأسبوع</small><b>${fmtNum(weekSum)}</b></div>
+      <div class="kpi"><small>المشاركون في الأسبوع</small><b>${fmtNum(people)}</b></div>
+      <div class="kpi"><small>كل الأسماء</small><b>${fmtNum(d.names.length)}</b></div>
+    </div>
+    <div class="panel">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <button class="btn btn-soft" type="button" data-wk="-7">السابق</button>
+        <div style="text-align:center;min-width:0"><b>الأسبوع ${fmtNum(d.week.num)}${cur ? ' (الحالي)' : ''}</b><div class="muted" style="font-size:13px">السبت ${tsDay(d.week.start)} – الجمعة ${tsDay(d.week.end)}</div></div>
+        <button class="btn btn-soft" type="button" data-wk="7" ${cur ? 'disabled' : ''}>التالي</button>
+      </div>
+      ${cur ? '' : `<p class="muted" style="margin:10px 0 0;font-size:13px">أسبوع سابق. الإضافة والخصم تدخل دائماً في الأسبوع الحالي. <button type="button" data-wk="0" style="color:var(--brand);font-weight:700">عودة للحالي</button></p>`}
+    </div>
+    ${sim.length ? `<div class="panel"><h2>⚠️ أسماء متشابهة (${fmtNum(sim.length)})</h2>
+      <p class="muted" style="margin:-6px 0 10px;font-size:13px">قد تكون لشخص واحد كتب اسمه بصيغتين. اختر الاسم الصحيح فيُضمّ إليه الباقي بأرصدتهم، أو «أشخاص مختلفون».</p>
+      ${sim.map((g, i) => `<div class="req"><div style="display:flex;flex-wrap:wrap;gap:6px">${g.names.map((x) => `<span class="pill">${esc(x.name)} <small style="opacity:.6">${fmtNum(x.all)}</small></span>`).join('')}</div>
+        <div class="ops">${g.names.map((x) => `<button class="btn btn-soft" type="button" data-sim="${i}" data-into="${esc(x.name)}">${I('merge', 'sm')}ضمّ إلى «${esc(x.name)}»</button>`).join('')}<button class="btn btn-ghost" type="button" data-simok="${i}">أشخاص مختلفون</button></div></div>`).join('')}</div>` : ''}
+    <div class="panel"><h2>📿 الأسماء</h2>
+      <div class="toolbar"><div class="seg-tabs">${[['week', `الأسبوع (${fmtNum(people)})`], ['all', `الكل (${fmtNum(d.names.length)})`]].map(([k, l]) => `<button type="button" data-tstab="${k}" aria-pressed="${TS.tab === k}">${l}</button>`).join('')}</div>
+        <input class="input grow" id="ts-q" type="search" placeholder="بحث بالاسم" value="${esc(TS.q)}" autocomplete="off"></div>
+      <div class="rows" id="ts-rows">${tsRowsHtml()}</div></div>
+    <div class="panel"><h2>${I('chart')}آخر الأسابيع</h2>
+      ${d.weeks.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>الأسبوع (من السبت)</th><th>المجموع</th><th>المشاركون</th></tr></thead><tbody>${d.weeks.map((w) => `<tr data-wkgo="${esc(w.start)}" style="cursor:pointer${w.start === d.week.start ? ';background:var(--brand-soft)' : ''}"><td>${tsDay(w.start)}</td><td><b>${fmtNum(w.sum)}</b></td><td>${fmtNum(w.people)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted" style="margin:0">لا أسابيع مسجلة بعد.</p>'}</div>
+    <div class="panel"><h2>${I('settings')}الحدود</h2>
+      <form class="form-grid two" id="ts-set">
+        <label class="field"><span>حدّ الإضافة اليدوية لكل اسم في الأسبوع</span><input class="input" name="manual_week" inputmode="numeric" dir="ltr" value="${esc(st.manual_week ?? '')}" required></label>
+        <label class="field"><span>أقصى تسبيح بالضغط لكل اسم في اليوم <em>(يمنع العدّ الآلي)</em></span><input class="input" name="taps_day" inputmode="numeric" dir="ltr" value="${esc(st.taps_day ?? '')}" required></label>
+        <div class="full"><button class="btn btn-primary">حفظ الحدود</button></div></form></div>
+    <div class="panel"><h2>${I('upload')}استيراد من Firebase</h2>
+      <p class="muted" style="margin:0 0 10px;font-size:13.5px">في لوحة <bdi>Firebase</bdi> افتح <bdi>Realtime Database</bdi> ثم القائمة ⋮ ثم <bdi>Export JSON</bdi>، واختر الملف هنا. يُضاف ما زاد منذ آخر استيراد فقط، فأعده بأمان ما دامت نسخ قديمة من التطبيق تكتب هناك.</p>
+      <input type="file" id="ts-file" accept=".json,application/json" hidden>
+      <button class="btn btn-soft" type="button" id="ts-imp">${I('upload', 'sm')}اختيار ملف JSON</button>
+      ${imp ? `<div class="warnbox mt">${I('check', 'sm')}<span>آخر استيراد (${esc(imp.file)}): ${fmtNum(imp.r.names_new)} اسماً جديداً، و${fmtNum(imp.r.all_added)} في الإجماليات، و${fmtNum(imp.r.week_added)} في هذا الأسبوع، و${fmtNum(imp.r.total_added)} في العدّاد العام.</span></div>` : ''}</div>
+    <div class="toolbar mt"><button class="btn btn-soft" type="button" id="ts-csv">${I('download', 'sm')}تحميل الأسماء (CSV)</button><button class="btn btn-ghost" type="button" id="ts-reload">${I('refresh', 'sm')}تحديث</button></div>
+  </div>`;
+  const w = $('#ts', el);
+  const rows = $('#ts-rows', w);
+  $('#ts-q', w).addEventListener('input', (e) => { TS.q = e.target.value; TS.show = TS_STEP; rows.innerHTML = tsRowsHtml(); });
+  w.addEventListener('keydown', (e) => { const r = e.target.closest('.row[data-tn]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); tsNameSheet(r.dataset.tn); } });
+  w.addEventListener('click', async (e) => {
+    const t = e.target.closest('button, [data-tn], [data-wkgo]');
+    if (!t) return;
+    if (t.id === 'ts-total') return tsTotalSheet();
+    if (t.id === 'ts-reload') return tsLoad();
+    if (t.id === 'ts-more') { TS.show += TS_STEP; rows.innerHTML = tsRowsHtml(); return; }
+    if (t.id === 'ts-imp') return $('#ts-file', w).click();
+    if (t.id === 'ts-csv') return tsCsv();
+    if (t.dataset.tn) return tsNameSheet(t.dataset.tn);
+    if (t.dataset.tstab) { TS.tab = t.dataset.tstab; TS.show = TS_STEP; $$('[data-tstab]', w).forEach((b) => b.setAttribute('aria-pressed', String(b === t))); rows.innerHTML = tsRowsHtml(); return; }
+    if (t.dataset.wk !== undefined || t.dataset.wkgo) {
+      const step = Number(t.dataset.wk);
+      TS.week = t.dataset.wkgo ? (t.dataset.wkgo === d.current.start ? null : t.dataset.wkgo) : step ? tsShift(d.week.start, step) : null;
+      if (TS.week && TS.week >= d.current.start) TS.week = null;
+      $$('[data-wk]', w).forEach((b) => { b.disabled = true; });
+      return tsLoad();
+    }
+    if (t.dataset.sim !== undefined) return tsMerge(sim[Number(t.dataset.sim)], t.dataset.into);
+    if (t.dataset.simok !== undefined) {
+      const g = sim[Number(t.dataset.simok)];
+      t.disabled = true;
+      try { await rpc('admin_tasbih_similar_ok', { p_key: g.key, p_ok: true }); toast('لن تظهر هذه الأسماء متشابهةً مرة أخرى'); tsLoad(); } catch (err) { t.disabled = false; toast(errMsg(err), true); }
+    }
+  });
+  $('#ts-set', w).onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const ch = ['manual_week', 'taps_day'].map((k) => [k, tsNum(fd.get(k))]).filter(([k, v]) => v !== Number(st[k]));
+    if (ch.some(([, v]) => !v)) return toast('اكتب عدداً أكبر من صفر', true);
+    if (!ch.length) return toast('لا تغيير');
+    try {
+      for (const [k, v] of ch) await rpc('admin_tasbih_setting', { p_k: k, p_v: v });
+      toast('تم حفظ الحدود ✓');
+      tsLoad();
+    } catch (err) { toast(errMsg(err), true); }
+  };
+  $('#ts-file', w).onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) tsImport(f); };
+}
+
+async function tsMerge(g, into) {
+  const others = g.names.filter((x) => x.name !== into);
+  const sum = others.reduce((a, x) => a + x.all, 0);
+  if (!(await confirmBox(`ضمّ ${others.map((x) => `«${esc(x.name)}»`).join(' و')} إلى «${esc(into)}»؟ تُجمع الأسابيع والإجمالي (${fmtNum(sum)}) ويُحذف الاسم المضموم، وجوال صاحبه يكمل على «${esc(into)}».`, { ok: 'ضمّ' }))) return;
+  try {
+    for (const x of others) await rpc('admin_tasbih_rename', { p_old: x.name, p_new: into });
+    toast('تم الضم ✓');
+  } catch (err) { toast(errMsg(err), true); }
+  tsLoad();
+}
+
+function tsTotalSheet() {
+  const sh = openSheet('العدّاد العام', `<form class="form" id="tst">
+      <p class="muted" style="margin:0">العدّاد الذي يراه الجميع أعلى المسبحة، ويزيد وحده مع كل صلاة. اكتب القيمة الصحيحة إن احتاج تصحيحاً.</p>
+      <label class="field"><span>القيمة</span><input class="input" name="n" inputmode="numeric" dir="ltr" value="${TS.d.total}" required></label>
+      <button class="btn btn-primary">حفظ</button></form>`, { wide: false });
+  $('#tst', sh).onsubmit = async (e) => {
+    e.preventDefault();
+    const n = tsNum(e.target.n.value);
+    if (n === null) return toast('اكتب رقماً', true);
+    if (!(await confirmBox(`تعيين العدّاد العام إلى <b>${fmtNum(n)}</b>؟`, { ok: 'تعيين' }))) return;
+    try { await rpc('admin_tasbih_set_total', { p_n: n }); toast('تم ✓'); closeSheet(); tsLoad(); } catch (err) { toast(errMsg(err), true); }
+  };
+}
+
+function tsNameSheet(name) {
+  const x = TS.d.names.find((n) => n.name === name);
+  if (!x) return;
+  const cur = TS.d.week.start === TS.d.current.start;
+  const sh = openSheet(`📿 ${esc(x.name)}`, `
+    <dl class="kv"><dt>${cur ? 'هذا الأسبوع' : 'الأسبوع المعروض'}</dt><dd><b>${fmtNum(x.week)}</b>${x.week_manual ? ` (منها يدوي ${fmtNum(x.week_manual)})` : ''}</dd>
+      <dt>الإجمالي</dt><dd><b>${fmtNum(x.all)}</b>${x.all_manual ? ` (منها يدوي ${fmtNum(x.all_manual)})` : ''}</dd>
+      <dt>أول ظهور</dt><dd>${x.created ? fmtDate(x.created) : '—'}</dd>
+      <dt>آخر تسبيح</dt><dd>${x.last ? fmtDate(x.last) : '—'}</dd>
+      <dt>الجوال</dt><dd>${x.bound ? 'مربوط بجوال صاحبه' : 'غير مربوط: أول جوال يكتب الاسم يأخذه'}</dd></dl>
+    <form class="form mt" id="tsn-adj"><h3 style="margin:0;font-size:16px">إضافة أو خصم</h3>
+      <label class="field"><span>العدد</span><input class="input" name="n" inputmode="numeric" dir="ltr" autocomplete="off" required></label>
+      <div class="toggles"><label><input type="checkbox" name="w" checked>الأسبوع الحالي</label><label><input type="checkbox" name="a" checked>الإجمالي</label><label><input type="checkbox" name="t" checked>العدّاد العام</label></div>
+      <div class="toolbar" style="margin:0"><button class="btn btn-primary" type="button" data-sign="1">${I('plus', 'sm')}إضافة</button><button class="btn btn-danger" type="button" data-sign="-1">خصم</button></div></form>
+    <form class="form mt" id="tsn-ren"><h3 style="margin:0;font-size:16px">تغيير الاسم أو ضمّه</h3>
+      <label class="field"><span>الاسم الجديد <em>(إن كان موجوداً يُضمّ إليه بأرصدته)</em></span><input class="input" name="nm" maxlength="30" value="${esc(x.name)}" required></label>
+      <button class="btn btn-soft">${I('edit', 'sm')}حفظ الاسم</button></form>
+    <div class="form mt">
+      ${x.bound ? `<button class="btn btn-soft" type="button" id="tsn-rel">فكّ ربط الجوال (لمن غيّر جواله)</button>` : ''}
+      <div class="toggles"><label><input type="checkbox" id="tsn-delt">اخصم إجماليه (${fmtNum(x.all)}) من العدّاد العام أيضاً</label></div>
+      <button class="btn btn-danger" type="button" id="tsn-del">${I('trash', 'sm')}حذف الاسم وأرصدته</button></div>`, { wide: false });
+  const done = (msg) => { toast(msg); closeSheet(); tsLoad(); };
+  const adj = $('#tsn-adj', sh);
+  adj.onsubmit = (e) => e.preventDefault();
+  $$('[data-sign]', adj).forEach((b) => {
+    b.onclick = async () => {
+      const n = tsNum(adj.n.value);
+      const fd = new FormData(adj);
+      if (!n) return toast('اكتب عدداً أكبر من صفر', true);
+      if (!fd.has('w') && !fd.has('a') && !fd.has('t')) return toast('اختر أين يُضاف (الأسبوع أو الإجمالي أو العدّاد العام)', true);
+      const sign = Number(b.dataset.sign);
+      if (sign < 0 && !(await confirmBox(`خصم <b>${fmtNum(n)}</b> من «${esc(x.name)}»؟`, { ok: 'خصم', danger: true }))) return;
+      b.disabled = true;
+      try {
+        await rpc('admin_tasbih_adjust', { p_name: x.name, p_delta: sign * n, p_week: fd.has('w'), p_all: fd.has('a'), p_total: fd.has('t') });
+        done(sign > 0 ? `أُضيف ${fmtNum(n)} ✓` : `خُصم ${fmtNum(n)} ✓`);
+      } catch (err) { b.disabled = false; toast(errMsg(err), true); }
+    };
+  });
+  $('#tsn-ren', sh).onsubmit = async (e) => {
+    e.preventDefault();
+    const nn = e.target.nm.value.trim();
+    if (!nn || nn === x.name) return closeSheet();
+    const into = TS.d.names.find((n) => n.name === nn);
+    if (into && !(await confirmBox(`«${esc(nn)}» موجود. ضمّ «${esc(x.name)}» إليه؟ تُجمع الأسابيع والإجمالي ويُحذف «${esc(x.name)}».`, { ok: 'ضمّ' }))) return;
+    try {
+      const r = await rpc('admin_tasbih_rename', { p_old: x.name, p_new: nn });
+      done(r.merged ? `ضُمّ إلى «${r.name}» ✓` : `صار الاسم «${r.name}» ✓`);
+    } catch (err) { toast(errMsg(err), true); }
+  };
+  const rel = $('#tsn-rel', sh);
+  if (rel) rel.onclick = async () => {
+    if (!(await confirmBox(`فكّ ربط «${esc(x.name)}» بجواله؟ أول جوال يكتب هذا الاسم بعدها يأخذه برصيده.`, { ok: 'فكّ الربط' }))) return;
+    try { await rpc('admin_tasbih_release', { p_name: x.name }); done('فُكّ الربط ✓'); } catch (err) { toast(errMsg(err), true); }
+  };
+  $('#tsn-del', sh).onclick = async () => {
+    const fromTotal = $('#tsn-delt', sh).checked;
+    if (!(await confirmBox(`حذف «${esc(x.name)}» وكل أرصدته نهائياً؟${fromTotal ? ` ويُخصم ${fmtNum(x.all)} من العدّاد العام.` : ' العدّاد العام لا يتغير.'} إن بقي صاحبه يستخدم المسبحة يعود اسمه من الصفر.`, { ok: 'حذف نهائي', danger: true }))) return;
+    try { await rpc('admin_tasbih_delete', { p_name: x.name, p_from_total: fromTotal }); done('حُذف ✓'); } catch (err) { toast(errMsg(err), true); }
+  };
+}
+
+async function tsImport(f) {
+  let j;
+  try { j = JSON.parse(await f.text()); } catch { return toast('الملف ليس JSON صالحاً', true); }
+  const data = {};
+  for (const k of TS_FB_KEYS) if (j && typeof j === 'object' && j[k] !== undefined) data[k] = j[k];
+  if (!Object.keys(data).length) return toast('لم أجد بيانات المسبحة في الملف. صدّر من جذر القاعدة (Export JSON)', true);
+  if (!(await confirmBox(`استيراد «${esc(f.name)}»؟ يُضاف ما زاد في Firebase منذ آخر استيراد فقط.`, { ok: 'استيراد' }))) return;
+  toast('جارٍ الاستيراد…');
+  try {
+    const r = await rpc('admin_tasbih_import', { p_data: data });
+    TS.imp = { file: f.name, r };
+    toast('تم الاستيراد ✓');
+    tsLoad();
+  } catch (err) { toast(errMsg(err), true); }
+}
+
+function tsCsv() {
+  const d = TS.d;
+  const q = (v) => { const t = String(v ?? ''); return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const rows = [...d.names].sort((a, b) => b.week - a.week || b.all - a.all);
+  const csv = '\ufeff' + [`الاسم,الأسبوع ${d.week.start},منه يدوي,الإجمالي,منه يدوي,آخر تسبيح,مربوط بجوال`,
+    ...rows.map((x) => [x.name, x.week, x.week_manual, x.all, x.all_manual, x.last ? new Date(x.last).toLocaleString('sv-SE', { timeZone: 'Asia/Damascus' }).slice(0, 16) : '', x.bound ? 'نعم' : 'لا'].map(q).join(','))].join('\r\n');
+  download(`tasbih-${d.week.start}.csv`, csv, 'text/csv;charset=utf-8');
 }
 
 // ─────────────── الإعدادات ───────────────

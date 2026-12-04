@@ -529,6 +529,23 @@ begin
                             'total', (select c.n from tasbih.counter c where c.id = 1));
 end $$;
 
+-- كل بيانات المسبحة للنسخة الكاملة على جوال المدير (tasbih.json في ملف ZIP). fb_base معها كي لا يتكرر الاستيراد بعد استرجاع؛
+-- ops وhits تشغيلية فلا تُصدَّر. device مجزّأ (SHA-256) ولا يكفي لأخذ الاسم.
+create or replace function public.admin_tasbih_export()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
+  return jsonb_build_object(
+    'counter', (select c.n from tasbih.counter c where c.id = 1),
+    'settings', (select jsonb_object_agg(s.k, s.v) from tasbih.settings s),
+    'names', coalesce((select jsonb_agg(to_jsonb(x) order by x.name) from tasbih.names x), '[]'::jsonb),
+    'weeks', coalesce((select jsonb_agg(to_jsonb(x) order by x.week, x.name) from tasbih.weeks x), '[]'::jsonb),
+    'totals', coalesce((select jsonb_agg(to_jsonb(x) order by x.name) from tasbih.totals x), '[]'::jsonb),
+    'similar_ok', coalesce((select jsonb_agg(to_jsonb(x) order by x.k) from tasbih.similar_ok x), '[]'::jsonb),
+    'renamed', coalesce((select jsonb_agg(to_jsonb(x) order by x.old) from tasbih.renamed x), '[]'::jsonb),
+    'fb_base', coalesce((select jsonb_agg(to_jsonb(x) order by x.k) from tasbih.fb_base x), '[]'::jsonb));
+end $$;
+
 -- ───────────────────────── الصلاحيات ─────────────────────────
 
 revoke all on all tables in schema tasbih from public, anon, authenticated;
@@ -548,6 +565,7 @@ revoke execute on function public.admin_tasbih_release(text) from public, anon;
 revoke execute on function public.admin_tasbih_similar_ok(text, boolean) from public, anon;
 revoke execute on function public.admin_tasbih_setting(text, bigint) from public, anon;
 revoke execute on function public.admin_tasbih_import(jsonb) from public, anon;
+revoke execute on function public.admin_tasbih_export() from public, anon;
 grant execute on function public.admin_tasbih_overview(date) to authenticated;
 grant execute on function public.admin_tasbih_adjust(text, bigint, boolean, boolean, boolean) to authenticated;
 grant execute on function public.admin_tasbih_set_total(bigint) to authenticated;
@@ -557,3 +575,4 @@ grant execute on function public.admin_tasbih_release(text) to authenticated;
 grant execute on function public.admin_tasbih_similar_ok(text, boolean) to authenticated;
 grant execute on function public.admin_tasbih_setting(text, bigint) to authenticated;
 grant execute on function public.admin_tasbih_import(jsonb) to authenticated;
+grant execute on function public.admin_tasbih_export() to authenticated;
