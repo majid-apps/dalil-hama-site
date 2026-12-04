@@ -44,6 +44,12 @@ insert into tasbih.counter (id, n) values (1, 0) on conflict (id) do nothing;
 
 create table if not exists tasbih.ops (op text primary key, at timestamptz not null default now());   -- كل عملية تُحسب مرة واحدة
 create table if not exists tasbih.similar_ok (k text primary key, at timestamptz not null default now());  -- أسماء متشابهة أقرّ المدير أنها لأشخاص مختلفين
+-- اسم غيّره المدير أو ضمّه إلى آخر (القديم ← الجديد): جوال صاحب القديم يكمل على الجديد ولا يعيد إنشاء القديم
+create table if not exists tasbih.renamed (
+  old text primary key,
+  new text not null references tasbih.names (name) on update cascade on delete cascade,
+  at  timestamptz not null default now()
+);
 create table if not exists tasbih.fb_base (k text primary key, n bigint not null);   -- آخر ما استُورد من Firebase لكل رقم
 create table if not exists tasbih.hits (k text not null, win bigint not null, n int not null default 0, primary key (k, win));
 
@@ -130,6 +136,13 @@ returns bigint language sql stable as $$
   select v from tasbih.settings where k = p_k
 $$;
 
+-- الاسم بعد تحويلات المدير: القديم الذي لم يعد موجوداً ← الاسم الذي غُيّر أو ضُمّ إليه
+create or replace function tasbih.resolve(p text)
+returns text language sql stable as $$
+  select coalesce((select r.new from tasbih.renamed r
+                    where r.old = p and not exists (select 1 from tasbih.names x where x.name = p)), p)
+$$;
+
 -- ───────────────────────── الزائر ─────────────────────────
 
 -- نداء واحد لكل شيء: يرسل الجوال عملياته المعلقة (إن وُجدت) ويأخذ الأسبوع والعدّاد العام ورصيده والأوائل.
@@ -160,9 +173,13 @@ declare
   wm    bigint;
   td    date;
   tt    bigint;
+  rn    text;
+  renamed boolean := false;
 begin
   if not tasbih.allow('tasbih', 30000) then return jsonb_build_object('error', 'rate'); end if;
   if nm is not null then
+    rn := tasbih.resolve(nm);
+    if rn <> nm then nm := rn; renamed := true; end if;   -- غيّره المدير أو ضمّه: يكمل الجوال على الجديد ويُبلَّغ به
     select (x.device = dev) into own from tasbih.names x where x.name = nm;
   end if;
 
@@ -244,6 +261,7 @@ begin
                                  where x.last_active > now() - interval '40 seconds' and x.name is distinct from nm
                                  order by x.last_active desc limit 8) a), '[]'::jsonb),
     'claim', claim,
+    'renamed', renamed,
     'done', done,
     'bad', bad);
 end $$;
@@ -253,7 +271,7 @@ create or replace function public.tasbih_claim(p_device text, p_name text)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   dev text := tasbih.device_hash(p_device);
-  nm  text := tasbih.clean_name(p_name);
+  nm  text := tasbih.resolve(tasbih.clean_name(p_name));
   cur text;
 begin
   if not tasbih.allow('tasbih_claim', 120) then return jsonb_build_object('error', 'rate'); end if;
@@ -338,8 +356,10 @@ begin
   if not exists (select 1 from tasbih.names where name = p_old) then raise exception 'الاسم غير موجود'; end if;
   if nm is null or char_length(nm) > 30 then raise exception 'اسم غير صالح'; end if;
   if nm = p_old then return jsonb_build_object('ok', true, 'name', nm); end if;
+  delete from tasbih.renamed where old = nm;
   if not exists (select 1 from tasbih.names where name = nm) then
-    update tasbih.names set name = nm where name = p_old;   -- الأسابيع والإجمالي تتبعه (on update cascade)
+    update tasbih.names set name = nm where name = p_old;   -- الأسابيع والإجمالي والتحويلات إليه تتبعه (on update cascade)
+    insert into tasbih.renamed (old, new) values (p_old, nm) on conflict (old) do update set new = excluded.new, at = now();
     return jsonb_build_object('ok', true, 'name', nm, 'merged', false);
   end if;
   insert into tasbih.weeks as x (week, name, n, manual)
@@ -353,7 +373,9 @@ begin
          last_active = greatest(x.last_active, o.last_active),
          created_at = least(x.created_at, o.created_at)
     from tasbih.names o where o.name = p_old and x.name = nm;
+  update tasbih.renamed set new = nm where new = p_old;
   delete from tasbih.names where name = p_old;
+  insert into tasbih.renamed (old, new) values (p_old, nm) on conflict (old) do update set new = excluded.new, at = now();
   return jsonb_build_object('ok', true, 'name', nm, 'merged', true);
 end $$;
 
@@ -411,6 +433,7 @@ declare
   wk    text;
   r     record;
   nm    text;
+  rn    text;
   d     bigint;
   names_new int := 0;
   all_add bigint := 0;
@@ -425,7 +448,7 @@ begin
     nm := tasbih.clean_name(r.key);
     continue when nm is null or char_length(nm) > 30;
     insert into tasbih.names (name, device, last_active)
-      values (nm, tasbih.device_hash(r.value ->> 'deviceId'),
+      values (tasbih.resolve(nm), tasbih.device_hash(r.value ->> 'deviceId'),
               case when (r.value ->> 'lastActive') ~ '^[0-9]{10,13}$' then to_timestamp((r.value ->> 'lastActive')::bigint / 1000.0) end)
       on conflict (name) do nothing;
     if found then names_new := names_new + 1; end if;
@@ -439,8 +462,9 @@ begin
     insert into tasbih.fb_base (k, n) values ('all:' || nm, r.value::text::numeric::bigint)
       on conflict (k) do update set n = excluded.n;
     continue when d <= 0;
-    insert into tasbih.names (name) values (nm) on conflict (name) do nothing;
-    insert into tasbih.totals as t (name, n) values (nm, d) on conflict (name) do update set n = t.n + excluded.n;
+    rn := tasbih.resolve(nm);
+    insert into tasbih.names (name) values (rn) on conflict (name) do nothing;
+    insert into tasbih.totals as t (name, n) values (rn, d) on conflict (name) do update set n = t.n + excluded.n;
     all_add := all_add + d;
   end loop;
   for r in select key, value from jsonb_each(coalesce(p_data -> 'allTimeManualTotals', '{}'::jsonb)) loop
@@ -450,8 +474,9 @@ begin
     insert into tasbih.fb_base (k, n) values ('allm:' || nm, r.value::text::numeric::bigint)
       on conflict (k) do update set n = excluded.n;
     continue when d <= 0;
-    insert into tasbih.names (name) values (nm) on conflict (name) do nothing;
-    insert into tasbih.totals as t (name, manual) values (nm, d)
+    rn := tasbih.resolve(nm);
+    insert into tasbih.names (name) values (rn) on conflict (name) do nothing;
+    insert into tasbih.totals as t (name, manual) values (rn, d)
       on conflict (name) do update set manual = least(t.manual + excluded.manual, t.n);
   end loop;
 
@@ -464,8 +489,9 @@ begin
       insert into tasbih.fb_base (k, n) values ('week:' || wk || ':' || nm, r.value::text::numeric::bigint)
         on conflict (k) do update set n = excluded.n;
       continue when d <= 0;
-      insert into tasbih.names (name) values (nm) on conflict (name) do nothing;
-      insert into tasbih.weeks as x (week, name, n) values (w, nm, d) on conflict (week, name) do update set n = x.n + excluded.n;
+      rn := tasbih.resolve(nm);
+      insert into tasbih.names (name) values (rn) on conflict (name) do nothing;
+      insert into tasbih.weeks as x (week, name, n) values (w, rn, d) on conflict (week, name) do update set n = x.n + excluded.n;
       week_add := week_add + d;
     end loop;
     for r in select key, value from jsonb_each(coalesce(p_data -> 'weeklyManualAdditions' -> wk, '{}'::jsonb)) loop
@@ -475,8 +501,9 @@ begin
       insert into tasbih.fb_base (k, n) values ('wman:' || wk || ':' || nm, r.value::text::numeric::bigint)
         on conflict (k) do update set n = excluded.n;
       continue when d <= 0;
-      insert into tasbih.names (name) values (nm) on conflict (name) do nothing;
-      insert into tasbih.weeks as x (week, name, manual) values (w, nm, 0)
+      rn := tasbih.resolve(nm);
+      insert into tasbih.names (name) values (rn) on conflict (name) do nothing;
+      insert into tasbih.weeks as x (week, name, manual) values (w, rn, 0)
         on conflict (week, name) do update set manual = least(x.manual + d, x.n);
     end loop;
   end loop;

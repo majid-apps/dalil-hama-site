@@ -6,7 +6,7 @@
 set client_min_messages = notice;
 begin;
 -- يبدأ من مسبحة فارغة (داخل المعاملة، فلا يمسّ ما في القاعدة)
-truncate tasbih.names, tasbih.weeks, tasbih.totals, tasbih.ops, tasbih.hits, tasbih.fb_base, tasbih.similar_ok;
+truncate tasbih.names, tasbih.weeks, tasbih.totals, tasbih.ops, tasbih.hits, tasbih.fb_base, tasbih.similar_ok, tasbih.renamed;
 update tasbih.counter set n = 0;
 create schema tt;
 create function tt.ok(c boolean, m text) returns void language plpgsql as $$
@@ -29,6 +29,7 @@ create view tt.totals as select * from tasbih.totals;
 create view tt.names as select * from tasbih.names;
 create view tt.counter as select * from tasbih.counter;
 create view tt.similar_ok as select * from tasbih.similar_ok;
+create view tt.renamed as select * from tasbih.renamed;
 create function tt.dh(p text) returns text language sql security definer as $$ select tasbih.device_hash(p) $$;
 grant select on all tables in schema tt to anon, authenticated;
 grant execute on all functions in schema tt to anon, authenticated;
@@ -166,6 +167,21 @@ select tt.ok(public.admin_tasbih_rename('كثير', 'سعيد أحمد') @> '{"m
 select tt.ok((select n from tt.weeks where name = 'سعيد أحمد') = 700 and (select n from tt.totals where name = 'سعيد أحمد') = 700
              and not exists (select 1 from tt.names where name = 'كثير'), 'الضم يجمع الأرصدة ويحذف القديم');
 
+-- ───── التحويل: جوال الاسم القديم يكمل على الجديد ولا يعيد إنشاء القديم ─────
+select tt.ok((select jsonb_object_agg(old, new) from tt.renamed) = '{"سعيد": "سعيد أحمد", "كثير": "سعيد أحمد"}', 'تحويلان: إعادة التسمية والضم');
+insert into tt.v select 'rn1', public.tasbih_sync('dev_cccccc3', 'سعيد', '[{"id":"rn1","n":4}]');
+select tt.ok(j -> 'renamed' = 'true' and j -> 'me' @> '{"name":"سعيد أحمد","own":true,"week":704}' and j -> 'done' = '["rn1"]' and j -> 'claim' = 'false', 'جوال الاسم القديم يكتب في الجديد') from tt.v where k = 'rn1';
+select tt.ok(not exists (select 1 from tt.names where name = 'سعيد'), 'ولا يعيد إنشاء القديم');
+insert into tt.v select 'rn2', public.tasbih_sync('dev_dddddd4', 'كثير', '[{"id":"rn2","n":1}]');
+select tt.ok(j -> 'renamed' = 'true' and j #> '{me,own}' = 'false' and j -> 'bad' = '[{"id":"rn2","why":"owner"}]', 'المضموم من جوال آخر: الاسم لجهاز الهدف') from tt.v where k = 'rn2';
+select tt.ok(public.tasbih_claim('dev_cccccc3', 'كثير') = '{"ok": true, "name": "سعيد أحمد"}', 'تسجيل اسم محوَّل يعطي الجديد');
+select tt.ok(public.tasbih_claim('dev_dddddd4', 'كثير') ->> 'error' = 'taken' and not exists (select 1 from tt.names where name = 'كثير'), 'ولا يُنشئ القديم لجهاز آخر');
+select tt.ok(public.tasbih_sync('dev_bbbbbb2', 'أحمد') -> 'renamed' = 'false', 'الاسم العادي: renamed=false');
+select tt.ok(public.admin_tasbih_rename('سعيد أحمد', 'سعيد') @> '{"merged":false}', 'رجوع إلى الاسم القديم');
+select tt.ok((select jsonb_object_agg(old, new) from tt.renamed) = '{"كثير": "سعيد", "سعيد أحمد": "سعيد"}', 'التحويلات تتبع الاسم، ولا تحويل لاسم موجود');
+select tt.ok(public.tasbih_sync('dev_cccccc3', 'سعيد أحمد') -> 'me' @> '{"name":"سعيد","own":true}', 'والجوال على الاسم الأحدث يتحول');
+select public.admin_tasbih_rename('سعيد', 'سعيد أحمد');
+
 select public.admin_tasbih_release('أحمد');
 reset role;
 select tt.ok(public.tasbih_claim('dev_bbbbbb2', 'أحمد') = '{"ok": true, "name": "أحمد"}', 'بعد التحرير يأخذه الجهاز الجديد');
@@ -179,6 +195,7 @@ select tt.ok(public.admin_tasbih_overview() -> 'similar_ok' = '[]', 'إلغاء 
 
 select public.admin_tasbih_delete('سعيد أحمد', true);
 select tt.ok((select n from tt.counter) = 1000000 - 700 and not exists (select 1 from tt.weeks where name = 'سعيد أحمد'), 'الحذف مع الخصم من العدّاد');
+select tt.ok(not exists (select 1 from tt.renamed), 'حذف الاسم يحذف التحويلات إليه');
 
 -- ───── الاستيراد من Firebase (بالفرق) ─────
 insert into tt.v select 'fb1', jsonb_build_object(
@@ -200,6 +217,11 @@ insert into tt.v select 'i2', public.admin_tasbih_import((select j from tt.v whe
 select tt.ok(j @> '{"names_new":0,"all_added":0,"week_added":0,"total_added":0}', 'الاستيراد الثاني لا يكرر') from tt.v where k = 'i2';
 insert into tt.v select 'i3', public.admin_tasbih_import(jsonb_set(jsonb_set((select j from tt.v where k = 'fb1'), '{allTimeTotals,عمر}', '1100'), '{totalCount}', '5100'));
 select tt.ok(j @> '{"all_added":100,"week_added":0,"total_added":100}', 'الاستيراد الثالث يضيف الفرق فقط') from tt.v where k = 'i3';
+select public.admin_tasbih_rename('يوسف', 'يوسف أحمد');
+insert into tt.v select 'i4', public.admin_tasbih_import(jsonb_set(jsonb_set(jsonb_set(jsonb_set((select j from tt.v where k = 'fb1'),
+  '{allTimeTotals,عمر}', '1100'), '{totalCount}', '5100'), '{allTimeTotals,يوسف}', '60'), '{nameOwners,يوسف}', '{"deviceId":"dev_jjjjjj1"}'));
+select tt.ok(j @> '{"names_new":0,"all_added":10,"week_added":0,"total_added":0}', 'الاستيراد بعد التحويل') from tt.v where k = 'i4';
+select tt.ok((select n from tt.totals where name = 'يوسف أحمد') = 60 and not exists (select 1 from tt.names where name = 'يوسف'), 'رصيد الاسم القديم في Firebase يذهب إلى الجديد');
 reset role;
 select tt.ok((select n from tt.totals where name = 'عمر') = 1100, 'الفرق أُضيف');
 -- عمر مربوط بجهازه القديم: يكتب من التطبيق الجديد بالمعرّف نفسه
