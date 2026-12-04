@@ -401,12 +401,14 @@ end $$;
 
 -- الاستيراد من ملف JSON صدّره المدير من Firebase (Realtime Database ← ⋮ ← Export JSON).
 -- بالفرق: يُضاف ما زاد في Firebase منذ آخر استيراد فقط، فيُعاد بأمان أثناء الانتقال (النسخ القديمة تكتب هناك).
--- قائمة الأوائل: من مفتاح الأسبوع الحالي في Firebase (week_رقم_السنة بالسبت) إلى الأسبوع الحالي هنا.
+-- قائمة الأوائل: من مفتاح الأسبوع الحالي في Firebase (week_رقم_السنة بالسبت) ومن مفتاح الأسبوع التالي، لأن النسخ
+-- القديمة (أسبوعها من الاثنين) تكتب فيه من الاثنين إلى الجمعة؛ كلاهما يُحسب في الأسبوع الحالي هنا.
 create or replace function public.admin_tasbih_import(p_data jsonb)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   w     date := tasbih.week_of();
-  wk    text := tasbih.fb_week_key(tasbih.week_of());
+  wks   text[] := array[tasbih.fb_week_key(tasbih.week_of()), tasbih.fb_week_key(tasbih.week_of() + 7)];
+  wk    text;
   r     record;
   nm    text;
   d     bigint;
@@ -453,28 +455,30 @@ begin
       on conflict (name) do update set manual = least(t.manual + excluded.manual, t.n);
   end loop;
 
-  -- الأسبوع الحالي: قائمة الأوائل والإضافات اليدوية
-  for r in select key, value from jsonb_each(coalesce(p_data -> 'leaderboard' -> wk, '{}'::jsonb)) loop
-    nm := tasbih.clean_name(r.key);
-    continue when nm is null or char_length(nm) > 30 or jsonb_typeof(r.value) <> 'number';
-    d := r.value::text::numeric::bigint - coalesce((select n from tasbih.fb_base where k = 'week:' || wk || ':' || nm), 0);
-    insert into tasbih.fb_base (k, n) values ('week:' || wk || ':' || nm, r.value::text::numeric::bigint)
-      on conflict (k) do update set n = excluded.n;
-    continue when d <= 0;
-    insert into tasbih.names (name) values (nm) on conflict (name) do nothing;
-    insert into tasbih.weeks as x (week, name, n) values (w, nm, d) on conflict (week, name) do update set n = x.n + excluded.n;
-    week_add := week_add + d;
-  end loop;
-  for r in select key, value from jsonb_each(coalesce(p_data -> 'weeklyManualAdditions' -> wk, '{}'::jsonb)) loop
-    nm := tasbih.clean_name(r.key);
-    continue when nm is null or char_length(nm) > 30 or jsonb_typeof(r.value) <> 'number';
-    d := r.value::text::numeric::bigint - coalesce((select n from tasbih.fb_base where k = 'wman:' || wk || ':' || nm), 0);
-    insert into tasbih.fb_base (k, n) values ('wman:' || wk || ':' || nm, r.value::text::numeric::bigint)
-      on conflict (k) do update set n = excluded.n;
-    continue when d <= 0;
-    insert into tasbih.names (name) values (nm) on conflict (name) do nothing;
-    insert into tasbih.weeks as x (week, name, manual) values (w, nm, 0)
-      on conflict (week, name) do update set manual = least(x.manual + d, x.n);
+  -- الأسبوع الحالي: قائمة الأوائل والإضافات اليدوية (المفتاحان)
+  foreach wk in array wks loop
+    for r in select key, value from jsonb_each(coalesce(p_data -> 'leaderboard' -> wk, '{}'::jsonb)) loop
+      nm := tasbih.clean_name(r.key);
+      continue when nm is null or char_length(nm) > 30 or jsonb_typeof(r.value) <> 'number';
+      d := r.value::text::numeric::bigint - coalesce((select n from tasbih.fb_base where k = 'week:' || wk || ':' || nm), 0);
+      insert into tasbih.fb_base (k, n) values ('week:' || wk || ':' || nm, r.value::text::numeric::bigint)
+        on conflict (k) do update set n = excluded.n;
+      continue when d <= 0;
+      insert into tasbih.names (name) values (nm) on conflict (name) do nothing;
+      insert into tasbih.weeks as x (week, name, n) values (w, nm, d) on conflict (week, name) do update set n = x.n + excluded.n;
+      week_add := week_add + d;
+    end loop;
+    for r in select key, value from jsonb_each(coalesce(p_data -> 'weeklyManualAdditions' -> wk, '{}'::jsonb)) loop
+      nm := tasbih.clean_name(r.key);
+      continue when nm is null or char_length(nm) > 30 or jsonb_typeof(r.value) <> 'number';
+      d := r.value::text::numeric::bigint - coalesce((select n from tasbih.fb_base where k = 'wman:' || wk || ':' || nm), 0);
+      insert into tasbih.fb_base (k, n) values ('wman:' || wk || ':' || nm, r.value::text::numeric::bigint)
+        on conflict (k) do update set n = excluded.n;
+      continue when d <= 0;
+      insert into tasbih.names (name) values (nm) on conflict (name) do nothing;
+      insert into tasbih.weeks as x (week, name, manual) values (w, nm, 0)
+        on conflict (week, name) do update set manual = least(x.manual + d, x.n);
+    end loop;
   end loop;
 
   -- العدّاد العام
@@ -493,7 +497,7 @@ begin
     select key from jsonb_each(coalesce(p_data -> 'similarityExceptions', '{}'::jsonb)) where value = 'true'::jsonb
     on conflict (k) do nothing;
 
-  return jsonb_build_object('ok', true, 'week_key', wk, 'names_new', names_new,
+  return jsonb_build_object('ok', true, 'week_key', array_to_string(wks, ' + '), 'names_new', names_new,
                             'all_added', all_add, 'week_added', week_add, 'total_added', tot_add,
                             'total', (select c.n from tasbih.counter c where c.id = 1));
 end $$;

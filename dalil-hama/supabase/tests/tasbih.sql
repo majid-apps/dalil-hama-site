@@ -5,6 +5,9 @@
 \set ON_ERROR_STOP 1
 set client_min_messages = notice;
 begin;
+-- يبدأ من مسبحة فارغة (داخل المعاملة، فلا يمسّ ما في القاعدة)
+truncate tasbih.names, tasbih.weeks, tasbih.totals, tasbih.ops, tasbih.hits, tasbih.fb_base, tasbih.similar_ok;
+update tasbih.counter set n = 0;
 create schema tt;
 create function tt.ok(c boolean, m text) returns void language plpgsql as $$
 begin
@@ -131,7 +134,7 @@ select tt.ok(tt.denied('select 1 from tasbih.names'), 'authenticated لا يقر
 reset role;
 
 -- ───── المدير ─────
-create temp table fb as select tasbih.fb_week_key(tasbih.week_of()) as wk, (tasbih.week_json(tasbih.week_of()) ->> 'num')::int as num;
+create temp table fb as select tasbih.fb_week_key(tasbih.week_of()) as wk, tasbih.fb_week_key(tasbih.week_of() + 7) as wk2;
 grant select on fb to authenticated;
 set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 set role authenticated;
@@ -182,14 +185,14 @@ insert into tt.v select 'fb1', jsonb_build_object(
   'nameOwners', jsonb_build_object('عمر', jsonb_build_object('deviceId', 'dev_ffffff9', 'lastActive', 1764800000000), 'a.b', jsonb_build_object('deviceId', 'dev_gggggg0')),
   'allTimeTotals', '{"عمر": 1000, "يوسف": 50, "a.b": 3}'::jsonb,
   'allTimeManualTotals', '{"عمر": 200}'::jsonb,
-  'leaderboard', jsonb_build_object(wk, '{"عمر": 300, "يوسف": 20}'::jsonb, 'week_1_1999', '{"عمر": 999999}'::jsonb),
+  'leaderboard', jsonb_build_object(wk, '{"عمر": 300, "يوسف": 20}'::jsonb, wk2, '{"عمر": 7}'::jsonb, 'week_1_1999', '{"عمر": 999999}'::jsonb),
   'weeklyManualAdditions', jsonb_build_object(wk, '{"عمر": 100}'::jsonb),
   'totalCount', 5000,
   'similarityExceptions', '{"x|y": true, "z|w": false}'::jsonb) from fb;
 insert into tt.v select 'i1', public.admin_tasbih_import((select j from tt.v where k = 'fb1'));
-select tt.ok(j @> '{"names_new":2,"all_added":1053,"week_added":320,"total_added":5000}', 'الاستيراد الأول') from tt.v where k = 'i1';
+select tt.ok(j @> '{"names_new":2,"all_added":1053,"week_added":327,"total_added":5000}', 'الاستيراد الأول (مفتاحا الأسبوع)') from tt.v where k = 'i1';
 select tt.ok((select n from tt.totals where name = 'عمر') = 1000 and (select manual from tt.totals where name = 'عمر') = 200
-             and (select n from tt.weeks where name = 'عمر') = 300 and (select manual from tt.weeks where name = 'عمر') = 100
+             and (select n from tt.weeks where name = 'عمر') = 307 and (select manual from tt.weeks where name = 'عمر') = 100
              and exists (select 1 from tt.names where name = 'a_b' and device = tt.dh('dev_gggggg0'))
              and (select last_active from tt.names where name = 'عمر') = to_timestamp(1764800000)
              and exists (select 1 from tt.similar_ok where k = 'x|y') and not exists (select 1 from tt.similar_ok where k = 'z|w'), 'ما استُورد');
