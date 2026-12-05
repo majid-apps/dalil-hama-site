@@ -1082,24 +1082,177 @@ function drawCandBulk(box, { curRows, redraw, el }) {
   };
 }
 
+// ─────────────── مرشح من إعلان: نص ملصوق أو صورة (قارئ الصور Tesseract محلي في assets/vendor/tesseract) ───────────────
+
+const AD_URL = /https?:\/\/[^\s<>"'،]+/gi;
+const AD_MAP = /google\.[a-z.]+\/maps|goo\.gl\/maps|maps\.app\.goo\.gl|maps\.google|g\.page/i;
+const AD_LABEL = /^(العنوان|عنواننا|للتواصل|للطلب|للاستفسار|اتصل|هاتف|موبايل|واتس|تلفون|رقم|الموقع|فيسبوك|فيس|انستغرام|تلغرام|ساعات)/;
+const AD_ADDR = /(شارع|حي |بجانب|مقابل|دوار|طريق|ساحة|خلف|قرب|جانب|أوتوستراد|اوتوستراد|مفرق|بناء|كراج)/;
+const AD_STOP = new Set(['خدمات', 'مركز', 'محل', 'محلات', 'شركة', 'مؤسسة', 'حماة', 'سوريا']);
+
+/** يستخرج من نص إعلان: الاسم (أول سطر مفيد)، الأرقام، العنوان، رابط الموقع/الخريطة، وأقرب تصنيف */
+function parseAd(raw) {
+  const txt = toLatinDigits(String(raw || '')).replace(/\r/g, '');
+  const urls = [...new Set((txt.match(AD_URL) || []).map((u) => u.replace(/[).,،]+$/, '')))];
+  const body = txt.replace(AD_URL, '\n');
+  const phones = [...new Set((body.match(/\+?\d[\d \-.]{7,}\d/g) || []).map((x) => normalizePhone(x)).filter((x) => /^0(9\d{8}|1\d{8})$/.test(x)))];
+  const lines = body.split(/\n+/).map((l) => l.replace(/[\p{Extended_Pictographic}️*_~#•·▪●|]+/gu, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const hasNum = (l) => /\d[\d \-.]{6,}\d/.test(l);
+  const name = (lines.find((l) => l.length >= 3 && l.length <= 80 && !hasNum(l) && !AD_LABEL.test(l)) || '').slice(0, 160);
+  let address = '';
+  const al = lines.find((l) => /^(العنوان|عنواننا)\s*[:：-]?/.test(l)) || lines.find((l) => l !== name && !hasNum(l) && AD_ADDR.test(l) && l.length < 140);
+  if (al) address = al.replace(/^(العنوان|عنواننا)\s*[:：-]?\s*/, '').slice(0, 400);
+  const map_url = urls.find((u) => AD_MAP.test(u)) || '';
+  const website = urls.find((u) => !AD_MAP.test(u)) || '';
+  const nt = normalize(txt);
+  let best = null, bs = 0;
+  for (const c of A.cats) {
+    const words = [...new Set(`${c.name} ${c.keywords || ''}`.split(/[\s،,/()-]+/).map(normalize).filter((w) => w.length >= 4 && !AD_STOP.has(w)))];
+    const s = words.reduce((a, w) => a + (nt.includes(w) ? w.length : 0), 0);
+    if (s > bs) { bs = s; best = c; }
+  }
+  return { name, phones, address, map_url, website, category_id: best ? best.id : null, raw: txt.trim() };
+}
+
+/** يضيف الإعلان مرشحاً، أو ينقل الموجود في مكان آخر (طلب، مخفي، قائمة البحث) إلى المرشحين. المنشور لا يُمسّ. يُرجع سطراً للعرض */
+async function addCandFromAd(raw, via) {
+  const ad = parseAd(raw);
+  const day = new Date().toISOString().slice(0, 10);
+  if (!ad.phones.length && !ad.name) return { bad: true, html: 'لم أجد اسماً ولا رقماً في النص.' };
+  const blocked = ad.phones.filter((p) => A.exSet.has(p));
+  const phones = ad.phones.filter((p) => !A.exSet.has(p));
+  if (!phones.length && ad.phones.length) return { bad: true, html: `«${esc(ad.name || ad.phones[0])}»: كل أرقامه في «الأرقام المستبعدة»، لم يُضف.` };
+  const hits = [...new Map(A.listings.filter((x) => (x.phones || []).some((p) => phones.includes(p))).map((x) => [x.id, x])).values()];
+  const link = (x) => `<a href="#edit/${x.id}" style="color:var(--brand)">${esc(x.name)} #${x.id}</a>`;
+  const pub = hits.find((x) => x.status === 'approved');
+  if (pub) return { bad: true, html: `${link(pub)} موجود منشوراً في الدليل، لم يُمسّ.` };
+  const fill = (r) => {
+    const p = { };
+    const all = [...new Set([...(r.phones || []), ...phones])];
+    if (all.length !== (r.phones || []).length) p.phones = all;
+    if (!r.address && ad.address) p.address = ad.address;
+    if (!r.website && safeUrl(ad.website)) p.website = safeUrl(ad.website);
+    if (!r.map_url && safeUrl(ad.map_url)) {
+      p.map_url = safeUrl(ad.map_url);
+      const m = parseMap(ad.map_url);
+      if (m.lat !== null && r.lat == null) { p.lat = m.lat; p.lng = m.lng; }
+    }
+    if (!r.category_id && ad.category_id) p.category_id = ad.category_id;
+    return p;
+  };
+  const cand = hits.find(isCand);
+  if (cand) {
+    const p = fill(cand);
+    if (Object.keys(p).length) { const [row] = await rest(`listings?id=eq.${cand.id}`, { method: 'PATCH', body: p, headers: rep }); upsertLocal(row); }
+    return { html: `${link(cand)} موجود في المرشحين${Object.keys(p).length ? ' وأُكملت بياناته' : ''}.` };
+  }
+  if (hits.length) {
+    const h = hits[0];
+    const from = isLater(h) ? 'قائمة البحث' : h.status === 'hidden' ? 'المخفية' : h.status === 'rejected' ? 'المرفوضة' : 'طلبات الانضمام';
+    const base = isLater(h) ? unlaterPatch(h) : { status: 'pending', admin_note: h.admin_note || null };
+    const note = `${base.admin_note ? `${base.admin_note}\n` : ''}📥 نُقل من ${from} إلى المرشحين ${day}`;
+    const [row] = await rest(`listings?id=eq.${h.id}`, { method: 'PATCH', body: { ...base, ...fill(h), source: 'admin', admin_note: note }, headers: rep });
+    upsertLocal(row);
+    return { html: `${link(h)} نُقل من ${from} إلى المرشحين ✓` };
+  }
+  const m = ad.map_url ? parseMap(ad.map_url) : { lat: null };
+  const body = {
+    name: ad.name || 'بلا اسم', category_id: ad.category_id, phones, address: ad.address || null,
+    website: safeUrl(ad.website) || null, map_url: safeUrl(ad.map_url) || null, lat: m.lat, lng: m.lng,
+    tags: [], status: 'pending', source: 'admin',
+    admin_note: `📥 من إعلان (${via}) ${day}${via === 'صورة' ? ' — استُخرج من صورة، راجع الاسم والأرقام' : ''}${blocked.length ? `\nأرقام مستبعدة لم تُضف: ${blocked.join('، ')}` : ''}\n${ad.raw.slice(0, 800)}`,
+  };
+  const [row] = await rest('listings', { method: 'POST', body, headers: rep });
+  upsertLocal(row);
+  const miss = [!ad.name && 'الاسم', !phones.length && 'الرقم', !ad.address && 'العنوان'].filter(Boolean);
+  return { html: `أُضيف ${link(row)} (${esc(catName(row.category_id))}) كمرشح ✓${miss.length ? ` <span class="muted">· ينقصه: ${miss.join('، ')}</span>` : ''}` };
+}
+
+let tessP = null;
+const loadTess = () => (window.Tesseract ? Promise.resolve() : tessP || (tessP = new Promise((ok, no) => {
+  const s = document.createElement('script');
+  s.src = '/assets/vendor/tesseract/tesseract.min.js?v=1';
+  s.onload = ok;
+  s.onerror = () => { tessP = null; no(new Error('تعذّر تحميل قارئ الصور')); };
+  document.head.append(s);
+})));
+/** نص الصورة بالعربية (محلي في المتصفح، لا شيء يُرسل خارج الموقع). الصورة تُصغَّر إلى 2000 بكسل لتسريع القراءة */
+async function ocrImage(file, onStatus) {
+  await loadTess();
+  onStatus('تجهيز الصورة…');
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+  cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+  const blob = await new Promise((ok) => cv.toBlob(ok, 'image/png'));
+  const base = '/assets/vendor/tesseract';
+  const w = await window.Tesseract.createWorker(['ara', 'eng'], 1, {
+    workerPath: `${base}/worker.min.js`, corePath: `${base}/tesseract-core-lstm.wasm.js`, langPath: base, workerBlobURL: false, gzip: true,
+    logger: (m) => onStatus(m.status === 'recognizing text' ? `قراءة النص… ${Math.round((m.progress || 0) * 100)}%` : 'تحميل قارئ الصور (أول مرة فقط)…'),
+  });
+  try { return (await w.recognize(blob)).data.text || ''; } finally { await w.terminate(); }
+}
+
+let lastAdOut = '';
+const adBoxHtml = () => `<div class="panel" id="ad-box" style="margin:0 0 12px"><b>${I('plus', 'sm')} إضافة مرشح من إعلان</b>
+  <textarea class="input" id="ad-txt" rows="4" style="margin-top:8px" placeholder="الصق نص الإعلان هنا: يُستخرج الاسم والأرقام والعنوان والرابط"></textarea>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-primary" type="button" id="ad-go">إضافة للمرشحين</button>
+  <label class="btn btn-soft" style="cursor:pointer">📷 أو حمّل صورة<input type="file" id="ad-img" accept="image/*" multiple hidden></label></div>
+  <div id="ad-st" class="muted" style="margin-top:8px"></div>
+  <div id="ad-out" style="margin-top:10px;display:grid;gap:4px;font-size:14px"></div></div>`;
+function adBoxInit(root, redraw) {
+  const out = $('#ad-out', root);
+  const txt = $('#ad-txt', root);
+  out.innerHTML = lastAdOut;
+  const add = (line) => { lastAdOut = `<div${line.bad ? ' style="color:var(--danger)"' : ''}>${line.html}</div>${lastAdOut}`.slice(0, 6000); out.innerHTML = lastAdOut; };
+  const done = () => { refreshStats(); renderNavCounts(); redraw(); };
+  const run = async (raw, via) => {
+    try { add(await addCandFromAd(raw, via)); } catch (err) { add({ bad: true, html: `لم يكتمل: ${esc(errMsg(err))}` }); }
+  };
+  $('#ad-go', root).onclick = async (e) => {
+    const v = txt.value.trim();
+    if (!v) { toast('الصق نص الإعلان أولاً', true); return; }
+    e.target.disabled = true;
+    await run(v, 'نص');
+    txt.value = '';
+    done();
+  };
+  $('#ad-img', root).onchange = async (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    for (const f of files) {
+      try {
+        const t = await ocrImage(f, (s) => { $('#ad-st', root).textContent = s; });
+        $('#ad-st', root).textContent = '';
+        if (!t.trim()) { add({ bad: true, html: 'لم أستطع قراءة نص من الصورة.' }); continue; }
+        txt.value = t;
+        await run(t, 'صورة');
+      } catch (err) { add({ bad: true, html: `تعذّرت قراءة الصورة: ${esc(errMsg(err))}` }); }
+    }
+    done();
+  };
+}
+
 function viewPending(el, mode = 'req') {
   const cand = mode === 'cand';
   const IMPD = `<details class="panel" id="cand-imp-d" style="margin:0 0 12px"><summary><b>${I('upload', 'sm')} استيراد مرشحين من ملف CSV</b></summary><div id="cand-imp" style="margin-top:10px"></div></details>`;
+  const ADB = cand ? adBoxHtml() : '';
   const all = A.listings.filter((r) => r.status === 'pending' && cand === isCand(r)).sort((a, b) => b.id - a.id);
   const later = cand ? A.listings.filter(isLater).sort((a, b) => b.id - a.id) : [];
   const edits = cand ? A.listings.filter(isEdit).sort((a, b) => b.id - a.id) : [];
   if (!all.length && !later.length && !edits.length) {
     el.innerHTML = cand
-      ? `<div class="empty"><div class="big">📋</div><h3>لا يوجد مرشحون</h3><p>الأرقام التي تستوردها «كمرشحين» تظهر هنا للتواصل مع أصحابها قبل النشر.</p></div>${IMPD}`
+      ? `<div class="empty"><div class="big">📋</div><h3>لا يوجد مرشحون</h3><p>الأرقام التي تستوردها «كمرشحين» تظهر هنا للتواصل مع أصحابها قبل النشر.</p></div>${ADB}${IMPD}`
       : `<div class="empty"><div class="big">🎉</div><h3>لا توجد طلبات معلّقة</h3><p>كل طلبات الإضافة تمت مراجعتها.</p></div>`;
-    if (cand) csvImportPanel($('#cand-imp', el), { forceCand: true, onDone: () => viewPending(el, mode) });
+    if (cand) { csvImportPanel($('#cand-imp', el), { forceCand: true, onDone: () => viewPending(el, mode) }); adBoxInit(el, () => viewPending(el, mode)); }
     return;
   }
   const n = { todo: all.filter((r) => !isSent(r)).length, sent: all.filter(isSent).length, all: all.length, later: later.length, edit: edits.length };
-  el.innerHTML = `${cand ? `${IMPD}<div class="toolbar"><div class="seg-tabs">${[['todo', 'لم يُراسَل'], ['sent', 'بانتظار الرد'], ['all', 'الكل'], ['later', 'قائمة البحث'], ['edit', 'تعديل'], ['sel', 'المحدّدون']]
+  el.innerHTML = `${cand ? `${ADB}${IMPD}<div class="toolbar"><div class="seg-tabs">${[['todo', 'لم يُراسَل'], ['sent', 'بانتظار الرد'], ['all', 'الكل'], ['later', 'قائمة البحث'], ['edit', 'تعديل'], ['sel', 'المحدّدون']]
     .map(([k, l]) => `<button type="button" data-ctab="${k}" aria-pressed="${A.candTab === k}">${l} (${fmtNum(k === 'sel' ? A.candSel.size : n[k])})</button>`).join('')}</div>
     <input class="input grow" id="cand-q" type="search" placeholder="ابحث بالاسم أو جزء من الرقم…" value="${esc(A.candQ)}"></div><div id="cand-bulk"></div>` : ''}<div id="pend-list"></div>`;
-  if (cand) csvImportPanel($('#cand-imp', el), { forceCand: true, onDone: () => viewPending(el, mode) });
+  if (cand) { csvImportPanel($('#cand-imp', el), { forceCand: true, onDone: () => viewPending(el, mode) }); adBoxInit(el, () => viewPending(el, mode)); }
   if (cand) for (const id of [...A.candSel]) { const r = A.byId.get(id); if (!r || r.status !== 'pending') A.candSel.delete(id); }
   // فهرس الأرقام المنشورة مرة واحدة بدل مسح كل الأنشطة لكل بطاقة
   const byPhone = new Map();
@@ -2397,6 +2550,12 @@ const SITE_FILES = [
   'assets/js/search.js',
   'assets/js/theme.js',
   'assets/vendor/leaflet/LICENSE',
+  'assets/vendor/tesseract/LICENSE.md',
+  'assets/vendor/tesseract/ara.traineddata.gz',
+  'assets/vendor/tesseract/eng.traineddata.gz',
+  'assets/vendor/tesseract/tesseract-core-lstm.wasm.js',
+  'assets/vendor/tesseract/tesseract.min.js',
+  'assets/vendor/tesseract/worker.min.js',
   'assets/vendor/leaflet/images/layers-2x.png',
   'assets/vendor/leaflet/images/layers.png',
   'assets/vendor/leaflet/images/marker-icon-2x.png',
