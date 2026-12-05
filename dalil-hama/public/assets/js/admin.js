@@ -1845,6 +1845,7 @@ function editListing(id, preset = {}) {
   if (!r) return;
   const phones = (r.phones && r.phones.length ? r.phones : ['']);
   const body = `<form class="form" id="edit-form" novalidate>
+    ${id ? '' : `<div class="field full" style="margin-bottom:10px"><span>📋 الصق نص الإعلان <em>(يستخرج الاسم والأرقام والعنوان)</em></span><textarea class="input" id="paste-ad" rows="3" placeholder="الصق هنا نص الإعلان من فيسبوك أو واتساب"></textarea><button class="btn btn-soft" type="button" id="paste-go" style="justify-self:start;margin-top:6px">استخراج</button></div>`}
     <div class="form-grid two">
       <label class="field full"><span>الاسم <i>*</i></span><input class="input" name="name" required maxlength="160" value="${esc(r.name)}"></label>
       <label class="field"><span>التصنيف</span><input class="input sel-filter" type="search" autocomplete="off" placeholder="ابحث في التصنيفات…" aria-label="ابحث في التصنيفات" style="margin-bottom:6px"><select class="input" name="category_id"><option value="">بلا تصنيف</option>${A.cats.map((c) => `<option value="${c.id}"${r.category_id === c.id ? ' selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</select></label>
@@ -1877,6 +1878,21 @@ function editListing(id, preset = {}) {
   </form>`;
   const sh = openSheet(id ? `تعديل: ${esc(r.name)}` : 'نشاط جديد', body);
   const form = sh.querySelector('#edit-form');
+  const pasteGo = sh.querySelector('#paste-go');
+  if (pasteGo) pasteGo.onclick = () => {
+    const txt = toLatinDigits(sh.querySelector('#paste-ad').value || '');
+    const found = [...new Set((txt.match(/\+?\d[\d ]{7,}\d/g) || []).map((x) => normalizePhone(x)).filter((x) => /^0(9\d{8}|1\d{8})$/.test(x)))];
+    const lines = txt.split(/\n+/).map((l) => l.replace(/[\p{Extended_Pictographic}\uFE0F*_~#]/gu, '').trim()).filter(Boolean);
+    const fe = form.elements;
+    if (!fe.name.value) {
+      const nm = lines.find((l) => l.length >= 3 && l.length <= 80 && !/\d{7,}/.test(l) && !/^(العنوان|للتواصل|للطلب|اتصل)/.test(l));
+      if (nm) fe.name.value = nm.replace(/^(افتتاح|مرحبا|أهلاً وسهلاً)[^\u0600-\u06FF]*/,'').slice(0, 160);
+    }
+    const ad = lines.find((l) => /^(العنوان|عنواننا|الموقع)\s*[:：-]/.test(l) || /العنوان/.test(l) && l.length < 140);
+    if (ad && !fe.address.value) fe.address.value = ad.replace(/^.*?العنوان[^:：]*[:：-]?\s*/, '').slice(0, 400);
+    if (found.length) { sh.querySelector('#phones').innerHTML = found.map((x) => phoneInput(x)).join(''); }
+    toast(found.length ? `استُخرج ${found.length} رقم ✓ راجع الاسم والعنوان` : 'لم أجد رقماً في النص', !found.length);
+  };
   sh.querySelector('#add-phone').onclick = () => sh.querySelector('#phones').insertAdjacentHTML('beforeend', phoneInput(''));
   sh.querySelector('#phones').onclick = (e) => { const b = e.target.closest('[data-rm]'); if (b) b.closest('.ph').remove(); };
   sh.querySelector('#parse-map').onclick = () => {

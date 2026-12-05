@@ -196,7 +196,7 @@ export class SearchIndex {
       if (fullName) total += 8;
       if (it._hasPhone) total += 2;
       if (it.f) total += 4;
-      if (it.v) total += 1;
+      if (it.v) total += 3;
       total += it._pop;
       scored.push([total, it]);
     }

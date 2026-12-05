@@ -1052,6 +1052,7 @@ function openItem(id) {
     ${ownerBox ? `<div style="margin-top:14px">${ownerBox}</div>` : `<div class="detail-actions">
       <button class="qa" type="button" data-act="fav" aria-pressed="${state.favs.has(it.i)}">${I('heart')}المفضلة</button>
       <button class="qa" type="button" data-act="share">${I('share')}مشاركة</button>
+      <button class="qa" type="button" data-act="share-img">${I('share')}صورة</button>
       <button class="qa" type="button" data-act="copy-all">${I('copy')}نسخ</button>
       <button class="qa" type="button" data-act="report">${I('flag')}إبلاغ</button>
       ${adminOn() ? `<a class="qa" href="/admin/#edit/${it.i}">${I('edit')}تعديل (إدارة)</a>` : ''}
@@ -1095,9 +1096,17 @@ function openAdd() {
     <label class="check"><input type="checkbox" name="consent" required><span>أؤكد صحة المعلومات، وأنني صاحب الرقم أو مخوّل بنشره، وأوافق على عرضه في الدليل بعد المراجعة. يمكن طلب التعديل أو الحذف في أي وقت.</span></label>
     <div class="form-error" hidden></div>
     <button class="btn btn-primary btn-lg btn-block" type="submit">${I('check', 'sm')}إرسال للمراجعة</button>
+    ${(state.settings.contact || {}).whatsapp ? `<button class="btn btn-wa btn-block" type="button" data-act="add-wa">${I('wa', 'sm')}أو أرسل البيانات عبر واتساب</button>` : ''}
   </form>`;
   const sh = showSheet('add', 'أضف نشاطاً إلى الدليل', body);
   const form = sh.querySelector('#add-form');
+  form.querySelector('[data-act="add-wa"]')?.addEventListener('click', () => {
+    const fd = Object.fromEntries(new FormData(form));
+    const cat = (state.cats.find((c) => String(c.i) === String(fd.category_id)) || {}).n || '';
+    const msg = ['طلب إضافة نشاط إلى دليل حماة', `الاسم: ${fd.name || ''}`, `التصنيف: ${cat}`, `الرقم: ${[fd.phone, fd.phone2].filter(Boolean).join(' - ')}`,
+      `الحي: ${fd.area || ''}`, `العنوان: ${fd.address || ''}`, fd.map_url ? `الموقع: ${fd.map_url}` : '', fd.description ? `نبذة: ${fd.description}` : ''].filter(Boolean).join('\n');
+    window.open(waHref((state.settings.contact || {}).whatsapp, msg), '_blank', 'noopener');
+  });
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = Object.fromEntries(new FormData(form));
@@ -1269,6 +1278,46 @@ function itemText(it) {
   return [it.n, cat && cat.n, ...(it.p || []).map((p) => `📞 ${p}`), (it.d || it.a) && `📍 ${it.d || it.a}`, mapHref(it) && `🗺 ${mapHref(it)}`, safeUrl(it.s) && `🌐 ${safeUrl(it.s)}`, it.e && `📝 ${it.e}`].filter(Boolean).join('\n');
 }
 
+/** مشاركة البطاقة كصورة (اسم ورقم وعنوان) عبر قائمة المشاركة؛ وإن لم يدعمها المتصفح تنزل الصورة */
+async function shareImage(it) {
+  const W = 1080, H = 1080, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.direction = 'rtl'; g.textAlign = 'center';
+  const grd = g.createLinearGradient(0, 0, 0, H);
+  grd.addColorStop(0, '#0F3D2E'); grd.addColorStop(1, '#0a2a20');
+  g.fillStyle = grd; g.fillRect(0, 0, W, H);
+  g.strokeStyle = '#D4AF37'; g.lineWidth = 6; g.strokeRect(36, 36, W - 72, H - 72);
+  g.strokeStyle = 'rgba(212,175,55,.4)'; g.lineWidth = 2; g.strokeRect(54, 54, W - 108, H - 108);
+  const wrap = (t, max, size, weight, color, y, lh) => {
+    g.font = `${weight} ${size}px Tajawal, "Segoe UI", Tahoma, sans-serif`; g.fillStyle = color;
+    const words = String(t).split(/\s+/); let line = ''; const out = [];
+    for (const w of words) { const test = line ? `${line} ${w}` : w; if (g.measureText(test).width > max && line) { out.push(line); line = w; } else line = test; }
+    if (line) out.push(line);
+    out.slice(0, 3).forEach((l, i) => g.fillText(l, W / 2, y + i * lh));
+    return y + Math.min(out.length, 3) * lh;
+  };
+  let y = 170;
+  y = wrap('دليل حماة', 800, 44, 700, '#D4AF37', y, 56) + 40;
+  y = wrap(it.n, 860, 76, 800, '#FFFFFF', y + 30, 96) + 30;
+  const cat = (state.cats.find((x) => x.i === it.c) || {}).n;
+  if (cat) y = wrap(cat, 800, 40, 500, '#E8D48A', y + 10, 52) + 20;
+  const ph = (it.p || []).slice(0, 2).map((p) => formatPhone(p)).join('   ');
+  if (ph) { g.direction = 'ltr'; y = wrap(ph, 900, 84, 800, '#FFC83D', y + 70, 100) + 20; g.direction = 'rtl'; }
+  const ad = it.d || (it.a ? `حماة، ${it.a}` : '');
+  if (ad) y = wrap(ad, 860, 40, 500, '#F6E7B8', y + 50, 54) + 10;
+  wrap(`${location.host}/?l=${it.i}`, 900, 34, 500, 'rgba(255,255,255,.75)', H - 110, 44);
+  const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+  if (!blob) { toast('تعذّر إنشاء الصورة'); return; }
+  track(it.i, 'share');
+  const file = new File([blob], `dalil-hama-${it.i}.png`, { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: it.n, text: `${it.n} — دليل حماة\n${location.origin}/?l=${it.i}` }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('نُزّلت صورة البطاقة');
+}
 async function share(it) {
   const url = `${location.origin}/?l=${it.i}`;
   const text = `${itemText(it)}\nمن دليل حماة:`;
@@ -1340,6 +1389,7 @@ document.addEventListener('click', (e) => {
   if (actName === 'open' && !(e.ctrlKey || e.metaKey || e.shiftKey || e.button)) { e.preventDefault(); go({ l: id }, { keep: true }); return; }
   if (actName === 'fav') { e.preventDefault(); toggleFav(id, act); return; }
   if (actName === 'share' && it) { e.preventDefault(); share(it); return; }
+  if (actName === 'share-img' && it) { e.preventDefault(); shareImage(it); return; }
   if (actName === 'share-site') {
     e.preventDefault();
     const d = { title: 'دليل حماة', text: '🌿 دليل حماة — حماة بين يديك\nكل أرقام وعناوين المدينة في مكان واحد: أطباء، صيدليات، مطاعم، محلات وخدمات.\nابحث واتصل بلمسة واحدة 👇', url: `${location.origin}/` };
