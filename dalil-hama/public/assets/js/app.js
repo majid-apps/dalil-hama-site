@@ -880,6 +880,13 @@ function ownerWaBtn(it, ph, kind, text = '', say = kind) {
     <a class="btn btn-wa btn-block" href="${waHref(wa, msg)}" target="_blank" rel="noopener">${I('wa', 'sm')}أرسلوا التأكيد عبر واتساب</a>`;
 }
 
+// زر «تواصل مع الدعم الفني» ظاهر في كل صفحات الروابط الخارجية (رقم واتساب الدليل من settings.contact)
+function supportBtn(extra = '') {
+  const wa = (state.settings.contact || {}).whatsapp;
+  if (!wa) return '';
+  return `<a class="btn btn-wa btn-block support-btn${extra}" href="${waHref(wa, 'السلام عليكم، أحتاج مساعدة في دليل حماة')}" target="_blank" rel="noopener">${I('wa', 'sm')}تواصل مع الدعم الفني</a>`;
+}
+
 /** صندوق صاحب الرقم تحت البطاقة: «أنا صاحب الرقم» وأربعة خيارات مباشرة (v1.15.8): موافق وتوثيق (والموقع صحيح)، تعديل وإضافة الموقع،
  *  الرقم خطأ (إزالته من البطاقة)، البطاقة غير صحيحة (حذفها كاملة). بلا رقم في الرابط وفي البطاقة أكثر من رقم: يختار رقمه أولاً.
  *  الجهاز الذي أُرسلت منه الرسالة (المرسل) يرى الخيارات نفسها مع تنبيه، وتُعلَّم طلباته «من جهاز المرسل» (data-sender) فلا تُخفي رقماً. */
@@ -889,7 +896,7 @@ function ownerBoxHtml(it, ph) {
   const sel = phones.includes(ph) ? ph : phones.length === 1 ? phones[0] : '';
   if (!sel) {
     return `<div class="owner-box" data-ob="1"><p><b>وصلتكم رسالة من «دليل حماة»؟</b> اختاروا الرقم الذي وصلته الرسالة:</p>
-      ${phones.map((p) => `<button class="btn btn-soft btn-block" type="button" data-act="ob-pick" data-ph="${esc(p)}"><bdi dir="ltr">${esc(formatPhone(p))}</bdi></button>`).join('')}</div>`;
+      ${phones.map((p) => `<button class="btn btn-soft btn-block" type="button" data-act="ob-pick" data-ph="${esc(p)}"><bdi dir="ltr">${esc(formatPhone(p))}</bdi></button>`).join('')}${supportBtn()}</div>`;
   }
   const sender = sentHere(it.i, sel);
   const only = phones.length === 1;
@@ -902,6 +909,7 @@ function ownerBoxHtml(it, ph) {
     <button class="btn btn-danger btn-block" type="button" data-act="ob-del">${I('x', 'sm')}الرقم خطأ — أزيلوه من البطاقة</button>
     <button class="btn btn-danger btn-block" type="button" data-act="ob-delcard">${I('trash', 'sm')}البطاقة غير صحيحة — احذفوها نهائياً</button>
     <p class="ob-note">الخيارات لهذا الرقم${only ? '، وهو الرقم الوحيد في البطاقة فإزالته تحذفها' : '، وتبقى بقية أرقام البطاقة إلا إن طلبتم حذفها كاملة'}. بعد الاختيار تُرسلون رسالة واتساب جاهزة من رقمكم إلى الإدارة لإثبات أنكم أصحابه، ثم تعتمده الإدارة.</p>
+    ${supportBtn()}
     ${sender ? '<p class="ob-note">⚠️ أُرسلت رسالة التوثيق إلى هذا الرقم من هذا الجهاز: إن لم تكونوا أصحابه فلا تختاروا شيئاً. الطلب من هنا لا يُعتمد إلا بعد وصول تأكيد واتساب من الرقم نفسه.</p>' : ''}
   </div>`;
 }
