@@ -546,3 +546,4 @@ select.input { appearance: none; -webkit-appearance: none; background-image: url
 .open-st { font-weight: 700; }
 .open-st.on { color: #1e8e3e; }
 .open-st.off { color: #c8102e; }
+.qa.rec[aria-pressed="true"] { background: var(--wa-soft); border-color: var(--wa); }

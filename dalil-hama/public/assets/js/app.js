@@ -68,7 +68,7 @@ const state = {
   items: [], byId: new Map(), cats: [], catById: new Map(), areas: [], settings: {}, counts: new Map(), areaCounts: new Map(),
   // نواحي حماة: counts/areaCounts للمدينة وحدها، وruralCounts/ruralAreaCounts للريف، وall* للاثنين معاً
   city: [], rural: [], hasRural: false, ruralNames: new Set(), ruralCounts: new Map(), ruralAreaCounts: new Map(), allCounts: new Map(), allAreaCounts: new Map(),
-  index: new SearchIndex(), favs: new Set(store.get('dh:favs', [])), recent: store.get('dh:recent', []),
+  index: new SearchIndex(), favs: new Set(store.get('dh:favs', [])), recs: new Set(store.get('dh:recs', [])), recent: store.get('dh:recent', []),
   geo: store.get('dh:geo', null), list: [], terms: [], shown: 0, viewKey: '', loaded: false,
   installEvt: null, viewed: new Set(), lastLogged: '', indexReady: false, dataGen: 0,
 };
@@ -1075,6 +1075,7 @@ function openItem(id) {
     ${it.e ? `<div class="block"><p class="block-title">نبذة</p><div class="info-row">${I('info')}<div class="grow">${esc(it.e)}</div></div></div>` : ''}
     ${ownerBox ? `<div style="margin-top:14px">${ownerBox}</div>` : `<div class="detail-actions">
       <button class="qa" type="button" data-act="fav" aria-pressed="${state.favs.has(it.i)}">${I('heart')}المفضلة</button>
+      <button class="qa rec" type="button" data-act="rec" aria-pressed="${state.recs.has(it.i)}">👍 أنصح به${it.r ? ` <small>(${fmtNum(it.r)})</small>` : ''}</button>
       <button class="qa" type="button" data-act="share">${I('share')}مشاركة</button>
       <button class="qa" type="button" data-act="share-img">${I('share')}صورة</button>
       <button class="qa" type="button" data-act="copy-all">${I('copy')}نسخ</button>
@@ -1413,6 +1414,17 @@ document.addEventListener('click', (e) => {
   if (actName === 'open' && !(e.ctrlKey || e.metaKey || e.shiftKey || e.button)) { e.preventDefault(); go({ l: id }, { keep: true }); return; }
   if (actName === 'fav') { e.preventDefault(); toggleFav(id, act); return; }
   if (actName === 'share' && it) { e.preventDefault(); share(it); return; }
+  if (actName === 'rec' && it) {
+    e.preventDefault();
+    if (state.recs.has(it.i)) { toast('شكراً، سجّلنا توصيتك من قبل 🤍'); return; }
+    state.recs.add(it.i); store.set('dh:recs', [...state.recs]);
+    it.r = (it.r || 0) + 1;
+    act.setAttribute('aria-pressed', 'true');
+    act.innerHTML = `👍 أنصح به <small>(${fmtNum(it.r)})</small>`;
+    toast('شكراً لتوصيتك 🤍');
+    rpc('recommend', { lid: it.i }).catch(() => {});
+    return;
+  }
   if (actName === 'share-img' && it) { e.preventDefault(); shareImage(it); return; }
   if (actName === 'share-site') {
     e.preventDefault();

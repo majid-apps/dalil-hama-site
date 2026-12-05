@@ -97,6 +97,7 @@ export class SearchIndex {
     it._dig = (it.p || []).map((p) => p.replace(/\D/g, '')).join(' ');
     it._hasPhone = !!(it.p && it.p.length);
     it._pop = it.k ? Math.min(4, Math.log2(1 + it.k)) : 0;
+    if (it.r) it._pop += Math.min(2, Math.log2(1 + it.r) / 2);
   }
 
   /** يعيد { results, cats: [تصنيفات مطابقة], areas: [أحياء مطابقة], fuzzy: bool }
