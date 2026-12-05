@@ -1195,12 +1195,12 @@ async function ocrImage(file, onStatus) {
 }
 
 let lastAdOut = '';
-const adBoxHtml = () => `<div class="panel" id="ad-box" style="margin:0 0 12px"><b>${I('plus', 'sm')} إضافة مرشح من إعلان</b>
-  <textarea class="input" id="ad-txt" rows="4" style="margin-top:8px" placeholder="الصق نص الإعلان هنا: يُستخرج الاسم والأرقام والعنوان والرابط"></textarea>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-primary" type="button" id="ad-go">إضافة للمرشحين</button>
-  <label class="btn btn-soft" style="cursor:pointer">📷 أو حمّل صورة<input type="file" id="ad-img" accept="image/*" multiple hidden></label></div>
-  <div id="ad-st" class="muted" style="margin-top:8px"></div>
-  <div id="ad-out" style="margin-top:10px;display:grid;gap:4px;font-size:14px"></div></div>`;
+const adBoxHtml = () => `<div class="panel" id="ad-box" style="margin:0 0 8px;padding:10px 12px"><b style="font-size:14px">${I('plus', 'sm')} إضافة من إعلان</b>
+  <textarea class="input" id="ad-txt" rows="2" style="margin-top:6px;min-height:0;font-size:14px" placeholder="الصق نص الإعلان هنا"></textarea>
+  <div style="display:flex;gap:8px;margin-top:6px"><button class="btn btn-primary" type="button" id="ad-go" style="flex:1;padding:8px 10px;font-size:14px">إضافة</button>
+  <label class="btn btn-soft" style="cursor:pointer;flex:1;padding:8px 10px;font-size:14px;text-align:center">📷 صورة<input type="file" id="ad-img" accept="image/*" multiple hidden></label></div>
+  <div id="ad-st" class="muted" style="margin-top:6px;font-size:13px"></div>
+  <div id="ad-out" style="margin-top:6px;display:grid;gap:4px;font-size:13px"></div></div>`;
 function adBoxInit(root, redraw) {
   const out = $('#ad-out', root);
   const txt = $('#ad-txt', root);
@@ -1236,7 +1236,7 @@ function adBoxInit(root, redraw) {
 
 function viewPending(el, mode = 'req') {
   const cand = mode === 'cand';
-  const IMPD = `<details class="panel" id="cand-imp-d" style="margin:0 0 12px"><summary><b>${I('upload', 'sm')} استيراد مرشحين من ملف CSV</b></summary><div id="cand-imp" style="margin-top:10px"></div></details>`;
+  const IMPD = `<details class="panel" id="cand-imp-d" style="margin:0 0 10px;padding:8px 12px"><summary style="font-size:13px"><b>${I('upload', 'sm')} استيراد CSV</b></summary><div id="cand-imp" style="margin-top:10px"></div></details>`;
   const ADB = cand ? adBoxHtml() : '';
   const all = A.listings.filter((r) => r.status === 'pending' && cand === isCand(r)).sort((a, b) => b.id - a.id);
   const later = cand ? A.listings.filter(isLater).sort((a, b) => b.id - a.id) : [];
@@ -1569,7 +1569,7 @@ function hashParam(k) { return new URLSearchParams(location.hash.split('?')[1] |
 function viewCands(el) {
   A.candQ = ''; // كل فتح جديد للشاشة يبدأ دون بحث سابق
   if (['todo', 'sent', 'all', 'later', 'edit'].includes(hashParam('tab'))) A.candTab = hashParam('tab');
-  el.innerHTML = `<div class="warnbox" style="margin-bottom:12px">${I('info', 'sm')}المرشحون أرقام للمراجعة فقط، لا تظهر في الدليل. أرسل رسالة الموافقة ثم اضغط «أرسلتُ الرسالة» لينتقل إلى «بانتظار الرد». وحين يرد صاحب الرقم ابحث عنه بجزء من رقمه، واضغط «وافق — انشر».</div><div id="cand-box"></div>`;
+  el.innerHTML = `<div id="cand-box"></div><div class="warnbox" style="margin-top:14px;font-size:13px;padding:10px 12px">${I('info', 'sm')}المرشحون أرقام للمراجعة فقط، لا تظهر في الدليل. أرسل رسالة الموافقة ثم اضغط «أرسلتُ الرسالة» لينتقل إلى «بانتظار الرد». وحين يرد صاحب الرقم ابحث عنه بجزء من رقمه، واضغط «وافق — انشر».</div>`;
   viewPending($('#cand-box'), 'cand');
 }
 
