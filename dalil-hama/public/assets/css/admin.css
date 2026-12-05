@@ -162,7 +162,7 @@ dialog.confirm::backdrop { background: rgba(4, 16, 14, .5); backdrop-filter: blu
 dialog.confirm p { margin: 0 0 18px; font-size: 16px; line-height: 1.7; }
 .confirm-ops { display: flex; gap: 8px; }
 .confirm-ops .btn { flex: 1; }
-.drop { border: 2px dashed var(--line-2); border-radius: var(--radius); padding: 28px 16px; text-align: center; color: var(--ink-2); background: var(--surface-2); }
+.drop { display: block; cursor: pointer; border: 2px dashed var(--line-2); border-radius: var(--radius); padding: 28px 16px; text-align: center; color: var(--ink-2); background: var(--surface-2); }
 .drop.over { border-color: var(--brand); background: var(--brand-soft); }
 .muted { color: var(--muted); }
 .mt { margin-top: 16px; }
@@ -226,5 +226,47 @@ dialog.confirm p b .ico { vertical-align: -5px; color: var(--brand); }
 .ctabs .seg-tabs { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
 .ctabs .seg-tabs button { white-space: nowrap; padding: 7px 10px; font-size: 13px; }
 .ctabs { margin-bottom: 8px; }
-.bulk { padding: 6px 10px; gap: 6px; }
+/* شريط التحديد الجماعي: فاتح هادئ بدل الشريط الأسود */
+.bulk { padding: 6px 10px; gap: 6px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow-1); }
+.bulk > b { font-size: 14px; color: var(--ink-2); }
 .bulk .btn { min-height: 34px; padding: 0 10px; font-size: 13px; }
+.bulk .btn-ghost { color: var(--ink-2) !important; }
+
+/* بطاقة المرشح/الطلب: صف رئيسي بزرّين عريضين، وصف ثانوي بأزرار صغيرة هادئة */
+.req .ops:not(.sub) .btn { flex: 1 1 140px; }
+.req .ops.sub { gap: 6px; margin-top: -2px; }
+.req .ops.sub .btn { flex: 1 1 auto; }
+.req .ops.sub .btn { min-height: 34px; padding: 0 10px; font-size: 13px; font-weight: 500; border-radius: 10px; background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-2); }
+.req .ops.sub .btn .ico { width: 16px; height: 16px; }
+.req .ops.sub .btn-danger { color: var(--danger); }
+.req .kv { margin: 0; }
+details.note summary { cursor: pointer; color: var(--ink-2); list-style: none; }
+details.note summary::-webkit-details-marker { display: none; }
+details.note[open] summary { display: none; }
+
+/* فلاتر البرنامج العام: البحث سطر كامل، والقوائم شبكة عمودين */
+@media (max-width: 700px) {
+  .toolbar.filters { display: grid; grid-template-columns: 1fr 1fr; }
+  .toolbar.filters .grow, .toolbar.filters #f-sort { grid-column: 1 / -1; min-width: 0; }
+  .toolbar.filters select { width: 100%; min-width: 0; font-size: 14px; }
+  /* جداول التصنيفات والأحياء: بطاقة لكل صف على الجوال */
+  .tbl-cards thead { display: none; }
+  .tbl-cards, .tbl-cards tbody { display: block; }
+  .tbl-cards tr { display: grid; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .tbl-cards td { display: block; padding: 0; border: 0; }
+  .tbl-cards td .input { width: 100%; min-width: 0 !important; }
+  .tbl-cards td.cnt::before { content: 'العدد: '; color: var(--muted); font-size: 13px; }
+  .cat-tbl tr { grid-template-columns: 64px 1fr auto; }
+  .cat-tbl td:nth-child(1) { grid-area: 1 / 1; }
+  .cat-tbl td:nth-child(2) { grid-area: 1 / 2 / 2 / 4; }
+  .cat-tbl td:nth-child(3) { grid-area: 2 / 1 / 3 / 4; }
+  .cat-tbl td:nth-child(4) { grid-area: 3 / 1; }
+  .cat-tbl td:nth-child(5) { grid-area: 3 / 2; }
+  .cat-tbl td:nth-child(6) { grid-area: 3 / 3; }
+  .area-tbl tr { grid-template-columns: auto 80px 1fr auto; }
+  .area-tbl td:first-child { grid-column: 1 / -1; }
+  .area-tbl td:last-child { justify-self: end; }
+  .tbl-cards td:last-child { display: flex; gap: 6px; align-items: center; }
+  .tbl-cards .btn { min-height: 38px; padding: 0 14px; }
+}
+.area-tbl .check { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }

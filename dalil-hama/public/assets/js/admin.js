@@ -1088,7 +1088,17 @@ const AD_URL = /https?:\/\/[^\s<>"'،]+/gi;
 const AD_MAP = /google\.[a-z.]+\/maps|goo\.gl\/maps|maps\.app\.goo\.gl|maps\.google|g\.page/i;
 const AD_LABEL = /^(العنوان|عنواننا|للتواصل|للطلب|للاستفسار|اتصل|هاتف|موبايل|واتس|تلفون|رقم|الموقع|فيسبوك|فيس|انستغرام|تلغرام|ساعات)/;
 const AD_ADDR = /(شارع|حي |بجانب|مقابل|دوار|طريق|ساحة|خلف|قرب|جانب|أوتوستراد|اوتوستراد|مفرق|بناء|كراج)/;
-const AD_STOP = new Set(['خدمات', 'مركز', 'محل', 'محلات', 'شركة', 'مؤسسة', 'حماة', 'سوريا']);
+const AD_STOP = new Set(['خدمات', 'مركز', 'محل', 'محلات', 'شركه', 'شركة', 'مؤسسه', 'مؤسسة', 'حماه', 'حماة', 'سوريا', 'مواد', 'معدات', 'ادوات', 'لوازم', 'قطع', 'بيع', 'شراء', 'تجاره', 'اخرى', 'عام', 'عامه', 'جميع', 'انواع']);
+// كلمات تدل على اسم نشاط: السطر الذي فيها أولى بالاسم من سطر دعائي («حرق الأسعار»…)
+const AD_BIZ = /(محل|محلات|مؤسسة|شركة|مركز|ورشة|مطعم|صيدلية|معرض|مكتب|مكتبة|عيادة|الدكتور|د\.|مجمع|سوبر|ماركت|فرن|حلويات|مطبعة|كافيه|مقهى|صالون|استديو|ستوديو|معمل|مصنع|مخبز|بقالية|ملحمة|جزارة|مشفى|مستوصف|مخبر|نادي|روضة|معهد|فندق|تكسي|نقليات|كراج|مغسلة|مشغل|أبو |ابو |أم |ام )/;
+/** كلمات النص بلا «و» و«ال» و«لل» و«بال» في أولها: «والجبس» و«للديكور» = «جبس» و«ديكور» */
+const adStem = (w) => {
+  let x = w.length > 3 && w.startsWith('و') ? w.slice(1) : w;
+  const m = /^(بال|كال|فال|لل|ال)(.{3,})$/.exec(x);
+  if (m) x = m[2];
+  return x;
+};
+const adWords = (t) => normalize(t).split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(adStem);
 
 /** يستخرج من نص إعلان: الاسم (أول سطر مفيد)، الأرقام، العنوان، رابط الموقع/الخريطة، وأقرب تصنيف */
 function parseAd(raw) {
@@ -1098,18 +1108,21 @@ function parseAd(raw) {
   const phones = [...new Set((body.match(/\+?\d[\d \-.]{7,}\d/g) || []).map((x) => normalizePhone(x)).filter((x) => /^0(9\d{8}|1\d{8})$/.test(x)))];
   const lines = body.split(/\n+/).map((l) => l.replace(/[\p{Extended_Pictographic}️*_~#•·▪●|]+/gu, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
   const hasNum = (l) => /\d[\d \-.]{6,}\d/.test(l);
-  const name = (lines.find((l) => l.length >= 3 && l.length <= 80 && !hasNum(l) && !AD_LABEL.test(l)) || '').slice(0, 160);
+  const nameOk = (l) => l.length >= 3 && l.length <= 80 && !hasNum(l) && !AD_LABEL.test(l);
+  let name = lines.slice(0, 4).find((l) => nameOk(l) && AD_BIZ.test(l)) || lines.find(nameOk) || '';
+  if (name.length > 60) name = name.slice(0, 60).replace(/\s+\S*$/, '');
   let address = '';
   const al = lines.find((l) => /^(العنوان|عنواننا)\s*[:：-]?/.test(l)) || lines.find((l) => l !== name && !hasNum(l) && AD_ADDR.test(l) && l.length < 140);
   if (al) address = al.replace(/^(العنوان|عنواننا)\s*[:：-]?\s*/, '').slice(0, 400);
   const map_url = urls.find((u) => AD_MAP.test(u)) || '';
   const website = urls.find((u) => !AD_MAP.test(u)) || '';
-  const nt = normalize(txt);
+  // أقرب تصنيف: كلمات كاملة (لا أجزاء كلمات)، واسم التصنيف أثقل من كلماته المفتاحية، والكلمات العامة («مواد»، «خدمات») لا تُحسب
+  const tw = new Set(adWords(txt));
   let best = null, bs = 0;
   for (const c of A.cats) {
-    const words = [...new Set(`${c.name} ${c.keywords || ''}`.split(/[\s،,/()-]+/).map(normalize).filter((w) => w.length >= 4 && !AD_STOP.has(w)))];
-    const s = words.reduce((a, w) => a + (nt.includes(w) ? w.length : 0), 0);
-    if (s > bs) { bs = s; best = c; }
+    const score = (t, k) => [...new Set(adWords(t))].filter((w) => w.length >= 3 && !AD_STOP.has(w) && tw.has(w)).length * k;
+    const sc = score(c.name, 2) + score(c.keywords || '', 1);
+    if (sc > bs) { bs = sc; best = c; }
   }
   return { name, phones, address, map_url, website, category_id: best ? best.id : null, raw: txt.trim() };
 }
@@ -1168,6 +1181,7 @@ async function addCandFromAd(raw, via) {
   return { html: `أُضيف ${link(row)} (${esc(catName(row.category_id))}) كمرشح ✓${miss.length ? ` <span class="muted">· ينقصه: ${miss.join('، ')}</span>` : ''}` };
 }
 
+const withTimeout = (ms, msg, p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(msg)), ms))]);
 let tessP = null;
 const loadTess = () => (window.Tesseract ? Promise.resolve() : tessP || (tessP = new Promise((ok, no) => {
   const s = document.createElement('script');
@@ -1178,6 +1192,10 @@ const loadTess = () => (window.Tesseract ? Promise.resolve() : tessP || (tessP =
 })));
 /** نص الصورة بالعربية (محلي في المتصفح، لا شيء يُرسل خارج الموقع). الصورة تُصغَّر إلى 2000 بكسل لتسريع القراءة */
 async function ocrImage(file, onStatus) {
+  // سياسة أمان الموقع (CSP) تحتاج 'wasm-unsafe-eval' وإلا يتوقف القارئ بلا خطأ: نتحقق أولاً برسالة واضحة
+  try { new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])); } catch {
+    throw new Error('قراءة الصور تحتاج تحديث السيرفر: الصق أمر install-db بالسكربت الجديد (في الدليل HANDBOOK)');
+  }
   await loadTess();
   onStatus('تجهيز الصورة…');
   const bmp = await createImageBitmap(file);
@@ -1187,11 +1205,15 @@ async function ocrImage(file, onStatus) {
   cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
   const blob = await new Promise((ok) => cv.toBlob(ok, 'image/png'));
   const base = '/assets/vendor/tesseract';
-  const w = await window.Tesseract.createWorker(['ara', 'eng'], 1, {
+  const w = await withTimeout(90000, 'تعذّر تشغيل قارئ الصور (تحقق من الاتصال وأعد المحاولة)', window.Tesseract.createWorker(['ara', 'eng'], 1, {
     workerPath: `${base}/worker.min.js`, corePath: `${base}/tesseract-core-lstm.wasm.js`, langPath: base, workerBlobURL: false, gzip: true,
     logger: (m) => onStatus(m.status === 'recognizing text' ? `قراءة النص… ${Math.round((m.progress || 0) * 100)}%` : 'تحميل قارئ الصور (أول مرة فقط)…'),
-  });
-  try { return (await w.recognize(blob)).data.text || ''; } finally { await w.terminate(); }
+  }));
+  try {
+    const job = w.recognize(blob).then((r) => r.data.text || '');
+    const late = new Promise((_, no) => setTimeout(() => no(new Error('استغرقت القراءة أكثر من دقيقتين؛ جرّب صورة أوضح أو أصغر')), 120000));
+    return await Promise.race([job, late]);
+  } finally { w.terminate(); }
 }
 
 let lastAdOut = '';
@@ -1228,12 +1250,18 @@ function adBoxInit(root, redraw) {
         if (!t.trim()) { add({ bad: true, html: 'لم أستطع قراءة نص من الصورة.' }); continue; }
         txt.value = t;
         await run(t, 'صورة');
-      } catch (err) { add({ bad: true, html: `تعذّرت قراءة الصورة: ${esc(errMsg(err))}` }); }
+      } catch (err) { $('#ad-st', root).textContent = ''; add({ bad: true, html: `تعذّرت قراءة الصورة: ${esc(errMsg(err))}` }); }
     }
     done();
   };
 }
 
+/** ملاحظة إدارية طويلة (نص إعلان مثلاً) تُطوى في سطرها الأول */
+function noteHtml(t) {
+  const s = String(t || '');
+  if (s.length <= 140 && s.split('\n').length <= 3) return `<span style="white-space:pre-wrap">${esc(s)}</span>`;
+  return `<details class="note"><summary>${esc(s.split('\n')[0].slice(0, 90))}…</summary><div style="white-space:pre-wrap">${esc(s)}</div></details>`;
+}
 function viewPending(el, mode = 'req') {
   const cand = mode === 'cand';
   const IMPD = '';
@@ -1287,26 +1315,29 @@ function viewPending(el, mode = 'req') {
         ${r.website ? `<dt>الموقع</dt><dd dir="ltr" style="text-align:right">${esc(r.website)}</dd>` : ''}
         ${r.description ? `<dt>النبذة</dt><dd>${esc(r.description)}</dd>` : ''}
         ${r.submitter_name || r.submitter_phone ? `<dt>المُرسِل</dt><dd>${esc(r.submitter_name || '')} ${r.submitter_phone ? `<bdi dir="ltr">${esc(r.submitter_phone)}</bdi>` : ''}</dd>` : ''}
-        ${r.admin_note ? `<dt>ملاحظات</dt><dd style="white-space:pre-wrap">${esc(r.admin_note)}</dd>` : ''}
+        ${r.admin_note ? `<dt>ملاحظات</dt><dd>${noteHtml(r.admin_note)}</dd>` : ''}
       </dl>
       ${dupIds.length ? `<div class="warnbox">${I('alert', 'sm')}الرقم موجود مسبقاً في: ${dupIds.map((d) => `<a href="#" data-edit="${d.id}" style="font-weight:700">${esc(d.name)}</a>`).join('، ')}</div>` : ''}
       ${isEdit(r) ? `<div class="ops">
-        ${mob ? `<a class="btn btn-wa" href="${waHref(mob, CONSENT_MSG(r, ownerLink(tok)))}" target="_blank" rel="noopener" data-owner="${r.id}" data-ph="${esc(mob)}" data-tok="${tok}">${I('wa', 'sm')}إشعار صاحب الرقم</a>` : ''}
-        ${r.phones && r.phones[0] ? `<a class="btn btn-soft" href="${telHref(r.phones[0])}">${I('phone', 'sm')}اتصال</a>` : ''}
         <button class="btn btn-primary" data-unedit="${r.id}">${I('check', 'sm')}تمت المراجعة</button>
+        ${mob ? `<a class="btn btn-wa" href="${waHref(mob, CONSENT_MSG(r, ownerLink(tok)))}" target="_blank" rel="noopener" data-owner="${r.id}" data-ph="${esc(mob)}" data-tok="${tok}">${I('wa', 'sm')}إشعار صاحبه</a>` : ''}
+      </div><div class="ops sub">
+        ${r.phones && r.phones[0] ? `<a class="btn btn-soft" href="${telHref(r.phones[0])}">${I('phone', 'sm')}اتصال</a>` : ''}
         <button class="btn btn-soft" data-edit="${r.id}">${I('edit', 'sm')}تعديل</button>
       </div></div>` : isLater(r) ? `<div class="ops">
         <button class="btn btn-primary" data-unlater="${r.id}">${I('check', 'sm')}إعادة للمراجعة</button>
-        <button class="btn btn-soft" data-edit="${r.id}">${I('edit', 'sm')}تعديل (أضف الرقم أو العنوان)</button>
+      </div><div class="ops sub">
+        <button class="btn btn-soft" data-edit="${r.id}">${I('edit', 'sm')}أكمل البيانات</button>
         <button class="btn btn-danger" data-reject="${r.id}">${I('x', 'sm')}استبعاد</button>
       </div></div>` : `<div class="ops">
         <button class="btn btn-primary" data-approve="${r.id}">${I('check', 'sm')}${cand ? 'وافق — انشر' : 'قبول ونشر'}</button>
         ${mob ? `<a class="btn btn-wa" href="${waHref(mob, cand ? CONSENT_MSG(r, ownerLink(tok)) : `مرحباً، وصلنا طلب إضافة «${r.name}» إلى دليل حماة. نود التأكد من صحة البيانات قبل النشر 🌿`)}" target="_blank" rel="noopener"${cand && !isSent(r) ? ` data-wa-sent="${r.id}"` : ''}${cand ? ` data-owner="${r.id}" data-ph="${esc(mob)}" data-tok="${tok}"` : ''}>${I('wa', 'sm')}${cand ? 'رسالة الموافقة' : 'تحقق عبر واتساب'}</a>` : ''}
+      </div><div class="ops sub">
         ${r.phones && r.phones[0] ? `<a class="btn btn-soft" href="${telHref(r.phones[0])}">${I('phone', 'sm')}اتصال</a>` : ''}
         ${cand && isSent(r) ? `<button class="btn btn-soft" data-sent="${r.id}">إلغاء «أُرسلت»</button>` : ''}
         ${cand && !isSent(r) && !mob ? `<button class="btn btn-soft" data-sent="${r.id}">${SENT} تواصلتُ معه</button>` : ''}
         ${targets.map((x) => `<button class="btn btn-soft" data-attach="${r.id}" data-to="${x.id}">${I('merge', 'sm')}ضمّ إلى «${esc(x.name.slice(0, 28))}»</button>`).join('')}
-        ${cand && !targets.length ? `<button class="btn btn-soft" data-attach="${r.id}">${I('merge', 'sm')}ضمّ لبطاقة موجودة</button>` : ''}
+        ${cand && !targets.length ? `<button class="btn btn-soft" data-attach="${r.id}">${I('merge', 'sm')}ضمّ لبطاقة</button>` : ''}
         ${cand ? `<button class="btn btn-soft" data-later="${r.id}">${I('search', 'sm')}للبحث لاحقاً</button>` : ''}
         <button class="btn btn-soft" data-edit="${r.id}">${I('edit', 'sm')}تعديل</button>
         <button class="btn btn-danger" data-reject="${r.id}">${I('x', 'sm')}${cand ? 'استبعاد' : 'رفض'}</button>
@@ -1919,14 +1950,14 @@ function viewListings(el) {
   $('#bar-actions').innerHTML = `<button class="btn btn-gold" type="button" id="new-listing">${I('plus', 'sm')}نشاط جديد</button>`;
   $('#new-listing').onclick = () => editListing(null);
   const f = A.f;
-  el.innerHTML = `<div class="toolbar">
+  el.innerHTML = `<div class="toolbar filters">
       <input class="input grow" id="f-q" type="search" placeholder="ابحث بالاسم أو الرقم أو العنوان…" value="${esc(f.q)}">
       <select class="input" id="f-status"><option value="all">كل الحالات</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${f.status === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
       <select class="input" id="f-cat"><option value="">كل التصنيفات</option>${A.cats.map((c) => `<option value="${c.id}"${String(f.cat) === String(c.id) ? ' selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</select>
       <select class="input" id="f-area"><option value="">كل الأحياء</option><option value="__none"${f.area === '__none' ? ' selected' : ''}>بلا حي</option>${A.areas.map((a) => `<option${f.area === a.name ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
       <select class="input" id="f-flag"><option value="">كل البيانات</option>
         <option value="nophone"${f.flag === 'nophone' ? ' selected' : ''}>بلا رقم</option><option value="noloc"${f.flag === 'noloc' ? ' selected' : ''}>بلا موقع</option>
-        <option value="noarea"${f.flag === 'noarea' ? ' selected' : ''}>بلا حي</option><option value="odd"${f.flag === 'odd' ? ' selected' : ''}>أرقام غير اعتيادية</option><option value="latin"${f.flag === 'latin' ? ' selected' : ''}>اسم لاتيني فقط (يحتاج اسماً عربياً للبحث)</option>
+        <option value="noarea"${f.flag === 'noarea' ? ' selected' : ''}>بلا حي</option><option value="odd"${f.flag === 'odd' ? ' selected' : ''}>أرقام غير اعتيادية</option><option value="latin"${f.flag === 'latin' ? ' selected' : ''}>اسم لاتيني فقط</option>
         <option value="featured"${f.flag === 'featured' ? ' selected' : ''}>مميّز</option><option value="verified"${f.flag === 'verified' ? ' selected' : ''}>موثّق</option></select>
       <select class="input" id="f-sort"><option value="new">الأحدث</option><option value="updated"${f.sort === 'updated' ? ' selected' : ''}>آخر تعديل</option><option value="name"${f.sort === 'name' ? ' selected' : ''}>أبجدياً</option></select>
     </div>
@@ -2348,10 +2379,10 @@ function viewCats(el) {
   el.innerHTML = `<div class="panel" style="margin-top:0"><h2>${I('plus')}تصنيف جديد</h2>
       <form class="toolbar" id="cat-new" style="margin:0"><input class="input emoji-in" name="icon" value="📍" aria-label="الأيقونة"><input class="input grow" name="name" placeholder="اسم التصنيف" required><input class="input grow" name="keywords" placeholder="كلمات بحث إضافية (اختياري)"><button class="btn btn-primary">إضافة</button></form></div>
     <div class="panel"><h2>${I('grid')}التصنيفات (${fmtNum(A.cats.length)})</h2><p class="muted" style="margin:-6px 0 12px;font-size:13px">الكلمات المفتاحية تساعد البحث: من يكتب «دكتور» يجد «عيادات وأطباء». الترتيب الأصغر يظهر أولاً.</p>
-    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>أيقونة</th><th>الاسم</th><th>كلمات البحث</th><th>ترتيب</th><th>عدد</th><th></th></tr></thead><tbody>
+    <div class="tbl-wrap"><table class="tbl tbl-cards cat-tbl"><thead><tr><th>أيقونة</th><th>الاسم</th><th>كلمات البحث</th><th>ترتيب</th><th>عدد</th><th></th></tr></thead><tbody>
     ${A.cats.map((c) => `<tr data-cid="${c.id}"><td><input class="input emoji-in" name="icon" value="${esc(c.icon)}"></td><td><input class="input" name="name" value="${esc(c.name)}" style="min-width:150px"></td>
       <td><input class="input" name="keywords" value="${esc(c.keywords)}" style="min-width:200px"></td><td><input class="input" name="sort" type="number" value="${c.sort}" style="width:80px"></td>
-      <td><a href="#" data-cat-filter="${c.id}" style="color:var(--brand);font-weight:700">${fmtNum(counts.get(c.id) || 0)}</a></td>
+      <td class="cnt"><a href="#" data-cat-filter="${c.id}" style="color:var(--brand);font-weight:700">${fmtNum(counts.get(c.id) || 0)}</a></td>
       <td style="white-space:nowrap"><button class="btn btn-soft" data-save-cat="${c.id}">حفظ</button> <button class="icon-btn" data-del-cat="${c.id}" aria-label="حذف">${I('trash', 'sm')}</button></td></tr>`).join('')}
     </tbody></table></div></div>`;
   $('#cat-new').onsubmit = async (e) => {
@@ -2416,8 +2447,8 @@ function viewAreas(el) {
   for (const r of A.listings) if (r.area) counts.set(r.area, (counts.get(r.area) || 0) + 1);
   const ruralCol = A.areas.length > 0 && 'rural' in A.areas[0]; // العمود من migration 0017
   el.innerHTML = `<div class="panel" style="margin-top:0"><h2>${I('plus')}حي جديد</h2><form class="toolbar" id="area-new" style="margin:0"><input class="input grow" name="name" placeholder="اسم الحي أو البلدة" required>${ruralCol ? '<label style="display:flex;align-items:center;gap:6px;white-space:nowrap"><input type="checkbox" name="rural"> من ريف حماة</label>' : ''}<button class="btn btn-primary">إضافة</button></form></div>
-    <div class="panel"><h2>${I('pin')}الأحياء (${fmtNum(A.areas.length)})</h2><div class="tbl-wrap"><table class="tbl"><thead><tr><th>الاسم</th>${ruralCol ? '<th>ريف</th>' : ''}<th>ترتيب</th><th>عدد</th><th></th></tr></thead><tbody>
-    ${A.areas.map((a) => `<tr data-aid="${a.id}"><td><input class="input" name="name" value="${esc(a.name)}"></td>${ruralCol ? `<td><input type="checkbox" name="rural" aria-label="من ريف حماة"${a.rural ? ' checked' : ''}></td>` : ''}<td><input class="input" name="sort" type="number" value="${a.sort}" style="width:80px"></td><td>${fmtNum(counts.get(a.name) || 0)}</td>
+    <div class="panel"><h2>${I('pin')}الأحياء (${fmtNum(A.areas.length)})</h2><div class="tbl-wrap"><table class="tbl tbl-cards area-tbl"><thead><tr><th>الاسم</th>${ruralCol ? '<th>ريف</th>' : ''}<th>ترتيب</th><th>عدد</th><th></th></tr></thead><tbody>
+    ${A.areas.map((a) => `<tr data-aid="${a.id}"><td><input class="input" name="name" value="${esc(a.name)}"></td>${ruralCol ? `<td class="rur"><label class="check"><input type="checkbox" name="rural" aria-label="من ريف حماة"${a.rural ? ' checked' : ''}><span>ريف</span></label></td>` : ''}<td><input class="input" name="sort" type="number" value="${a.sort}" style="width:80px"></td><td class="cnt">${fmtNum(counts.get(a.name) || 0)}</td>
       <td style="white-space:nowrap"><button class="btn btn-soft" data-save-area="${a.id}">حفظ</button> <button class="icon-btn" data-del-area="${a.id}" aria-label="حذف">${I('trash', 'sm')}</button></td></tr>`).join('')}
     </tbody></table></div></div>`;
   $('#area-new').onsubmit = async (e) => {
