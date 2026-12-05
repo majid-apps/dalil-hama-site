@@ -279,6 +279,20 @@ select tt.ok(not has_schema_privilege('anon', 'tasbih', 'usage') and not has_sch
              and not has_function_privilege('anon', 'tasbih.fb_pull(jsonb)', 'execute')
              and not has_function_privilege('authenticated', 'tasbih.fb_batch(integer)', 'execute'), 'الزائر والمسجّل لا يصلان إلى المزامنة');
 
+-- ───── حذف Firebase كله: «مجرد نسخة احتياطية، إذا حُذفت فلن تؤثر على بياناتنا» (مجيد 5/12) ─────
+create temp table b7 as select (select n from tasbih.counter) as c, (select sum(n) from tasbih.weeks) as w, (select sum(manual) from tasbih.weeks) as wm,
+                               (select sum(n) from tasbih.totals) as t, (select sum(manual) from tasbih.totals) as tm, (select count(*) from tasbih.names) as nm;
+delete from tt.fb;
+insert into tt.v select 'wipe', tt.run();
+select tt.ok(j @> '{"week_added":0,"total_added":0}' and (select n from tasbih.counter) = c and (select sum(n) from tasbih.weeks) = w
+             and (select sum(manual) from tasbih.weeks) = wm and (select sum(n) from tasbih.totals) = t and (select sum(manual) from tasbih.totals) = tm
+             and (select count(*) from tasbih.names) = nm, 'حذف Firebase كله لا يغيّر عندنا شيئاً') from tt.v, b7 where k = 'wipe';
+select public.tasbih_sync('dev_new0001', 'جديد', '[{"id":"w1","n":5}]');
+select tt.run();
+select tt.run();
+select tt.ok((select n from tasbih.counter) = c + 5 and tt.fbn('totalCount') = 5 and tt.fbn('leaderboard/' || (select wk from tt.k) || '/جديد') = 5
+             and (select sum(n) from tasbih.totals) = t + 5, 'والتطبيق الجديد يعدّ عندنا كالمعتاد، ويصل Firebase الجديدُ وحده') from b7;
+
 -- ───── ما حسبه التطبيق الجديد قبل هذا الإصدار (fb_backfill) ─────
 truncate tasbih.names, tasbih.weeks, tasbih.totals, tasbih.fb_base, tasbih.renamed, tasbih.fb_mirror, tasbih.fb_inflight;
 select tt.ok(tasbih.fb_backfill() = '{"skipped": true}', 'بلا استيراد سابق: لا شيء');
