@@ -880,11 +880,11 @@ function ownerWaBtn(it, ph, kind, text = '', say = kind) {
     <a class="btn btn-wa btn-block" href="${waHref(wa, msg)}" target="_blank" rel="noopener">${I('wa', 'sm')}أرسلوا التأكيد عبر واتساب</a>`;
 }
 
-// زر «تواصل مع الدعم الفني» ظاهر في كل صفحات الروابط الخارجية (رقم واتساب الدليل من settings.contact)
+// زر «مشكلة أو اقتراح تطوير؟ راسلنا 🤍» ظاهر في كل صفحات الروابط الخارجية (رقم واتساب الدليل من settings.contact)
 function supportBtn(extra = '') {
   const wa = (state.settings.contact || {}).whatsapp;
   if (!wa) return '';
-  return `<a class="btn btn-wa btn-block support-btn${extra}" href="${waHref(wa, 'السلام عليكم، أحتاج مساعدة في دليل حماة')}" target="_blank" rel="noopener">${I('wa', 'sm')}تواصل مع الدعم الفني</a>`;
+  return `<a class="btn btn-wa btn-block support-btn${extra}" href="${waHref(wa, 'السلام عليكم، أحتاج مساعدة في دليل حماة')}" target="_blank" rel="noopener">${I('wa', 'sm')}مشكلة أو اقتراح تطوير؟ راسلنا 🤍</a>`;
 }
 
 /** صندوق صاحب الرقم تحت البطاقة: «أنا صاحب الرقم» وأربعة خيارات مباشرة (v1.15.8): موافق وتوثيق (والموقع صحيح)، تعديل وإضافة الموقع،
