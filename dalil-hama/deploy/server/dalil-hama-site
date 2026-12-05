@@ -11,6 +11,7 @@
 #   sudo dalil-hama-site resume     استئناف التحديث التلقائي
 #   sudo dalil-hama-site rollback   إعادة النطاق إلى الموقع القديم فوراً
 #   sudo dalil-hama-site gen        توليد الصفحات الثابتة الآن (معاينة الروابط، الفهرسة، sync جاهز؛ يجري كل 10 دقائق)
+#   sudo dalil-hama-site tasbih-sync  مزامنة مسبحة ابن عوف مع Firebase الآن (نسخة احتياطية؛ تجري كل 10 دقائق)
 #
 # قاعدة البيانات على السيرفر نفسه (PostgreSQL المحلي، مع PostgREST للبيانات وGoTrue لدخول المشرفين):
 #   sudo dalil-hama-site install-db                 أول مرة: يطلب مفتاح النقل، ثم ينقل البيانات من Supabase ويحوّل الموقع إليها
@@ -45,7 +46,7 @@ PORT=${DH_VERIFY_PORT:-443}
 # ─── قاعدة البيانات على السيرفر ───
 OPT=${DH_OPT:-/opt/dalil-hama-site}
 API_USER=${DH_API_USER:-dalil-api}
-DB=dalil_hama
+DB=${DH_DB:-dalil_hama}
 API_PORT=${DH_API_PORT:-8031}
 AUTH_PORT=${DH_AUTH_PORT:-8032}
 BACKUP_DIR=${DH_BACKUP_DIR:-/var/backups/dalil-hama-site}
@@ -61,6 +62,8 @@ AUTH_VERSION=v2.197.0
 # و«null» لتطبيقها على أندرويد (يفتح صفحته من file://). دوالها العامة (tasbih_sync وtasbih_claim) بلا تسجيل دخول،
 # والإدارة برمز في الترويسة لا بكعكة، فلا يكشف هذا شيئاً.
 API_ORIGINS="https://aposamir.github.io,null"
+# Firebase القديم للمسبحة (مشروع billion-salawat): يبقى نسخة احتياطية حيّة يكتب فيها السيرفر ويقرأ منها (tasbih-sync)
+TASBIH_FB=${DH_TASBIH_FB:-https://billion-salawat-default-rtdb.firebaseio.com}
 # بصمات الملفات الرسمية (x86_64 ثم aarch64)
 PGRST_SHA_X86=4153f81ccc40e7b735edc89cd84b49da25ba27eb37d57c7f6a82c9005a0b762b
 PGRST_SHA_ARM=ded5ac7f15f6655df4bb8911e5d3f50500b26d95e150e6f48009f0dfc1df6748
@@ -1371,6 +1374,36 @@ EOF
   systemctl enable --now dalil-hama-site-gen.timer >/dev/null 2>&1 || warn "تعذّر تفعيل توليد الصفحات الثابتة؛ يمكنك تشغيله يدوياً: sudo dalil-hama-site gen"
 }
 
+# مزامنة المسبحة مع Firebase كل 10 دقائق، بصلاحية الجذر كالنسخ الاحتياطي (تصل إلى القاعدة باسم postgres)
+install_tasbih_units() {
+  cat > "$UNIT_DIR/dalil-hama-site-tasbih.service" <<EOF
+[Unit]
+Description=Dalil Hama: tasbih live backup in Firebase (push new counts, pull old app counts)
+After=postgresql.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=$SELF_DST tasbih-sync
+TimeoutStartSec=15min
+EOF
+  cat > "$UNIT_DIR/dalil-hama-site-tasbih.timer" <<EOF
+[Unit]
+Description=Dalil Hama: sync the tasbih with Firebase every 10 minutes
+
+[Timer]
+OnBootSec=6min
+OnUnitActiveSec=10min
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target
+EOF
+  chmod 644 "$UNIT_DIR/dalil-hama-site-tasbih.service" "$UNIT_DIR/dalil-hama-site-tasbih.timer"
+  systemctl daemon-reload
+  systemctl enable --now dalil-hama-site-tasbih.timer >/dev/null 2>&1 || warn "تعذّر تفعيل مزامنة المسبحة مع Firebase؛ يمكنك تشغيلها يدوياً: sudo dalil-hama-site tasbih-sync"
+}
+
 caddy_switch() {   # local|supabase: يعيد كتابة إعداد الموقع ويفعّله؛ يعيد 1 دون تغيير إن رفضه Caddy
   local ROUTES=$1 addresses backup=$STATE/site.caddy.switch.bak pending
   # إعادة التحميل تفعّل ملف Caddy كله: لا تُفعَّل معها تعديلات معلّقة على مواقع أخرى (n8n)
@@ -1798,6 +1831,8 @@ $(restore_hint)
     install_backup_units
     install_gen_units
     ( QUIET=1 cmd_gen ) || warn "تعذّر توليد الصفحات الثابتة الآن؛ يعاد تلقائياً كل 10 دقائق (أو: sudo dalil-hama-site gen)"
+    install_tasbih_units
+    ( cmd_tasbih_sync ) || warn "تعذّرت مزامنة المسبحة مع Firebase الآن؛ تعاد تلقائياً كل 10 دقائق (أو: sudo dalil-hama-site tasbih-sync)"
     if [ -z "$(find "$BACKUP_DIR" -maxdepth 1 -name "$DB-*.dump" 2>/dev/null | head -n 1)" ]; then
       ( QUIET=1 cmd_backup ) || warn "تعذّرت النسخة الاحتياطية؛ جرّب: sudo dalil-hama-site backup"
     fi
@@ -1992,6 +2027,17 @@ cmd_status() {
     gl=$( { find "$GEN" -maxdepth 1 -name .manifest.json -printf '%TY-%Tm-%Td %TH:%TM\n' 2>/dev/null || true; } | tail -n 1)
     if [ -n "$gl" ]; then say "الصفحات الثابتة:    آخر توليد $gl ($(unit_state dalil-hama-site-gen.timer))"
     else say "الصفحات الثابتة:    لم تُولَّد بعد؛ sudo dalil-hama-site gen"; fi
+    local tf
+    tf=$(pg -d "$DB" -At 2>/dev/null <<'SQL'
+select case when not exists (select 1 from tasbih.fb_base where k = 'total') then 'تنتظر أول استيراد من الإدارة'
+       else coalesce('سحب ' || to_char(s.pulled_at at time zone 'Asia/Damascus', 'MM-DD HH24:MI'), 'لم يُسحب بعد')
+         || ' · دفع ' || coalesce(to_char(s.pushed_at at time zone 'Asia/Damascus', 'MM-DD HH24:MI'), '—')
+         || ' · ينتظر ' || coalesce((select m.todo from tasbih.fb_mirror m where m.k = 'total'), 0)
+         || case when s.err_at > coalesce(s.pulled_at, '-infinity') then ' · آخر خطأ: ' || s.err else '' end end
+  from tasbih.fb_state s where s.id = 1
+SQL
+) || tf=
+    if [ -n "$tf" ]; then say "المسبحة ↔ Firebase: $tf ($(unit_state dalil-hama-site-tasbih.timer))"; fi
   else
     say "قاعدة البيانات:     Supabase"
     if [ "$on_server" = 1 ]; then
@@ -2204,6 +2250,131 @@ cmd_gen() {
   fi
 }
 
+# مسبحة ابن عوف ↔ Firebase (بايثون، بلا مكتبات خارجية)
+TASBIH_PY=$(cat <<'PY'
+import json, os, secrets, subprocess, sys, urllib.error, urllib.request
+
+# مسبحة جامع عبد الرحمن بن عوف ↔ Firebase، نسخة احتياطية حيّة (migration 0025). يجري كل 10 دقائق:
+#   1) يقرأ مفتاحي الأسبوع (leaderboard وweeklyManualAdditions) وtotalCount ويسلّمها لـtasbih.fb_pull:
+#      ما كتبته النسخ القديمة منذ آخر سحب يصل قاعدتنا، بلا ما دفعناه نحن
+#   2) يدفع ما حسبه التطبيق الجديد: tasbih.fb_batch دفعات PATCH بزيادات .sv على جذر Firebase، وtasbih.fb_settle لكل ردّ
+# بلا مفتاح ولا حساب: قواعد Firebase تسمح بهذه الزيادات كما كانت تسمح للتطبيق القديم.
+FB, DB, QUIET = sys.argv[1].rstrip('/'), sys.argv[2], sys.argv[3] == '1'
+
+
+def say(m):
+    if not QUIET:
+        print(m, flush=True)
+
+
+def lit(s):   # نص حرفي في SQL بعلامة دولار لا تظهر فيه
+    while True:
+        t = '$j' + secrets.token_hex(6) + '$'
+        if t not in s:
+            return t + s + t
+
+
+def sql(q):
+    cmd = ['psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-d', DB, '-f', '-']
+    if os.getuid() == 0:
+        cmd = ['runuser', '-u', 'postgres', '--'] + cmd
+    r = subprocess.run(cmd, input=q, capture_output=True, text=True, timeout=300)
+    if r.returncode != 0:
+        raise SystemExit('! المسبحة ↔ Firebase: خطأ في القاعدة: ' + ((r.stderr or '').strip().splitlines() or ['?'])[-1])
+    return r.stdout.strip()
+
+
+def desc(e):
+    if isinstance(e, urllib.error.HTTPError):
+        try:
+            body = e.read(300).decode('utf-8', 'replace').strip()
+        except Exception:
+            body = ''
+        return ('HTTP %d %s' % (e.code, body)).strip()[:200]
+    return (type(e).__name__ + ': ' + str(getattr(e, 'reason', None) or e))[:200]
+
+
+def call(method, path, body=None):
+    url = FB + '/' + path + '.json' + ('?print=silent' if method == 'PATCH' else '')
+    req = urllib.request.Request(url, method=method, data=None if body is None else body.encode('utf-8'),
+                                 headers={'Content-Type': 'application/json', 'User-Agent': 'dalil-hama-site'})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        raw = r.read()
+    return json.loads(raw) if method == 'GET' else None
+
+
+def settle(bid, res, err=None):
+    sql("select tasbih.fb_settle(%d, '%s', %s);" % (int(bid), res, lit(err) if err else 'null'))
+
+
+wk, wk2, ready = sql("select tasbih.fb_week_key(tasbih.week_of()) || ' ' || tasbih.fb_week_key(tasbih.week_of() + 7)"
+                     " || ' ' || exists (select 1 from tasbih.fb_base where k = 'total');").split()
+if ready != 'true':
+    say('المسبحة ↔ Firebase: تنتظر أول استيراد من الإدارة (المسبحة ← استيراد من Firebase)')
+    sys.exit(0)
+
+# 1) السحب: كل الطلبات أو لا شيء
+try:
+    data = {node: {w: call('GET', node + '/' + w) for w in (wk, wk2)} for node in ('leaderboard', 'weeklyManualAdditions')}
+    data['totalCount'] = call('GET', 'totalCount')
+except Exception as e:
+    sql('select tasbih.fb_note(%s);' % lit('سحب: ' + desc(e)))
+    say('! المسبحة ↔ Firebase: تعذّر السحب (%s)؛ يعاد بعد 10 دقائق' % desc(e))
+    sys.exit(0)
+got = json.loads(sql('select tasbih.fb_pull(%s::jsonb);' % lit(json.dumps(data, ensure_ascii=False))))
+
+# 2) الدفع: خطأ الشبكة يوقفه ويعيد الباقي إلى الانتظار
+rows = [l.split('\t', 1) for l in sql('select id || chr(9) || body from tasbih.fb_batch();').splitlines() if l]
+sent = dropped = 0
+stop = None
+for bid, body in rows:
+    if stop:
+        settle(bid, 'retry')
+        continue
+    try:
+        call('PATCH', '', body)
+        settle(bid, 'ok')
+        sent += 1
+    except urllib.error.HTTPError as e:
+        if e.code in (400, 401, 403):     # رفضته قواعد Firebase: لا فائدة من الإعادة
+            settle(bid, 'drop', 'دفع: ' + desc(e))
+            dropped += 1
+        else:
+            stop = desc(e)
+            settle(bid, 'retry', 'دفع: ' + stop)
+    except urllib.error.URLError as e:    # لم يُرسل (الاتصال أو الاسم أو مهلة الاتصال)
+        stop = desc(e)
+        settle(bid, 'retry', 'دفع: ' + stop)
+    except Exception as e:                # أُرسل وانقطع الردّ: لعله وصل، فيُعدّ واصلاً ولا يُعاد (لا عدّ مكرر)
+        stop = desc(e)
+        settle(bid, 'ok', 'دفع بلا ردّ: ' + stop)
+
+line = 'المسبحة ↔ Firebase: من النسخ القديمة +%s (الأسبوع +%s)، وإليه %d دفعة' % (
+    got.get('total_added', 0), got.get('week_added', 0), sent)
+if got.get('capped'):
+    line += '، وما تجاوز الحد اليومي (%s) لم يُحسب' % got['capped']
+if dropped:
+    line += '، ورفض Firebase %d' % dropped
+if stop:
+    line += '؛ توقف الدفع (%s) ويكمل بعد 10 دقائق' % stop
+say(('! ' if stop or dropped else '✓ ') + line)
+PY
+)
+
+# المسبحة ↔ Firebase: سحب ما كتبته النسخ القديمة ودفع ما حسبه التطبيق الجديد (كل 10 دقائق بالمؤقّت)
+cmd_tasbih_sync() {
+  [ "${1:-}" = --quiet ] && QUIET=1
+  need_root tasbih-sync
+  need_tools python3 flock runuser
+  [ -f "$BACKEND_FLAG" ] || { say "قاعدة السيرفر غير مفعّلة بعد (install-db)؛ لا مزامنة"; return 0; }
+  [ "$(pg -d "$DB" -Atc "select to_regclass('tasbih.fb_state') is not null" 2>/dev/null)" = t ] ||
+    { say "قاعدة البيانات لم تُحدَّث لمزامنة المسبحة بعد: sudo dalil-hama-site install-db"; return 0; }
+  mkdir -p "$STATE"
+  exec 7>>"$STATE/.tasbih.lock"
+  flock -n 7 || { say "مزامنة المسبحة تعمل الآن"; return 0; }
+  python3 -I -c "$TASBIH_PY" "$TASBIH_FB" "$DB" "$QUIET"
+}
+
 usage() {
   awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "${BASH_SOURCE[0]}"
 }
@@ -2216,6 +2387,7 @@ case ${1:-} in
   rollback) cmd_rollback ;;
   status)   cmd_status ;;
   gen)      shift; cmd_gen "$@" ;;
+  tasbih-sync) shift; cmd_tasbih_sync "$@" ;;
   install-db)  shift; cmd_install_db "$@" ;;
   backup)      shift; cmd_backup "$@" ;;
   db-restore)  shift; cmd_db_restore "$@" ;;

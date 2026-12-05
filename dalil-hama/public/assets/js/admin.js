@@ -2650,6 +2650,8 @@ async function viewLog(el) {
 // الأسبوع من السبت إلى الجمعة بتوقيت دمشق ويحدده الخادم. كل تعديل عبر دوال admin_tasbih_* (للمدير وحده).
 // تغيير الاسم أو ضمّه يترك تحويلاً على الخادم (tasbih.renamed) فيتبع جوالُ صاحبه الاسمَ الجديد.
 // الأسماء المتشابهة: متطابقة بعد normalize (أ/ا، ة/ه، المسافات…)؛ «أشخاص مختلفون» يحفظ مفتاح المجموعة (الأسماء مرتبة بينها |).
+// Firebase نسخة احتياطية حيّة (v1.17.0، migration 0025): الأمر tasbih-sync على السيرفر كل 10 دقائق يدفع إليه ما يُحسب هنا
+// ويأخذ ما تكتبه النسخ القديمة؛ حالته في d.fb. الاستيراد من ملف بقي لربط أسماء النسخ القديمة بأجهزتها، ولا يكرر شيئاً.
 
 const TS = { week: null, tab: 'week', q: '', show: 100, d: null, imp: null };
 const TS_STEP = 100;
@@ -2726,6 +2728,25 @@ function tsRowsHtml() {
     + (list.length > TS.show ? `<button class="btn btn-soft" type="button" id="ts-more" style="width:100%">عرض المزيد (${fmtNum(list.length - TS.show)})</button>` : '');
 }
 
+/** حالة النسخة الاحتياطية في Firebase (d.fb، migration 0025) */
+function tsFbHtml(fb) {
+  if (!fb) return '';
+  if (!fb.ready) return `<div class="warnbox">${I('info', 'sm')}<span>المزامنة تبدأ بعد أول استيراد من ملف Firebase (أدناه، مرة واحدة).</span></div>`;
+  const last = fb.pulled_at ? Date.parse(fb.pulled_at) : 0;
+  const late = !last || Date.now() - last > 40 * 60000;
+  const errNew = fb.err && fb.err_at && (!last || Date.parse(fb.err_at) > last);
+  const em = /^([^:]{1,20}): ([\s\S]*)$/.exec(fb.err || '');   // «دفع: HTTP 401 …»: البادئة عربية والباقي تقني
+  return `<div style="display:flex;flex-wrap:wrap;gap:6px">
+      <span class="pill">آخر مزامنة ${last ? timeAgo(fb.pulled_at) : '—'}</span>
+      <span class="pill">أُرسل إلى Firebase ${fmtNum(fb.pushed)}</span>
+      <span class="pill">وصل من النسخ القديمة ${fmtNum(fb.pulled)}</span>
+      ${fb.todo ? `<span class="pill">ينتظر الإرسال ${fmtNum(fb.todo)}</span>` : ''}
+      ${fb.dropped ? `<span class="pill">رفضه Firebase ${fmtNum(fb.dropped)}</span>` : ''}
+      ${fb.capped ? `<span class="pill">لم يُحسب لتجاوزه حد اليوم ${fmtNum(fb.capped)}</span>` : ''}</div>
+    ${late ? `<div class="warnbox mt">${I('alert', 'sm')}<span>${last ? `المزامنة متأخرة (آخرها ${timeAgo(fb.pulled_at)}).` : 'لم تجرِ المزامنة بعد.'} الصق على السيرفر: <bdi dir="ltr">sudo dalil-hama-site tasbih-sync</bdi> وأرسل لي ما يظهر.</span></div>` : ''}
+    ${errNew ? `<div class="warnbox mt">${I('alert', 'sm')}<span>آخر خطأ ${timeAgo(fb.err_at)}: ${em ? `${esc(em[1])}: <bdi dir="ltr">${esc(em[2])}</bdi>` : `<bdi dir="ltr">${esc(fb.err)}</bdi>`}</span></div>` : ''}`;
+}
+
 function renderTasbih(el) {
   const d = TS.d;
   const cur = d.week.start === d.current.start;
@@ -2764,8 +2785,10 @@ function renderTasbih(el) {
         <label class="field"><span>حدّ الإضافة اليدوية لكل اسم في الأسبوع</span><input class="input" name="manual_week" inputmode="numeric" dir="ltr" value="${esc(st.manual_week ?? '')}" required></label>
         <label class="field"><span>أقصى تسبيح بالضغط لكل اسم في اليوم <em>(يمنع العدّ الآلي)</em></span><input class="input" name="taps_day" inputmode="numeric" dir="ltr" value="${esc(st.taps_day ?? '')}" required></label>
         <div class="full"><button class="btn btn-primary">حفظ الحدود</button></div></form></div>
-    <div class="panel"><h2>${I('upload')}استيراد من Firebase</h2>
-      <p class="muted" style="margin:0 0 10px;font-size:13.5px">في لوحة <bdi>Firebase</bdi> افتح <bdi>Realtime Database</bdi> ثم القائمة ⋮ ثم <bdi>Export JSON</bdi>، واختر الملف هنا. يُضاف ما زاد منذ آخر استيراد فقط، فأعده بأمان ما دامت نسخ قديمة من التطبيق تكتب هناك.</p>
+    <div class="panel"><h2>☁️ Firebase (نسخة احتياطية)</h2>
+      <p class="muted" style="margin:-6px 0 10px;font-size:13.5px">السيرفر يرسل إلى Firebase كل 10 دقائق ما يُسبَّح هنا، ويأخذ منه ما تكتبه النسخ القديمة من التطبيق، بلا تكرار.</p>
+      ${tsFbHtml(d.fb)}
+      <p class="muted" style="margin:12px 0 10px;font-size:13.5px">الاستيراد من ملف لم يعد لازماً للأرقام؛ يفيد فقط لربط أسماء النسخ القديمة بجوالات أصحابها. في لوحة <bdi>Firebase</bdi> افتح <bdi>Realtime Database</bdi> ثم القائمة ⋮ ثم <bdi>Export JSON</bdi>، واختر الملف هنا. يُضاف ما لم تأخذه المزامنة بعد فقط.</p>
       <input type="file" id="ts-file" accept=".json,application/json" hidden>
       <button class="btn btn-soft" type="button" id="ts-imp">${I('upload', 'sm')}اختيار ملف JSON</button>
       ${imp ? `<div class="warnbox mt">${I('check', 'sm')}<span>آخر استيراد (${esc(imp.file)}): ${fmtNum(imp.r.names_new)} اسماً جديداً، و${fmtNum(imp.r.all_added)} في الإجماليات، و${fmtNum(imp.r.week_added)} في هذا الأسبوع، و${fmtNum(imp.r.total_added)} في العدّاد العام.</span></div>` : ''}</div>
@@ -2907,7 +2930,7 @@ async function tsImport(f) {
   const data = {};
   for (const k of TS_FB_KEYS) if (j && typeof j === 'object' && j[k] !== undefined) data[k] = j[k];
   if (!Object.keys(data).length) return toast('لم أجد بيانات المسبحة في الملف. صدّر من جذر القاعدة (Export JSON)', true);
-  if (!(await confirmBox(`استيراد «${esc(f.name)}»؟ يُضاف ما زاد في Firebase منذ آخر استيراد فقط.`, { ok: 'استيراد' }))) return;
+  if (!(await confirmBox(`استيراد «${esc(f.name)}»؟ يُضاف ما زاد في Firebase ولم تأخذه المزامنة بعد فقط.`, { ok: 'استيراد' }))) return;
   toast('جارٍ الاستيراد…');
   try {
     const r = await rpc('admin_tasbih_import', { p_data: data });

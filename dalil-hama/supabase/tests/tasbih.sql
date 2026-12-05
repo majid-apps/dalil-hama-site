@@ -1,4 +1,4 @@
--- اختبار migration 0024 (المسبحة) على قاعدة تجريبية محلية فقط، لا على السيرفر.
+-- اختبار migration 0024 (المسبحة، مع تعديل 0025 للاستيراد) على قاعدة تجريبية محلية فقط، لا على السيرفر.
 -- كل شيء داخل معاملة تُلغى في آخره (rollback)، ويطبع «ALL TASBIH TESTS PASSED» إن نجح.
 -- التشغيل (بعد تطبيق الـmigrations كلها على قاعدة dh_test):
 --   runuser -u postgres -- psql -X -q -d dh_test -f - < dalil-hama/supabase/tests/tasbih.sql
@@ -6,7 +6,8 @@
 set client_min_messages = notice;
 begin;
 -- يبدأ من مسبحة فارغة (داخل المعاملة، فلا يمسّ ما في القاعدة)
-truncate tasbih.names, tasbih.weeks, tasbih.totals, tasbih.ops, tasbih.hits, tasbih.fb_base, tasbih.similar_ok, tasbih.renamed;
+truncate tasbih.names, tasbih.weeks, tasbih.totals, tasbih.ops, tasbih.hits, tasbih.fb_base, tasbih.similar_ok, tasbih.renamed,
+         tasbih.fb_mirror, tasbih.fb_inflight;
 update tasbih.counter set n = 0;
 update tasbih.settings set v = case k when 'manual_week' then 99999 when 'op_max' then 20000 when 'taps_day' then 200000 else v end;
 create schema tt;
@@ -217,12 +218,14 @@ select tt.ok((select n from tt.totals where name = 'عمر') = 1000 and (select 
              and exists (select 1 from tt.similar_ok where k = 'x|y') and not exists (select 1 from tt.similar_ok where k = 'z|w'), 'ما استُورد');
 insert into tt.v select 'i2', public.admin_tasbih_import((select j from tt.v where k = 'fb1'));
 select tt.ok(j @> '{"names_new":0,"all_added":0,"week_added":0,"total_added":0}', 'الاستيراد الثاني لا يكرر') from tt.v where k = 'i2';
-insert into tt.v select 'i3', public.admin_tasbih_import(jsonb_set(jsonb_set((select j from tt.v where k = 'fb1'), '{allTimeTotals,عمر}', '1100'), '{totalCount}', '5100'));
-select tt.ok(j @> '{"all_added":100,"week_added":0,"total_added":100}', 'الاستيراد الثالث يضيف الفرق فقط') from tt.v where k = 'i3';
+-- بعد الاستيراد الأول (0025): allTimeTotals لا تُقرأ، والإجمالي والعدّاد من فرق الأسبوع (tasbih_fb.sql يفصّل)
+insert into tt.v select 'i3', public.admin_tasbih_import(jsonb_set(jsonb_set(jsonb_set((select j from tt.v where k = 'fb1'),
+  '{allTimeTotals,عمر}', '1100'), '{totalCount}', '5100'), array['leaderboard', (select wk from fb), 'عمر'], '400'));
+select tt.ok(j @> '{"first":false,"all_added":100,"week_added":100,"total_added":100}', 'الاستيراد الثالث يضيف الفرق فقط') from tt.v where k = 'i3';
 select public.admin_tasbih_rename('يوسف', 'يوسف أحمد');
 insert into tt.v select 'i4', public.admin_tasbih_import(jsonb_set(jsonb_set(jsonb_set(jsonb_set((select j from tt.v where k = 'fb1'),
-  '{allTimeTotals,عمر}', '1100'), '{totalCount}', '5100'), '{allTimeTotals,يوسف}', '60'), '{nameOwners,يوسف}', '{"deviceId":"dev_jjjjjj1"}'));
-select tt.ok(j @> '{"names_new":0,"all_added":10,"week_added":0,"total_added":0}', 'الاستيراد بعد التحويل') from tt.v where k = 'i4';
+  array['leaderboard', (select wk from fb), 'عمر'], '400'), '{totalCount}', '5110'), array['leaderboard', (select wk from fb), 'يوسف'], '30'), '{nameOwners,يوسف}', '{"deviceId":"dev_jjjjjj1"}'));
+select tt.ok(j @> '{"names_new":0,"all_added":10,"week_added":10,"total_added":10}', 'الاستيراد بعد التحويل') from tt.v where k = 'i4';
 select tt.ok((select n from tt.totals where name = 'يوسف أحمد') = 60 and not exists (select 1 from tt.names where name = 'يوسف'), 'رصيد الاسم القديم في Firebase يذهب إلى الجديد');
 reset role;
 select tt.ok((select n from tt.totals where name = 'عمر') = 1100, 'الفرق أُضيف');
