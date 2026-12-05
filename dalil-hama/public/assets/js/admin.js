@@ -1013,9 +1013,9 @@ function drawCandBulk(box, { curRows, redraw, el }) {
     const n = A.candSel.size;
     const tabBtn = el.querySelector('[data-ctab="sel"]');
     if (tabBtn) tabBtn.textContent = `المحدّدون (${fmtNum(n)})`;
-    box.innerHTML = `<div class="bulk"><b>${n ? `${fmtNum(n)} محدد` : 'إجراءات جماعية'}</b>
-      <button class="btn btn-soft" data-b="all">تحديد الكل (${fmtNum(curRows().length)})</button>
-      <button class="btn btn-soft" data-b="paste">تحديد من أرقام ملصوقة</button>
+    box.innerHTML = `<div class="bulk"><b>${n ? `${fmtNum(n)} محدد` : 'تحديد'}</b>
+      <button class="btn btn-soft" data-b="all">الكل (${fmtNum(curRows().length)})</button>
+      <button class="btn btn-soft" data-b="paste">من أرقام ملصوقة</button>
       ${n ? `<button class="btn btn-wa" data-b="msg">${I('wa', 'sm')}مراسلة المحدّدين</button>
       <button class="btn btn-primary" data-b="ok">${I('check', 'sm')}وافق — انشر المحدّدين</button>
       <button class="btn btn-soft" data-b="merge">${I('merge', 'sm')}ضمّ المحدّدين</button>
@@ -1195,12 +1195,12 @@ async function ocrImage(file, onStatus) {
 }
 
 let lastAdOut = '';
-const adBoxHtml = () => `<div class="panel" id="ad-box" style="margin:0 0 8px;padding:10px 12px"><b style="font-size:14px">${I('plus', 'sm')} إضافة من إعلان</b>
-  <textarea class="input" id="ad-txt" rows="2" style="margin-top:6px;min-height:0;font-size:14px" placeholder="الصق نص الإعلان هنا"></textarea>
-  <div style="display:flex;gap:8px;margin-top:6px"><button class="btn btn-primary" type="button" id="ad-go" style="flex:1;padding:8px 10px;font-size:14px">إضافة</button>
-  <label class="btn btn-soft" style="cursor:pointer;flex:1;padding:8px 10px;font-size:14px;text-align:center">📷 صورة<input type="file" id="ad-img" accept="image/*" multiple hidden></label></div>
-  <div id="ad-st" class="muted" style="margin-top:6px;font-size:13px"></div>
-  <div id="ad-out" style="margin-top:6px;display:grid;gap:4px;font-size:13px"></div></div>`;
+const adBoxHtml = () => `<div id="ad-box" class="adbox">
+  <div class="adrow"><textarea class="input" id="ad-txt" rows="1" aria-label="نص الإعلان" placeholder="الصق الإعلان هنا…"></textarea>
+    <label class="btn btn-soft adbtn" title="حمّل صورة إعلان" style="cursor:pointer">${I('upload', 'sm')}<span>صورة</span><input type="file" id="ad-img" accept="image/*" multiple hidden></label>
+    <button class="btn btn-primary adbtn" type="button" id="ad-go">${I('plus', 'sm')}<span>إضافة</span></button></div>
+  <div id="ad-st" class="muted" style="font-size:13px"></div>
+  <div id="ad-out" class="adout"></div></div>`;
 function adBoxInit(root, redraw) {
   const out = $('#ad-out', root);
   const txt = $('#ad-txt', root);
@@ -1236,7 +1236,7 @@ function adBoxInit(root, redraw) {
 
 function viewPending(el, mode = 'req') {
   const cand = mode === 'cand';
-  const IMPD = `<details class="panel" id="cand-imp-d" style="margin:0 0 10px;padding:8px 12px"><summary style="font-size:13px"><b>${I('upload', 'sm')} استيراد CSV</b></summary><div id="cand-imp" style="margin-top:10px"></div></details>`;
+  const IMPD = '';
   const ADB = cand ? adBoxHtml() : '';
   const all = A.listings.filter((r) => r.status === 'pending' && cand === isCand(r)).sort((a, b) => b.id - a.id);
   const later = cand ? A.listings.filter(isLater).sort((a, b) => b.id - a.id) : [];
@@ -1245,14 +1245,14 @@ function viewPending(el, mode = 'req') {
     el.innerHTML = cand
       ? `<div class="empty"><div class="big">📋</div><h3>لا يوجد مرشحون</h3><p>الأرقام التي تستوردها «كمرشحين» تظهر هنا للتواصل مع أصحابها قبل النشر.</p></div>${ADB}${IMPD}`
       : `<div class="empty"><div class="big">🎉</div><h3>لا توجد طلبات معلّقة</h3><p>كل طلبات الإضافة تمت مراجعتها.</p></div>`;
-    if (cand) { csvImportPanel($('#cand-imp', el), { forceCand: true, onDone: () => viewPending(el, mode) }); adBoxInit(el, () => viewPending(el, mode)); }
+    if (cand) { adBoxInit(el, () => viewPending(el, mode)); }
     return;
   }
   const n = { todo: all.filter((r) => !isSent(r)).length, sent: all.filter(isSent).length, all: all.length, later: later.length, edit: edits.length };
-  el.innerHTML = `${cand ? `${ADB}${IMPD}<div class="toolbar"><div class="seg-tabs">${[['todo', 'لم يُراسَل'], ['sent', 'بانتظار الرد'], ['all', 'الكل'], ['later', 'قائمة البحث'], ['edit', 'تعديل'], ['sel', 'المحدّدون']]
+  el.innerHTML = `${cand ? `${ADB}${IMPD}<div class="toolbar ctabs"><div class="seg-tabs">${[['todo', 'لم يُراسَل'], ['sent', 'بانتظار الرد'], ['all', 'الكل'], ['later', 'قائمة البحث'], ['edit', 'تعديل'], ['sel', 'المحدّدون']]
     .map(([k, l]) => `<button type="button" data-ctab="${k}" aria-pressed="${A.candTab === k}">${l} (${fmtNum(k === 'sel' ? A.candSel.size : n[k])})</button>`).join('')}</div>
     <input class="input grow" id="cand-q" type="search" placeholder="ابحث بالاسم أو جزء من الرقم…" value="${esc(A.candQ)}"></div><div id="cand-bulk"></div>` : ''}<div id="pend-list"></div>`;
-  if (cand) { csvImportPanel($('#cand-imp', el), { forceCand: true, onDone: () => viewPending(el, mode) }); adBoxInit(el, () => viewPending(el, mode)); }
+  if (cand) { adBoxInit(el, () => viewPending(el, mode)); }
   if (cand) for (const id of [...A.candSel]) { const r = A.byId.get(id); if (!r || r.status !== 'pending') A.candSel.delete(id); }
   // فهرس الأرقام المنشورة مرة واحدة بدل مسح كل الأنشطة لكل بطاقة
   const byPhone = new Map();
@@ -1576,16 +1576,21 @@ function viewCands(el) {
 // ─────────────── الطلبات والبلاغات ───────────────
 
 function viewInbox(el) {
-  if (['req', 'rep'].includes(hashParam('tab'))) { A.inboxTab = hashParam('tab'); history.replaceState(null, '', '#inbox'); }
+  if (['req', 'rep', 'imp'].includes(hashParam('tab'))) { A.inboxTab = hashParam('tab'); history.replaceState(null, '', '#inbox'); }
   const reqs = A.listings.filter((r) => r.status === 'pending' && !isCand(r)).length;
   const reps = A.reports.filter((r) => r.status === 'open').length;
   const tab = A.inboxTab;
   el.innerHTML = `<div class="toolbar"><div class="seg-tabs">
       <button type="button" data-itab="req" aria-pressed="${tab === 'req'}">طلبات الانضمام (${fmtNum(reqs)})</button>
-      <button type="button" data-itab="rep" aria-pressed="${tab === 'rep'}">البلاغات (${fmtNum(reps)})</button></div></div><div id="inbox-box"></div>`;
+      <button type="button" data-itab="rep" aria-pressed="${tab === 'rep'}">البلاغات (${fmtNum(reps)})</button>
+      <button type="button" data-itab="imp" aria-pressed="${tab === 'imp'}">استيراد CSV</button></div></div><div id="inbox-box"></div>`;
   el.querySelectorAll('[data-itab]').forEach((b) => b.addEventListener('click', () => { A.inboxTab = b.dataset.itab; viewInbox(el); }));
   const box = $('#inbox-box');
-  if (tab === 'rep') viewReports(box); else viewPending(box, 'req');
+  if (tab === 'rep') viewReports(box);
+  else if (tab === 'imp') {
+    box.innerHTML = '<div class="warnbox" style="margin-bottom:12px">كل ما يُستورد هنا يُضاف «مرشحاً» للمراجعة في شاشة المرشحين، ولا يُنشر حتى توافق عليه.</div><div class="panel" style="margin:0"><div id="imp-c"></div></div>';
+    csvImportPanel($('#imp-c', box), { forceCand: true, onDone: () => { A.candTab = 'todo'; location.hash = 'cands'; } });
+  } else viewPending(box, 'req');
 }
 
 // ─────────────── «الرقم خطأ»: حذف الرقم أو تأكيده (من البلاغات أو من رابط الرسالة #rm) ───────────────

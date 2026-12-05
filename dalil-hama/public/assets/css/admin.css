@@ -214,3 +214,17 @@ dialog.confirm p { margin: 0 0 18px; font-size: 16px; line-height: 1.7; }
 .login-or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
 .login-or::before, .login-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 dialog.confirm p b .ico { vertical-align: -5px; color: var(--brand); }
+
+/* شاشة المرشحين: شريط إضافة من إعلان في صف واحد، وتبويبات في سطر واحد قابل للتمرير */
+.adbox { margin: 0 0 12px; padding: 10px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-1); display: grid; gap: 6px; }
+.adbox:has(#ad-out:empty):has(#ad-st:empty) { gap: 0; }
+.adrow { display: flex; gap: 8px; align-items: stretch; }
+.adrow .input { flex: 1; min-width: 0; min-height: 44px; height: 44px; padding: 10px 12px; font-size: 15px; resize: none; border-radius: 12px; }
+.adrow .adbtn { min-height: 44px; padding: 0 12px; gap: 6px; font-size: 14px; flex: none; }
+.adout { display: grid; gap: 4px; font-size: 13px; }
+.adout:not(:empty) { margin-top: 4px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.ctabs .seg-tabs { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+.ctabs .seg-tabs button { white-space: nowrap; padding: 7px 10px; font-size: 13px; }
+.ctabs { margin-bottom: 8px; }
+.bulk { padding: 6px 10px; gap: 6px; }
+.bulk .btn { min-height: 34px; padding: 0 10px; font-size: 13px; }
