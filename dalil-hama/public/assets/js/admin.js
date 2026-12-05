@@ -2654,7 +2654,8 @@ async function viewLog(el) {
 const TS = { week: null, tab: 'week', q: '', show: 100, d: null, imp: null };
 const TS_STEP = 100;
 const TS_MEDAL = ['🥇', '🥈', '🥉'];
-const TS_INSTALL = 'sudo dalil-hama-site update && curl -fsSL https://raw.githubusercontent.com/majid-apps/dalil-hama-site/main/dalil-hama/deploy/server/dalil-hama-site -o /tmp/dalil-hama-site && sudo bash /tmp/dalil-hama-site install-db';
+// update يرفض الإصدار ما دامت migration جديدة لم تُطبَّق (يخرج بخطأ)، فبعده «;» لا «&&»
+const TS_INSTALL = 'sudo dalil-hama-site update; curl -fsSL https://raw.githubusercontent.com/majid-apps/dalil-hama-site/main/dalil-hama/deploy/server/dalil-hama-site -o /tmp/dalil-hama-site && sudo bash /tmp/dalil-hama-site install-db';
 const TS_FB_KEYS = ['nameOwners', 'allTimeTotals', 'allTimeManualTotals', 'leaderboard', 'weeklyManualAdditions', 'totalCount', 'similarityExceptions'];
 const tsDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('ar-SY-u-nu-latn', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 const tsShift = (d, days) => new Date(Date.parse(`${d}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
