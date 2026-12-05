@@ -1084,19 +1084,22 @@ function drawCandBulk(box, { curRows, redraw, el }) {
 
 function viewPending(el, mode = 'req') {
   const cand = mode === 'cand';
+  const IMPD = `<details class="panel" id="cand-imp-d" style="margin:0 0 12px"><summary><b>${I('upload', 'sm')} استيراد مرشحين من ملف CSV</b></summary><div id="cand-imp" style="margin-top:10px"></div></details>`;
   const all = A.listings.filter((r) => r.status === 'pending' && cand === isCand(r)).sort((a, b) => b.id - a.id);
   const later = cand ? A.listings.filter(isLater).sort((a, b) => b.id - a.id) : [];
   const edits = cand ? A.listings.filter(isEdit).sort((a, b) => b.id - a.id) : [];
   if (!all.length && !later.length && !edits.length) {
     el.innerHTML = cand
-      ? `<div class="empty"><div class="big">📋</div><h3>لا يوجد مرشحون</h3><p>الأرقام التي تستوردها «كمرشحين» تظهر هنا للتواصل مع أصحابها قبل النشر. استخدمها من «استيراد وتصدير».</p></div>`
+      ? `<div class="empty"><div class="big">📋</div><h3>لا يوجد مرشحون</h3><p>الأرقام التي تستوردها «كمرشحين» تظهر هنا للتواصل مع أصحابها قبل النشر.</p></div>${IMPD}`
       : `<div class="empty"><div class="big">🎉</div><h3>لا توجد طلبات معلّقة</h3><p>كل طلبات الإضافة تمت مراجعتها.</p></div>`;
+    if (cand) csvImportPanel($('#cand-imp', el), { forceCand: true, onDone: () => viewPending(el, mode) });
     return;
   }
   const n = { todo: all.filter((r) => !isSent(r)).length, sent: all.filter(isSent).length, all: all.length, later: later.length, edit: edits.length };
-  el.innerHTML = `${cand ? `<div class="toolbar"><div class="seg-tabs">${[['todo', 'لم يُراسَل'], ['sent', 'بانتظار الرد'], ['all', 'الكل'], ['later', 'قائمة البحث'], ['edit', 'تعديل'], ['sel', 'المحدّدون']]
+  el.innerHTML = `${cand ? `${IMPD}<div class="toolbar"><div class="seg-tabs">${[['todo', 'لم يُراسَل'], ['sent', 'بانتظار الرد'], ['all', 'الكل'], ['later', 'قائمة البحث'], ['edit', 'تعديل'], ['sel', 'المحدّدون']]
     .map(([k, l]) => `<button type="button" data-ctab="${k}" aria-pressed="${A.candTab === k}">${l} (${fmtNum(k === 'sel' ? A.candSel.size : n[k])})</button>`).join('')}</div>
     <input class="input grow" id="cand-q" type="search" placeholder="ابحث بالاسم أو جزء من الرقم…" value="${esc(A.candQ)}"></div><div id="cand-bulk"></div>` : ''}<div id="pend-list"></div>`;
+  if (cand) csvImportPanel($('#cand-imp', el), { forceCand: true, onDone: () => viewPending(el, mode) });
   if (cand) for (const id of [...A.candSel]) { const r = A.byId.get(id); if (!r || r.status !== 'pending') A.candSel.delete(id); }
   // فهرس الأرقام المنشورة مرة واحدة بدل مسح كل الأنشطة لكل بطاقة
   const byPhone = new Map();
@@ -2541,8 +2544,7 @@ function viewIO(el) {
       <div class="toolbar" style="margin:0"><button class="btn btn-primary" id="ex-csv">${I('download', 'sm')}تصدير CSV (${fmtNum(A.listings.length)})</button><button class="btn btn-soft" id="ex-csv-pub">CSV المنشور فقط</button><button class="btn btn-soft" id="ex-json">نسخة JSON كاملة</button></div></div>
     <div class="panel"><h2>${I('upload')}استيراد من ملف CSV</h2>
       <p class="muted" style="margin-top:0">يقبل ملف التصدير من هذه اللوحة، أو ملف النسخة الاحتياطية من الدليل القديم. الأنشطة التي لها «المعرف» نفسه تُحدَّث، والجديدة تُضاف.</p>
-      <label class="drop" id="drop"><input type="file" accept=".csv,text/csv" id="file" hidden><b>اسحب الملف هنا أو اضغط للاختيار</b><br><span class="muted">CSV بترميز UTF-8</span></label>
-      <div id="import-preview"></div></div>`;
+      <div id="imp-host"></div></div>`;
   $('#ex-csv').onclick = () => { download(`dalil-hama-${stamp}.csv`, toCsv(A.listings), 'text/csv;charset=utf-8'); markBackup(); };
   $('#ex-csv-pub').onclick = () => { download(`dalil-hama-published-${stamp}.csv`, toCsv(A.listings.filter((r) => r.status === 'approved')), 'text/csv;charset=utf-8'); markBackup(); };
   $('#ex-json').onclick = () => { download(`dalil-hama-${stamp}.json`, JSON.stringify({ exported_at: new Date().toISOString(), categories: A.cats, areas: A.areas, settings: A.settings, listings: A.listings }, null, 1), 'application/json'); markBackup(); };
@@ -2563,7 +2565,13 @@ function viewIO(el) {
     }
     if (btn.isConnected) btn.disabled = false;
   };
-  const drop = $('#drop');
+  csvImportPanel($('#imp-host'), { onDone: () => viewIO(el) });
+}
+
+// استيراد CSV إلى host: من «استيراد وتصدير» ومن شاشة المرشحين (forceCand: كل الجديد يدخل «مرشحاً» بلا خيار)
+function csvImportPanel(host, { forceCand = false, onDone } = {}) {
+  host.innerHTML = `<label class="drop"><input type="file" accept=".csv,text/csv,text/plain" hidden><b>اسحب الملف هنا أو اضغط للاختيار</b><br><span class="muted">CSV بترميز UTF-8${forceCand ? ' — أعمدة: الاسم، الرقم (أو الأرقام)، التصنيف، العنوان، الحي، ملاحظة إدارية' : ''}</span></label><div class="imp-prev"></div>`;
+  const drop = $('.drop', host);
   const handle = async (file) => {
     const rows = parseCsv(await file.text());
     const catByName = new Map(A.cats.map((c) => [normalize(c.name), c.id]));
@@ -2618,16 +2626,16 @@ function viewIO(el) {
     // الجديد الذي يحمل رقماً موجوداً مسبقاً (منشوراً أو معلّقاً أو مخفياً) يُتجاهل افتراضياً
     const have = new Set(A.listings.filter((x) => x.status !== 'rejected').flatMap((x) => x.phones || []));
     const dupIns = inserts.filter((o) => (o.phones || []).some((p) => have.has(p)));
-    $('#import-preview').innerHTML = `<div class="warnbox mt">${I('info', 'sm')}الملف يحتوي ${fmtNum(mapped.length + skipped)} نشاطاً: ${fmtNum(updates.length)} للتحديث و${fmtNum(inserts.length)} جديد${exCount ? `، وتُجاهل ${fmtNum(exCount)} رقمها في «الأرقام المستبعدة»` : ''}${skipped ? `، و${fmtNum(skipped)} موجود مسبقاً في الدليل سيُتجاهل (ملف الدليل القديم لا يُحدِّث البيانات المنظّفة)` : ''}.</div>
-      <label class="toggles mt" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="imp-cand"${rows.some((r) => 'الحالة' in r) ? '' : ' checked'}> استيرادهم كـ«مرشحين» للمراجعة (لا يُنشرون حتى توافق عليهم)</label>
+    $('.imp-prev', host).innerHTML = `<div class="warnbox mt">${I('info', 'sm')}الملف يحتوي ${fmtNum(mapped.length + skipped)} نشاطاً: ${fmtNum(updates.length)} للتحديث و${fmtNum(inserts.length)} جديد${exCount ? `، وتُجاهل ${fmtNum(exCount)} رقمها في «الأرقام المستبعدة»` : ''}${skipped ? `، و${fmtNum(skipped)} موجود مسبقاً في الدليل سيُتجاهل (ملف الدليل القديم لا يُحدِّث البيانات المنظّفة)` : ''}.</div>
+      ${forceCand ? '<p class="muted" style="margin:8px 0 0">سيُضاف الجدد كـ«مرشحين» للمراجعة، ولا يُنشرون حتى توافق عليهم.</p>' : `<label class="toggles mt" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="imp-cand"${rows.some((r) => 'الحالة' in r) ? '' : ' checked'}> استيرادهم كـ«مرشحين» للمراجعة (لا يُنشرون حتى توافق عليهم)</label>`}
       ${dupIns.length ? `<label class="toggles mt" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="imp-skipdup" checked> تجاهل ${fmtNum(dupIns.length)} جديداً رقمه موجود مسبقاً في الدليل</label>` : ''}
       <div class="toolbar mt"><button class="btn btn-primary" id="do-import">${I('upload', 'sm')}تنفيذ الاستيراد</button></div>`;
-    $('#do-import').onclick = async (e) => {
+    $('#do-import', host).onclick = async (e) => {
       e.target.disabled = true;
       e.target.textContent = 'جارٍ الاستيراد…';
       try {
-        if ($('#imp-skipdup') && $('#imp-skipdup').checked) inserts = inserts.filter((o) => !dupIns.includes(o));
-        if ($('#imp-cand') && $('#imp-cand').checked) inserts.forEach((o) => { o.status = 'pending'; o.source = 'import'; });
+        if ($('#imp-skipdup', host) && $('#imp-skipdup', host).checked) inserts = inserts.filter((o) => !dupIns.includes(o));
+        if (forceCand || ($('#imp-cand', host) && $('#imp-cand', host).checked)) inserts.forEach((o) => { o.status = 'pending'; o.source = 'import'; });
         const groups = new Map();
         for (const o of updates) {
           const k = Object.keys(o).sort().join(',');
@@ -2653,7 +2661,7 @@ function viewIO(el) {
         A.listings = await fetchPages('listings?select=*&order=id.asc');
         indexListings();
         refreshStats();
-        viewIO(el);
+        if (onDone) onDone();
       } catch (err) {
         toast(errMsg(err), true);
         e.target.disabled = false;
@@ -2662,7 +2670,7 @@ function viewIO(el) {
     };
   };
   const safeHandle = (file) => handle(file).catch((err) => toast(`تعذّرت قراءة الملف: ${errMsg(err)}`, true));
-  $('#file').onchange = (e) => e.target.files[0] && safeHandle(e.target.files[0]);
+  $('input[type=file]', host).onchange = (e) => e.target.files[0] && safeHandle(e.target.files[0]);
   drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
   drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) safeHandle(e.dataTransfer.files[0]); });
