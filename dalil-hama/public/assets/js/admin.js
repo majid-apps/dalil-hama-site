@@ -195,8 +195,6 @@ function setExcluded(rows) {
   A.excluded = rows;
   A.exSet = new Set(rows.map((x) => x.phone));
 }
-const isExcluded = (r) => (r.phones || []).some((p) => A.exSet.has(p));
-
 function applyData(d) {
   A.listings = d.listings;
   A.cats = d.cats;
@@ -2352,7 +2350,7 @@ const SITE_FILES = [
   'assets/img/icon-maskable-512.png',
   'assets/img/icons.svg',
   'assets/img/og.jpg',
-  'assets/img/og.png',
+  'assets/img/og-fajr.jpg',
   'assets/js/admin.js',
   'assets/js/app.js',
   'assets/js/config.js',

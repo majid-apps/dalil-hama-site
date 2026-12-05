@@ -100,7 +100,7 @@ curl -fsSL https://raw.githubusercontent.com/majid-apps/dalil-hama-site/main/dal
 
 ### قاعدة البيانات على السيرفر
 
-`sudo dalil-hama-site install-db` يطلب مفتاح النقل (يُلصق ولا يظهر على الشاشة)، ثم ينقل البيانات من Supabase إلى PostgreSQL المحلي ويحوّل الموقع إليها:
+البيانات على PostgreSQL المحلي في السيرفر (نُقلت إليه من Supabase، وانتهى النقل؛ لا Supabase بعد الآن). `sudo dalil-hama-site install-db` يثبّت الخدمات ويطبّق المخطط الجديد دون مساس بالبيانات، وهذه خطواته الأولى كما صُمّمت للنقل:
 1. ينزّل PostgREST وGoTrue من إصداراتهما الرسمية ويتحقق من بصمتيهما.
 2. ينشئ قاعدة `dalil_hama` منفصلة عن قاعدة الموقع القديم، بالأدوار نفسها التي في Supabase (`anon` و`authenticated` و`authenticator`). تملك الجداولَ والدوالَ الدورُ `dalil_owner`، لا المستخدم الجذري لـ PostgreSQL. ثم يطبّق المخطط من `supabase/migrations` (ويسجّل ما طُبّق، فيطبّق لاحقاً الجديد فقط).
 3. يشغّل الخدمتين `dalil-hama-api` (المنفذ 8031) و`dalil-hama-auth` (المنفذ 8032) على 127.0.0.1 فقط، بمستخدم محدود `dalil-api`، بأسرار تُولَّد على السيرفر ولا تغادره (`/etc/dalil-hama-site/backend.env`).
@@ -112,7 +112,7 @@ curl -fsSL https://raw.githubusercontent.com/majid-apps/dalil-hama-site/main/dal
 |---|---|
 | `sudo dalil-hama-site install-db` | بعد النقل: تحديث الخدمات وتطبيق مخطط جديد إن وُجد، دون مساس بالبيانات |
 | `sudo dalil-hama-site backup` | نسخة احتياطية الآن |
-| `sudo dalil-hama-site db-rollback` | إعادة الموقع إلى Supabase (ما أُضيف على السيرفر بعد النقل لا يكون فيه) |
+| `sudo dalil-hama-site db-rollback` | **قديم، لا تستعمله:** من مرحلة النقل؛ يوجّه الموقع إلى Supabase ولا Supabase بعد الآن |
 | `sudo dalil-hama-site install-db` | بعد db-rollback: العودة إلى قاعدة السيرفر كما هي |
 | `sudo dalil-hama-site install-db --replace` | بعد db-rollback: نقل جديد من Supabase يحل محل قاعدة السيرفر (يطلب المفتاح، ويأخذ نسخة احتياطية قبل الاستبدال) |
 | `sudo dalil-hama-site db-restore [FILE]` | استرجاع آخر نسخة احتياطية (أو الملف المذكور) مكان قاعدة السيرفر، ثم تشغيل الخدمات والتحقق |
