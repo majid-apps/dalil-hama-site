@@ -329,7 +329,10 @@ function dutyHtml() {
   if (!d) return '';
   const t = todayStr();
   const inRange = !((d.from && t < d.from) || (d.to && t > d.to));
-  const list = inRange && Array.isArray(d.ids) ? d.ids.map((id) => state.byId.get(id)).filter(Boolean) : [];
+  // جدول الأيام d.days { 'YYYY-MM-DD': [ids] } يغلب المدى العام: كل يوم بصيدلياته تلقائياً
+  const dayIds = d.days && Array.isArray(d.days[t]) ? d.days[t] : null;
+  const ids = dayIds || (inRange && Array.isArray(d.ids) ? d.ids : []);
+  const list = ids.map((id) => state.byId.get(id)).filter(Boolean);
   const link = dutyLink(d.link);
   if (!list.length && !link) return '';
   const sub = list.length ? (d.note || 'اتصل قبل الذهاب للتأكد من المناوبة') : 'رابط قناة الصيدليات المناوبة';
@@ -360,6 +363,26 @@ function splitName(n) {
   return i > 0 && i < n.length - 3 ? [n.slice(0, i), n.slice(i + 3)] : [n, ''];
 }
 
+/** ساعات العمل: settings.hours { id: '09:00-22:00' | '24' } مع يوم عطلة اختياري ';5' (0 الأحد … 5 الجمعة)؛ بتوقيت دمشق. */
+function openStatus(it) {
+  const h = (state.settings.hours || {})[it.i];
+  if (!h || typeof h !== 'string') return null;
+  const [rng, off] = h.split(';');
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Damascus', hour12: false, weekday: 'short', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date());
+  const g = (t) => parts.find((x) => x.type === t).value;
+  const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(g('weekday'));
+  const now = (Number(g('hour')) % 24) * 60 + Number(g('minute'));
+  const hm = (v) => { const [a, b] = v.split(':').map(Number); return a * 60 + (b || 0); };
+  const fmt = (v) => { const [a, b] = v.split(':').map(Number); const ap = a >= 12 ? 'م' : 'ص'; return `${a % 12 || 12}${b ? `:${String(b).padStart(2, '0')}` : ''} ${ap}`; };
+  if (off !== undefined && off !== '' && Number(off) === day) return { open: false, text: 'مغلق اليوم (عطلة)' };
+  if (rng === '24') return { open: true, text: 'مفتوح 24 ساعة', range: 'على مدار الساعة' };
+  const [o, c] = rng.split('-');
+  if (!o || !c) return null;
+  const a = hm(o), b = hm(c);
+  const open = a <= b ? now >= a && now < b : now >= a || now < b;
+  return { open, text: open ? `مفتوح الآن حتى ${fmt(c)}` : `مغلق الآن، يفتح ${fmt(o)}`, range: `${fmt(o)} – ${fmt(c)}` };
+}
+
 function card(it, terms = []) {
   const [title, sub] = splitName(it.n);
   const cat = catOf(it);
@@ -374,7 +397,7 @@ function card(it, terms = []) {
         <div class="avatar" aria-hidden="true">${cat ? cat.ic : '📍'}</div>
         <div class="card-info">
           <h3 class="card-name">${highlight(title, terms)}${it.v ? `<span class="badge" title="موثّق">${I('verified')}</span>` : ''}</h3>${sub ? `<div class="card-sub">${highlight(sub, terms)}</div>` : ''}
-          <div class="meta">${cat ? `<span>${esc(cat.n)}</span>` : ''}${it.a ? `<span>${esc(it.a)}</span>` : ''}${d !== null ? `<span class="dist">${fmtDistance(d)}</span>` : ''}</div>
+          <div class="meta">${(() => { const o = openStatus(it); return o ? `<span class="open-st ${o.open ? 'on' : 'off'}">${o.open ? '🟢' : '🔴'} ${esc(o.text)}</span>` : ''; })()}${cat ? `<span>${esc(cat.n)}</span>` : ''}${it.a ? `<span>${esc(it.a)}</span>` : ''}${d !== null ? `<span class="dist">${fmtDistance(d)}</span>` : ''}</div>
           ${it.p && it.p.length ? `<div class="phones">${it.p.slice(0, 2).map((x) => `<bdi dir="ltr">${esc(formatPhone(x))}</bdi>`).join('<i aria-hidden="true">·</i>')}</div>` : ''}
           ${it.d ? `<div class="addr">${esc(it.d)}</div>` : ''}
           ${it.e && cat && cat.n === 'اليوم الوطني الطبي' ? `<div class="addr">🗓 ${esc(it.e)}</div>` : ''}
@@ -1045,6 +1068,7 @@ function openItem(id) {
     </div>
     ${fj ? `<div class="block"><p class="block-title">حملة الفجر في هذا المسجد</p><div style="display:flex;gap:8px">${fj}</div></div>` : ''}
     ${it.d || it.a || map ? `<div class="block"><p class="block-title">العنوان والموقع</p>
+      ${(() => { const o = openStatus(it); return o ? `<div class="info-row"><span aria-hidden="true">${o.open ? '🟢' : '🔴'}</span><div class="grow"><b>${esc(o.text)}</b>${o.range ? `<div class="meta"><span>ساعات العمل: ${esc(o.range)}</span></div>` : ''}</div></div>` : ''; })()}
       <div class="info-row">${I('pin')}<div class="grow">${esc(it.d || (it.a ? `${isRural ? 'نواحي حماة' : 'حماة'}، ${it.a}` : 'الموقع على الخريطة'))}${d !== null ? `<div class="meta"><span class="dist">يبعد عنك ${fmtDistance(d)}</span></div>` : ''}</div>
       ${map ? `<a class="btn btn-soft" href="${esc(map)}" target="_blank" rel="noopener" data-act="map">${I('map', 'sm')}الخريطة</a>` : ''}</div></div>` : ''}
     ${safeUrl(it.s) ? `<div class="block"><div class="info-row">${I('globe')}<div class="grow"><a class="lnk" href="${esc(safeUrl(it.s))}" target="_blank" rel="noopener" dir="ltr">${esc(it.s.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a></div></div></div>` : ''}

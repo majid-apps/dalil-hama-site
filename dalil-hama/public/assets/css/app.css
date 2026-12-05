@@ -543,3 +543,6 @@ select.input { appearance: none; -webkit-appearance: none; background-image: url
 @media (prefers-reduced-motion: reduce) { .fajr-noria svg, .fajr-hero .btn::after { animation: none; } }
 
 .support-btn { margin-top: 12px; justify-content: center; font-weight: 700; }
+.open-st { font-weight: 700; }
+.open-st.on { color: #1e8e3e; }
+.open-st.off { color: #c8102e; }

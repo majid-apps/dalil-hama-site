@@ -1862,6 +1862,13 @@ function editListing(id, preset = {}) {
       <label class="field"><span>وسوم <em>(مفصولة بفاصلة: تخصص، خدمات…)</em></span><input class="input" name="tags" value="${esc((r.tags || []).join('، '))}"></label>
       <label class="field full"><span>نبذة تظهر للزوار</span><textarea class="input" name="description" maxlength="600">${esc(r.description || '')}</textarea></label>
       <label class="field full"><span>ملاحظة إدارية <em>(لا تظهر للزوار)</em></span><textarea class="input" name="admin_note" style="min-height:64px">${esc(r.admin_note || '')}</textarea></label>
+      <div class="field full"><span>🕘 ساعات العمل <em>(تظهر «مفتوح الآن» للزوار)</em></span>
+        <div class="form-grid two">
+          <label class="field"><span>يفتح</span><input class="input" type="time" name="hrs_o" value="${esc(((A.settings.hours || {})[r.id] || '').split(';')[0].split('-')[0] === '24' ? '' : ((A.settings.hours || {})[r.id] || '').split(';')[0].split('-')[0] || '')}"></label>
+          <label class="field"><span>يغلق</span><input class="input" type="time" name="hrs_c" value="${esc(((A.settings.hours || {})[r.id] || '').split(';')[0].split('-')[1] || '')}"></label>
+          <label class="field"><span>يوم العطلة</span><select class="input" name="hrs_x">${[['', 'لا عطلة'], ['5', 'الجمعة'], ['0', 'الأحد'], ['6', 'السبت'], ['1', 'الاثنين'], ['2', 'الثلاثاء'], ['3', 'الأربعاء'], ['4', 'الخميس']].map(([v, t]) => `<option value="${v}"${((A.settings.hours || {})[r.id] || '').split(';')[1] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+          <label class="check" style="align-self:end"><input type="checkbox" name="hrs_24" ${((A.settings.hours || {})[r.id] || '').startsWith('24') ? 'checked' : ''}><span>24 ساعة</span></label>
+        </div></div>
       <div class="toggles full">
         <label><input type="checkbox" name="featured" ${r.featured ? 'checked' : ''}>${I('star', 'sm')}مميّز</label>
         <label><input type="checkbox" name="verified" ${r.verified ? 'checked' : ''}>${I('verified', 'sm')}موثّق</label>
@@ -1974,6 +1981,18 @@ function editListing(id, preset = {}) {
         ? await rest(`listings?id=eq.${id}`, { method: 'PATCH', body, headers: rep })
         : await rest('listings', { method: 'POST', body: { ...body, source: 'admin' }, headers: rep });
       upsertLocal(row);
+      if (row && row.id) {
+        // ساعات العمل في إعداد عام settings.hours (بلا عمود جديد)
+        const rg = fd.get('hrs_24') ? '24' : (fd.get('hrs_o') && fd.get('hrs_c') ? `${fd.get('hrs_o')}-${fd.get('hrs_c')}` : '');
+        const val = rg ? `${rg}${fd.get('hrs_x') ? `;${fd.get('hrs_x')}` : ''}` : '';
+        const cur = (A.settings.hours || {})[row.id] || '';
+        if (val !== cur) {
+          const hours = { ...(A.settings.hours || {}) };
+          if (val) hours[row.id] = val; else delete hours[row.id];
+          await rest('settings?on_conflict=key', { method: 'POST', body: { key: 'hours', value: hours, is_public: true }, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' } });
+          A.settings.hours = hours;
+        }
+      }
       closeSheet();
       toast('تم الحفظ ✓');
       refreshStats();
@@ -2989,6 +3008,7 @@ function viewSettings(el) {
         </div>
         <label class="field"><span>ملاحظة للزوار <em>(اختياري)</em></span><input class="input" name="note" maxlength="120" value="${esc(duty.note || '')}" placeholder="مثال: مناوبة هذا الأسبوع"></label>
         <label class="field"><span>رابط جدول المناوبة <em>(مجموعة واتساب أو صفحة فيسبوك، اختياري)</em></span><input class="input" name="link" dir="ltr" value="${esc(duty.link || '')}" placeholder="https://chat.whatsapp.com/…"></label>
+        ${Object.keys(duty.days || {}).length ? `<p class="muted" style="margin:0">📅 أيام مجدولة: ${Object.entries(duty.days).sort().map(([k, v]) => `${esc(k.slice(5).replace('-', '/'))} (${fmtNum(v.length)})`).join('، ')}. احفظ كل يوم أو مدى بصيدلياته فيتبدّل العرض وحده.</p>` : ''}
         <div class="field"><span>الصيدليات المناوبة</span><div id="duty-chosen"></div>
           <input class="input" id="duty-q" placeholder="ابحث باسم الصيدلية أو رقمها لإضافتها" autocomplete="off"><div id="duty-res"></div></div>
         <div class="toolbar"><button class="btn btn-primary" ${owner ? '' : 'disabled'}>حفظ</button><button class="btn btn-ghost" type="button" id="duty-off" ${owner ? '' : 'disabled'}>إيقاف العرض</button></div></form></div>
@@ -3059,9 +3079,18 @@ function viewSettings(el) {
     const from = fd.get('from') || today;
     const to = fd.get('to') || from;
     if (to < from) return toast('تاريخ النهاية قبل البداية', true);
-    saveSetting('duty', { from, to, ids: dutyIds, note: fd.get('note').trim(), link });
+    // كل يوم في المدى يُحفظ بصيدلياته في days فيتبدّل العرض وحده يومياً؛ الأيام الماضية تُحذف
+    const days = {};
+    for (const [k, v] of Object.entries(duty.days || {})) if (k >= today) days[k] = v;
+    if (dutyIds.length) {
+      const dt = new Date(`${from}T12:00:00`);
+      for (let i = 0; i < 31 && `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}` <= to; i++, dt.setDate(dt.getDate() + 1)) {
+        days[`${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`] = dutyIds;
+      }
+    }
+    saveSetting('duty', { from, to, ids: dutyIds, note: fd.get('note').trim(), link, days });
   };
-  $('#duty-off').onclick = () => { dutyIds = []; dutyDraw(); $('#s-duty [name=link]').value = ''; saveSetting('duty', { ids: [], link: '' }); };
+  $('#duty-off').onclick = () => { dutyIds = []; dutyDraw(); $('#s-duty [name=link]').value = ''; saveSetting('duty', { ids: [], link: '', days: {} }); };
   $('#em-add').onclick = () => $('#em-rows').insertAdjacentHTML('beforeend', emRow({}));
   $('#em-rows').onclick = (e) => { const b = e.target.closest('[data-rm]'); if (b) b.closest('.ph').remove(); };
   $('#s-em').onsubmit = (e) => {
