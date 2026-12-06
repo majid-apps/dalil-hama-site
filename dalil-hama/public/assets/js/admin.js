@@ -1954,7 +1954,10 @@ function viewReports(el) {
       const l0 = rp && A.byId.get(rp.listing_id);
       const ed = rp && l0 ? reportEdits(rp).filter((c) => !editApplied(c, l0)) : [];
       if (!ed.length) return;
-      if (!(await confirmBox(`تطبيق هذا التعديل على «${esc(l0.name)}»؟<br>${ed.map(editText).join('<br>')}${rp.by_sender && !rp.confirmed_at ? '<br><b>تنبيه:</b> الطلب من جهاز المرسل ولم يصل تأكيد واتساب من الرقم.' : ''}`, { ok: 'طبّق التعديل' }))) return;
+      // إن كان في البلاغ موقع لم يُعتمد يُطبَّق معه (كان البلاغ يُغلق ويبقى الموقع معلّقاً)
+      const gl = reportLoc(rp);
+      const locP = gl && !(l0.lat === gl.lat && l0.lng === gl.lng) ? gl : null;
+      if (!(await confirmBox(`تطبيق هذا التعديل على «${esc(l0.name)}»؟<br>${ed.map(editText).join('<br>')}${locP ? `<br>📍 وموقع المحل على الخريطة${!inHamaArea(locP.lat, locP.lng) ? ' (<b>خارج حماة وريفها</b>)' : ''}` : ''}${rp.by_sender && !rp.confirmed_at ? '<br><b>تنبيه:</b> الطلب من جهاز المرسل ولم يصل تأكيد واتساب من الرقم.' : ''}`, { ok: 'طبّق التعديل' }))) return;
       ae.disabled = true;
       try {
         const body = {};
@@ -1967,7 +1970,8 @@ function viewReports(el) {
             body.phones = cur;
           } else body[c.field] = c.to || null;
         }
-        body.admin_note = `${l0.admin_note ? `${l0.admin_note}\n` : ''}✏️ ${new Date().toISOString().slice(0, 10)} اعتُمد تعديل صاحب الرقم (بلاغ #${rp.id}): ${ed.map((c) => `${c.label} «${c.from || '—'}» ← «${c.to || '—'}»`).join('؛ ')}`;
+        body.admin_note = `${l0.admin_note ? `${l0.admin_note}\n` : ''}✏️ ${new Date().toISOString().slice(0, 10)} اعتُمد تعديل صاحب الرقم (بلاغ #${rp.id}): ${ed.map((c) => `${c.label} «${c.from || '—'}» ← «${c.to || '—'}»`).join('؛ ')}${locP ? `؛ الموقع ${locP.lat},${locP.lng}${l0.lat != null ? ` (القديم ${l0.lat},${l0.lng})` : ''}` : ''}`;
+        if (locP) { body.lat = locP.lat; body.lng = locP.lng; }
         const [row] = await rest(`listings?id=eq.${l0.id}`, { method: 'PATCH', body, headers: rep });
         upsertLocal(row);
         if (rp.status === 'open') await rest(`reports?id=eq.${rp.id}`, { method: 'PATCH', body: { status: 'resolved', resolved_at: new Date().toISOString() }, headers: { Prefer: 'return=minimal' } });
