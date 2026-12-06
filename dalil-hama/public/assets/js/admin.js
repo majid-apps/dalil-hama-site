@@ -1676,12 +1676,11 @@ function hubStripHtml() {
 /** الشاشة الافتراضية: لوحة حملة «فرسان الفجر وحور السحر» (برنامج مستقل على majid.cfd) مضمّنة، وتحتها مهام الدليل */
 const FAJR_ADMIN = 'https://majid.cfd/fajr/admin/';
 function viewFajr(el) {
-  el.innerHTML = `<section class="fj-hero"><div class="fj-title"><span class="fj-moon">🌙</span><div><h2>فرسان الفجر وحور السحر</h2><p>لوحة المتابعة المباشرة للحملة</p></div></div>
-      <div class="fj-acts"><button class="btn btn-soft" type="button" id="fj-reload">${I('refresh', 'sm')}<span>تحديث</span></button>
-      <a class="btn btn-gold" href="${FAJR_ADMIN}" target="_blank" rel="noopener">${I('external', 'sm')}<span>صفحة كاملة</span></a></div></section>
+  el.innerHTML = `<div class="fj-bar"><span class="fj-live">🌙 مراقبة الحملة <i></i></span>
+      <button class="btn btn-soft" type="button" id="fj-reload" aria-label="تحديث">${I('refresh', 'sm')}</button>
+      <a class="btn btn-gold" href="${FAJR_ADMIN}" target="_blank" rel="noopener" aria-label="صفحة كاملة">${I('external', 'sm')}</a></div>
     <div class="fj-strip" id="fj-strip">${hubStripHtml()}</div>
-    <div class="fj-frame"><iframe id="fj-if" src="${FAJR_ADMIN}" title="لوحة الحملة" allow="clipboard-write; fullscreen"></iframe></div>
-    <p class="muted fj-note">إن لم تظهر اللوحة هنا (أو طلبت الدخول مرة أخرى) فافتحها بزر «صفحة كاملة».</p>`;
+    <div class="fj-frame"><iframe id="fj-if" src="${FAJR_ADMIN}" title="لوحة الحملة" allow="clipboard-write; fullscreen"></iframe></div>`;
   $('#fj-reload', el).onclick = () => { const f = $('#fj-if', el); f.src = FAJR_ADMIN; };
 }
 

@@ -325,3 +325,11 @@ details.note[open] summary { display: none; }
 
 .tabbar a[data-tab="fajr"] { color: var(--gold); }
 .tabbar a[data-tab="fajr"][aria-current="page"]::before { background: var(--gold-2); }
+.fj-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.fj-live { flex: 1; font-family: var(--font-display); font-weight: 700; font-size: 17px; color: var(--gold); display: flex; align-items: center; gap: 8px; }
+.fj-live i { width: 9px; height: 9px; border-radius: 50%; background: #3ecf8e; box-shadow: 0 0 0 0 rgba(62, 207, 142, .6); animation: fjpulse 2s infinite; }
+@keyframes fjpulse { 70% { box-shadow: 0 0 0 9px rgba(62, 207, 142, 0); } 100% { box-shadow: 0 0 0 0 rgba(62, 207, 142, 0); } }
+.fj-bar .btn { min-height: 38px; padding: 0 12px; }
+.fj-strip { margin: 0 0 10px; }
+.fj-frame iframe { height: calc(100dvh - 235px); }
+@media (min-width: 1000px) { .fj-frame iframe { height: calc(100dvh - 190px); } }
