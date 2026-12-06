@@ -111,7 +111,7 @@ const reportsQuery = () => `reports?select=*&or=(status.eq.open,created_at.gte.$
 // ─────────────── الحالة ───────────────
 
 const A = {
-  me: null, listings: [], byId: new Map(), cats: [], catById: new Map(), areas: [], settings: {}, stats: null, reports: [], excluded: [], exSet: new Set(), rev: 0, sorted: null, admins: [], inboxTab: 'req', candTab: 'todo', candQ: '', candSel: new Set(), idxDirty: false, pendLimit: {},
+  me: null, listings: [], byId: new Map(), cats: [], catById: new Map(), areas: [], settings: {}, stats: null, reports: [], excluded: [], exSet: new Set(), rev: 0, sorted: null, admins: [], inboxTab: 'cand', candTab: 'todo', candQ: '', candSel: new Set(), idxDirty: false, pendLimit: {},
   index: new SearchIndex(), f: { q: '', cat: '', status: 'approved', flag: '', area: '', sort: 'new' }, selected: new Set(), page: 0, reportTab: 'open',
 };
 
@@ -442,10 +442,10 @@ function renderLogin(msg = '') {
 // ─────────────── الهيكل والتنقل ───────────────
 
 const VIEWS = [
-  ['dash', 'الإدارة', 'chart'],
-  ['cands', 'المرشحون', 'tag'],
-  ['inbox', 'الطلبات والبلاغات', 'inbox'],
+  ['fajr', 'الحملة', 'moon'],
+  ['cands', 'الأرقام الواردة', 'inbox'],
   ['listings', 'البرنامج العام', 'list'],
+  ['dash', 'الإدارة', 'chart'],
   ['quality', 'جودة البيانات', 'check'],
   ['-'],
   ['cats', 'التصنيفات', 'grid'],
@@ -459,14 +459,14 @@ const VIEWS = [
 
 // الشريط السفلي: خمس شاشات. الصفحات الثانوية (جودة، تصنيفات، أحياء…) تتبع «الإدارة».
 const TABS = [
+  ['fajr', 'الحملة', 'moon'],
+  ['cands', 'الأرقام', 'inbox'],
+  ['listings', 'البرنامج', 'list'],
   ['dash', 'الإدارة', 'chart'],
-  ['cands', 'المرشحون', 'tag'],
-  ['inbox', 'الطلبات', 'inbox'],
-  ['listings', 'البرنامج العام', 'list'],
   ['preview', 'المعاينة', 'eye'],
 ];
 const TAB_OF = { quality: 'dash', cats: 'dash', areas: 'dash', io: 'dash', excl: 'dash', log: 'dash', tasbih: 'dash', settings: 'dash' };
-const ALIAS = { pending: ['inbox', 'req'], reports: ['inbox', 'rep'] };
+const ALIAS = { inbox: ['cands', null], pending: ['cands', 'req'], reports: ['cands', 'rep'] };
 
 function renderShell() {
   $('#app').innerHTML = `<div class="shell">
@@ -514,8 +514,9 @@ function renderNavCounts() {
   const s = A.stats || {};
   const cands = A.listings.filter(isCand).length;
   const reqs = A.listings.filter((r) => r.status === 'pending' && !isCand(r)).length;
-  $$('[data-count="cands"]').forEach((el) => { el.hidden = !cands; el.textContent = fmtNum(cands); });
-  $$('[data-count="inbox"]').forEach((el) => { const n = reqs + (s.reports_open || 0); el.hidden = !n; el.textContent = fmtNum(n); });
+  $$('[data-count="cands"]').forEach((el) => { const n = cands + reqs + (s.reports_open || 0); el.hidden = !n; el.textContent = fmtNum(n); });
+  const fs = $('#fj-strip');
+  if (fs) fs.innerHTML = hubStripHtml();
   $$('[data-count="listings"]').forEach((el) => { el.hidden = !s.approved; el.textContent = fmtNum(s.approved || 0); el.classList.add('soft'); });
 }
 
@@ -554,15 +555,15 @@ document.addEventListener('input', (e) => {
 });
 
 // بعد حفظ أو حذف يستغرق وقتاً: لا تُعاد الشاشة إن انتقل المستخدم إلى غيرها (كانت تكتب فوق الشاشة الجديدة)
-const onView = (v) => (location.hash.slice(1).split('?')[0].split('/')[0] || 'dash') === v;
+const onView = (v) => (location.hash.slice(1).split('?')[0].split('/')[0] || 'fajr') === v;
 
 function route() {
   if (!$('#content')) return; // شاشة الدخول ظاهرة (بعد الخروج أو انتهاء الجلسة): لا شاشة إدارة لنرسمها
   const dl = deepLink();
-  let v = location.hash.slice(1).split('?')[0].split('/')[0] || 'dash';
-  if (dl) v = dl.v === 'rm' || dl.v === 'sig' ? 'inbox' : 'listings';
+  let v = location.hash.slice(1).split('?')[0].split('/')[0] || 'fajr';
+  if (dl) v = dl.v === 'rm' || dl.v === 'sig' ? 'cands' : 'listings';
   if (dl && (dl.v === 'rm' || dl.v === 'sig')) A.inboxTab = 'rep';
-  if (ALIAS[v]) { A.inboxTab = ALIAS[v][1]; v = ALIAS[v][0]; }
+  if (ALIAS[v]) { if (ALIAS[v][1]) A.inboxTab = ALIAS[v][1]; v = ALIAS[v][0]; }
   if (v === 'diag') return viewDiag($('#content'));
   const def = VIEWS.find((x) => x[0] === v) || VIEWS[0];
   $$('#nav a').forEach((a) => (a.dataset.view === def[0] ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
@@ -570,12 +571,12 @@ function route() {
   $$('#tabbar a').forEach((a) => (a.dataset.tab === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   $('#title').textContent = def[1];
   $('#bar-actions').innerHTML = '';
-  const fn = { dash: viewDash, cands: viewCands, inbox: viewInbox, listings: viewListings, quality: viewQuality, cats: viewCats, areas: viewAreas, io: viewIO, excl: viewExcluded, log: viewLog, tasbih: viewTasbih, settings: viewSettings }[def[0]];
+  const fn = { fajr: viewFajr, dash: viewDash, cands: viewCands, listings: viewListings, quality: viewQuality, cats: viewCats, areas: viewAreas, io: viewIO, excl: viewExcluded, log: viewLog, tasbih: viewTasbih, settings: viewSettings }[def[0]];
   window.scrollTo(0, 0);
   fn($('#content'));
   if (dl) {
     // نُرجع العنوان إلى القائمة حتى لا يُعاد فتح النافذة عند التحديث أو الرجوع
-    history.replaceState(null, '', dl.v === 'rm' || dl.v === 'sig' ? '#inbox' : '#listings');
+    history.replaceState(null, '', dl.v === 'rm' || dl.v === 'sig' ? '#cands' : '#listings');
     if (dl.v === 'sig') confirmSignal(dl);
     else if (dl.v === 'rm') {
       // رابط «الرقم خطأ» من رسالة واتساب: نافذة تأكيد واحدة لحذف الرقم
@@ -613,7 +614,7 @@ async function start() {
     }
     if (!A.me) return;
     renderNavCounts();
-    if (!document.querySelector('.sheet')) route();
+    if (!document.querySelector('.sheet') && !onView('fajr')) route(); // شاشة الحملة لا تُعاد رسمها: يُعاد تحميل اللوحة المضمّنة
     return;
   }
   try {
@@ -821,8 +822,8 @@ function viewDash(el) {
       ${t.todo + t.sent + t.req + t.rep + t.edit ? `<div class="tasks">
         ${task('#cands?tab=todo', t.todo, 'مرشحون للمراسلة', 'أرسل لهم رسالة الموافقة', 'wa')}
         ${task('#cands?tab=sent', t.sent, 'بانتظار ردّهم', t.stale ? `منهم ${fmtNum(t.stale)} منذ أكثر من أسبوع: أعد مراسلتهم` : 'انشر من وافق منهم', 'clock')}
-        ${task('#inbox?tab=req', t.req, 'طلبات انضمام', 'راجعها وانشرها', 'inbox')}
-        ${task('#inbox?tab=rep', t.rep, 'بلاغات', t.sender ? `منها ${fmtNum(t.sender)} من جهاز المرسل لا صاحب الرقم` : 'صحّح أو أخفِ', 'flag')}
+        ${task('#cands?tab=req', t.req, 'طلبات انضمام', 'راجعها وانشرها', 'inbox')}
+        ${task('#cands?tab=rep', t.rep, 'بلاغات', t.sender ? `منها ${fmtNum(t.sender)} من جهاز المرسل لا صاحب الرقم` : 'صحّح أو أخفِ', 'flag')}
         ${t.edit ? task('#cands?tab=edit', t.edit, 'بطاقات عُدّلت', 'أشعر أصحابها بالتعديل', 'edit') : ''}
       </div>` : '<p class="muted" style="margin:0">لا شيء ينتظرك الآن 🎉</p>'}</div>
     <div class="quick-links">
@@ -1252,21 +1253,49 @@ async function ocrImage(file, onStatus) {
 }
 
 let lastAdOut = '';
+let adDrafts = []; // مسودات الصور المقروءة: تنتظر ضغط «إضافة إلى المرشحين» (لا إضافة تلقائية)
+let draftSeq = 0;
 const adBoxHtml = () => `<div id="ad-box" class="adbox">
+  <div class="adbox-h">${I('plus', 'sm')}<b>إضافة مرشح من إعلان</b></div>
   <div class="adrow"><textarea class="input" id="ad-txt" rows="1" aria-label="نص الإعلان" placeholder="الصق الإعلان هنا…"></textarea>
     <label class="btn btn-soft adbtn" title="حمّل صورة إعلان" style="cursor:pointer">${I('upload', 'sm')}<span>صورة</span><input type="file" id="ad-img" accept="image/*" multiple hidden></label>
     <button class="btn btn-primary adbtn" type="button" id="ad-go">${I('plus', 'sm')}<span>إضافة</span></button></div>
   <div id="ad-st" class="muted" style="font-size:13px"></div>
+  <div id="ad-drafts" class="addrafts"></div>
   <div id="ad-out" class="adout"></div></div>`;
+function draftSummary(t) {
+  const a = parseAd(t);
+  const bits = [a.name ? `<b>${esc(a.name)}</b>` : '<span class="bad">بلا اسم</span>', a.phones.length ? `<span dir="ltr">${a.phones.map((p) => esc(formatPhone(p))).join(' · ')}</span>` : '<span class="bad">بلا رقم</span>', a.category_id ? esc(catName(a.category_id)) : '<span class="muted">بلا تصنيف</span>'];
+  return bits.join(' <i>·</i> ');
+}
 function adBoxInit(root, redraw) {
   const out = $('#ad-out', root);
   const txt = $('#ad-txt', root);
+  const dbox = $('#ad-drafts', root);
   out.innerHTML = lastAdOut;
   const add = (line) => { lastAdOut = `<div${line.bad ? ' style="color:var(--danger)"' : ''}>${line.html}</div>${lastAdOut}`.slice(0, 6000); out.innerHTML = lastAdOut; };
   const done = () => { refreshStats(); renderNavCounts(); redraw(); };
   const run = async (raw, via) => {
     try { const r = await addCandFromAd(raw, via); add(r); return !r.bad || /موجود/.test(r.html); } catch (err) { add({ bad: true, html: `لم يكتمل: ${esc(errMsg(err))}` }); return false; }
   };
+  const drawDrafts = () => {
+    dbox.innerHTML = adDrafts.map((d) => `<div class="draft" data-d="${d.id}"><img src="${d.url}" alt="" class="draft-img"><div class="draft-main">
+      <div class="draft-sum" data-sum>${draftSummary(d.text)}</div>
+      <textarea class="input" rows="4" aria-label="النص المقروء من الصورة (صحّحه إن لزم)">${esc(d.text)}</textarea>
+      <div class="draft-btns"><button class="btn btn-primary" type="button" data-dadd>${I('plus', 'sm')}<span>إضافة إلى المرشحين</span></button><button class="btn btn-ghost" type="button" data-ddel>تجاهل</button></div></div></div>`).join('');
+    dbox.querySelectorAll('.draft').forEach((n) => {
+      const d = adDrafts.find((x) => x.id === +n.dataset.d);
+      const ta = $('textarea', n);
+      ta.addEventListener('input', () => { d.text = ta.value; $('[data-sum]', n).innerHTML = draftSummary(d.text); });
+      $('[data-ddel]', n).onclick = () => { URL.revokeObjectURL(d.url); adDrafts = adDrafts.filter((x) => x !== d); drawDrafts(); };
+      $('[data-dadd]', n).onclick = async (e) => {
+        if (!d.text.trim()) { toast('النص فارغ', true); return; }
+        e.currentTarget.disabled = true;
+        if (await run(d.text, 'صورة')) { URL.revokeObjectURL(d.url); adDrafts = adDrafts.filter((x) => x !== d); done(); } else { e.currentTarget.disabled = false; }
+      };
+    });
+  };
+  drawDrafts();
   $('#ad-go', root).onclick = async (e) => {
     const v = txt.value.trim();
     if (!v) { toast('الصق نص الإعلان أولاً', true); return; }
@@ -1282,11 +1311,10 @@ function adBoxInit(root, redraw) {
         const t = await ocrImage(f, (s) => { $('#ad-st', root).textContent = s; });
         $('#ad-st', root).textContent = '';
         if (!t.trim()) { add({ bad: true, html: 'لم أستطع قراءة نص من الصورة.' }); continue; }
-        txt.value = t;
-        if (await run(t, 'صورة')) txt.value = '';
+        adDrafts.push({ id: ++draftSeq, url: URL.createObjectURL(f), text: t.trim() });
+        drawDrafts();
       } catch (err) { $('#ad-st', root).textContent = ''; add({ bad: true, html: `تعذّرت قراءة الصورة: ${esc(errMsg(err))}` }); }
     }
-    done();
   };
 }
 
@@ -1384,7 +1412,7 @@ function viewPending(el, mode = 'req') {
   const q = $('#cand-q', el);
   if (q) q.addEventListener('input', debounce(() => { A.candQ = q.value; A.pendLimit[mode] = PEND_PAGE; draw(); }, 200));
   // إعادة الرسم بعد كل إجراء مع تحديث العدّادات (وتبويبات «الطلبات والبلاغات» إن كنا داخلها)
-  const again = () => { renderNavCounts(); if (el.id === 'inbox-box') viewInbox($('#content')); else viewPending(el, mode); };
+  const again = () => { renderNavCounts(); if (el.id === 'hub-box') viewCands($('#content')); else viewPending(el, mode); };
   el.onchange = (e) => {
     const cb = e.target.closest('[data-csel]');
     if (!cb) return;
@@ -1631,31 +1659,57 @@ function viewExcluded(el) {
 
 function hashParam(k) { return new URLSearchParams(location.hash.split('?')[1] || '').get(k); }
 
-function viewCands(el) {
-  A.candQ = ''; // كل فتح جديد للشاشة يبدأ دون بحث سابق
-  if (['todo', 'sent', 'all', 'later', 'edit'].includes(hashParam('tab'))) A.candTab = hashParam('tab');
-  el.innerHTML = `<div id="cand-box"></div><div class="warnbox" style="margin-top:14px;font-size:13px;padding:10px 12px">${I('info', 'sm')}المرشحون أرقام للمراجعة فقط، لا تظهر في الدليل. أرسل رسالة الموافقة ثم اضغط «أرسلتُ الرسالة» لينتقل إلى «بانتظار الرد». وحين يرد صاحب الرقم ابحث عنه بجزء من رقمه، واضغط «وافق — انشر».</div>`;
-  viewPending($('#cand-box'), 'cand');
+/** أعداد الصندوق الموحّد: المرشحون (للمراسلة / بانتظار الرد)، طلبات الانضمام، البلاغات المفتوحة */
+function hubCounts() {
+  const pend = A.listings.filter((r) => r.status === 'pending');
+  const todo = pend.filter((r) => isCand(r) && !isSent(r)).length;
+  const sent = pend.filter((r) => isCand(r) && isSent(r)).length;
+  return { todo, sent, cand: todo + sent, req: pend.filter((r) => !isCand(r)).length, rep: A.reports.filter((r) => r.status === 'open').length };
+}
+/** شريط مهام الدليل الصغير أسفل شاشة الحملة */
+function hubStripHtml() {
+  const c = hubCounts();
+  const chip = (href, n, l, ic) => `<a class="fj-chip${n ? ' on' : ''}" href="${href}">${I(ic, 'sm')}<span>${l}</span><b>${fmtNum(n)}</b></a>`;
+  return `${chip('#cands?tab=todo', c.todo, 'للمراسلة', 'wa')}${chip('#cands?tab=sent', c.sent, 'بانتظار الرد', 'clock')}${chip('#cands?tab=req', c.req, 'طلبات انضمام', 'inbox')}${chip('#cands?tab=rep', c.rep, 'بلاغات', 'flag')}`;
 }
 
-// ─────────────── الطلبات والبلاغات ───────────────
+/** الشاشة الافتراضية: لوحة حملة «فرسان الفجر وحور السحر» (برنامج مستقل على majid.cfd) مضمّنة، وتحتها مهام الدليل */
+const FAJR_ADMIN = 'https://majid.cfd/fajr/admin/';
+function viewFajr(el) {
+  el.innerHTML = `<section class="fj-hero"><div class="fj-title"><span class="fj-moon">🌙</span><div><h2>فرسان الفجر وحور السحر</h2><p>لوحة المتابعة المباشرة للحملة</p></div></div>
+      <div class="fj-acts"><button class="btn btn-soft" type="button" id="fj-reload">${I('refresh', 'sm')}<span>تحديث</span></button>
+      <a class="btn btn-gold" href="${FAJR_ADMIN}" target="_blank" rel="noopener">${I('external', 'sm')}<span>صفحة كاملة</span></a></div></section>
+    <div class="fj-strip" id="fj-strip">${hubStripHtml()}</div>
+    <div class="fj-frame"><iframe id="fj-if" src="${FAJR_ADMIN}" title="لوحة الحملة" allow="clipboard-write; fullscreen"></iframe></div>
+    <p class="muted fj-note">إن لم تظهر اللوحة هنا (أو طلبت الدخول مرة أخرى) فافتحها بزر «صفحة كاملة».</p>`;
+  $('#fj-reload', el).onclick = () => { const f = $('#fj-if', el); f.src = FAJR_ADMIN; };
+}
 
-function viewInbox(el) {
-  if (['req', 'rep', 'imp'].includes(hashParam('tab'))) { A.inboxTab = hashParam('tab'); history.replaceState(null, '', '#inbox'); }
-  const reqs = A.listings.filter((r) => r.status === 'pending' && !isCand(r)).length;
-  const reps = A.reports.filter((r) => r.status === 'open').length;
+// ─────────────── الأرقام الواردة: بوابة واحدة (مرشحون، طلبات انضمام، بلاغات، استيراد) ───────────────
+
+function viewCands(el) {
+  const tp = hashParam('tab');
+  if (['cand', 'req', 'rep', 'imp'].includes(tp)) { A.inboxTab = tp; history.replaceState(null, '', '#cands'); }
+  else if (['todo', 'sent', 'all', 'later', 'edit'].includes(tp)) { A.inboxTab = 'cand'; A.candTab = tp; history.replaceState(null, '', '#cands'); }
   const tab = A.inboxTab;
-  el.innerHTML = `<div class="toolbar"><div class="seg-tabs">
-      <button type="button" data-itab="req" aria-pressed="${tab === 'req'}">طلبات الانضمام (${fmtNum(reqs)})</button>
-      <button type="button" data-itab="rep" aria-pressed="${tab === 'rep'}">البلاغات (${fmtNum(reps)})</button>
-      <button type="button" data-itab="imp" aria-pressed="${tab === 'imp'}">استيراد CSV</button></div></div><div id="inbox-box"></div>`;
-  el.querySelectorAll('[data-itab]').forEach((b) => b.addEventListener('click', () => { A.inboxTab = b.dataset.itab; viewInbox(el); }));
-  const box = $('#inbox-box');
+  const c = hubCounts();
+  const tile = (k, ic, l, n, hint) => `<button type="button" class="hub-tile${tab === k ? ' on' : ''}${n ? ' has' : ''}" data-itab="${k}" aria-pressed="${tab === k}">${I(ic)}<b>${n === null ? '' : fmtNum(n)}</b><span>${l}</span><small>${hint}</small></button>`;
+  el.innerHTML = `<div class="hub-tiles">
+      ${tile('cand', 'tag', 'المرشحون', c.cand, c.todo ? `${fmtNum(c.todo)} للمراسلة` : 'للمراجعة قبل النشر')}
+      ${tile('req', 'inbox', 'طلبات الانضمام', c.req, 'أرسلها الزوار')}
+      ${tile('rep', 'flag', 'البلاغات', c.rep, 'تصحيح أو إخفاء')}
+      ${tile('imp', 'upload', 'استيراد CSV', null, 'ملف أرقام')}</div><div id="hub-box"></div>`;
+  el.querySelectorAll('[data-itab]').forEach((b) => b.addEventListener('click', () => { A.inboxTab = b.dataset.itab; A.candQ = ''; viewCands(el); }));
+  const box = $('#hub-box', el);
   if (tab === 'rep') viewReports(box);
   else if (tab === 'imp') {
-    box.innerHTML = '<div class="warnbox" style="margin-bottom:12px">كل ما يُستورد هنا يُضاف «مرشحاً» للمراجعة في شاشة المرشحين، ولا يُنشر حتى توافق عليه.</div><div class="panel" style="margin:0"><div id="imp-c"></div></div>';
-    csvImportPanel($('#imp-c', box), { forceCand: true, onDone: () => { A.candTab = 'todo'; location.hash = 'cands'; } });
-  } else viewPending(box, 'req');
+    box.innerHTML = '<div class="warnbox" style="margin-bottom:12px">كل ما يُستورد هنا يُضاف «مرشحاً» للمراجعة، ولا يُنشر حتى توافق عليه.</div><div class="panel" style="margin:0"><div id="imp-c"></div></div>';
+    csvImportPanel($('#imp-c', box), { forceCand: true, onDone: () => { A.inboxTab = 'cand'; A.candTab = 'todo'; location.hash = 'cands'; } });
+  } else if (tab === 'req') viewPending(box, 'req');
+  else {
+    box.innerHTML = `<div id="cand-box"></div><details class="hub-help"><summary>${I('info', 'sm')}كيف يعمل المرشحون؟</summary><p>المرشحون أرقام للمراجعة فقط، لا تظهر في الدليل. أرسل رسالة الموافقة ثم اضغط «أرسلتُ الرسالة» لينتقل إلى «بانتظار الرد». وحين يرد صاحب الرقم ابحث عنه بجزء من رقمه، واضغط «وافق — انشر».</p></details>`;
+    viewPending($('#cand-box', box), 'cand');
+  }
 }
 
 // ─────────────── «الرقم خطأ»: حذف الرقم أو تأكيده (من البلاغات أو من رابط الرسالة #rm) ───────────────
@@ -1712,7 +1766,7 @@ async function confirmSignal(dl) {
     toast('📱 عُلّم الطلب مؤكَّداً من صاحب الرقم ✓');
     refreshStats();
     renderNavCounts();
-    if (onView('inbox')) route();
+    if (onView('cands')) route();
   } catch (err) { toast(`لم يكتمل: ${errMsg(err)}`, true); return; }
   if (dl.kind === 'rm') phoneAction(dl.phone, 'delete', dl.id, () => route());
   else if (dl.kind === 'ok') {
@@ -3437,7 +3491,7 @@ async function resync() {
     lastSync = Date.now();
     cache.later();
     renderNavCounts();
-    const v = location.hash.slice(1).split('?')[0] || 'dash';
+    const v = location.hash.slice(1).split('?')[0];
     if (v === 'dash' && !document.querySelector('.sheet, dialog[open]')) route();
   } catch { /* انقطاع الاتصال: نبقى على ما عندنا */ } finally { resync.busy = false; }
 }
