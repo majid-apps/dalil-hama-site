@@ -488,6 +488,7 @@ function renderShell() {
     : `<a href="#${k}" data-tab="${k}">${I(ic)}<span>${l}</span><b class="n" data-count="${k}" hidden></b></a>`)).join('')}</nav>
     <div class="main">
       <header class="bar"><button class="icon-btn menu" type="button" id="menu" aria-label="القائمة">${I('menu')}</button><h1 id="title"></h1><div id="bar-actions" style="display:flex;gap:8px"></div></header>
+      <div class="fj-full" id="fj-wrap" hidden></div>
       <div class="content" id="content"></div>
     </div>
   </div>`;
@@ -515,8 +516,7 @@ function renderNavCounts() {
   const cands = A.listings.filter(isCand).length;
   const reqs = A.listings.filter((r) => r.status === 'pending' && !isCand(r)).length;
   $$('[data-count="cands"]').forEach((el) => { const n = cands + reqs + (s.reports_open || 0); el.hidden = !n; el.textContent = fmtNum(n); });
-  const fs = $('#fj-strip');
-  if (fs) fs.innerHTML = hubStripHtml();
+  postFajr();
   $$('[data-count="listings"]').forEach((el) => { el.hidden = !s.approved; el.textContent = fmtNum(s.approved || 0); el.classList.add('soft'); });
 }
 
@@ -571,6 +571,7 @@ function route() {
   $$('#tabbar a').forEach((a) => (a.dataset.tab === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   $('#title').textContent = def[1];
   $('#bar-actions').innerHTML = '';
+  if (def[0] !== 'fajr') showFajr(false);
   const fn = { fajr: viewFajr, dash: viewDash, cands: viewCands, listings: viewListings, quality: viewQuality, cats: viewCats, areas: viewAreas, io: viewIO, excl: viewExcluded, log: viewLog, tasbih: viewTasbih, settings: viewSettings }[def[0]];
   window.scrollTo(0, 0);
   fn($('#content'));
@@ -1666,23 +1667,20 @@ function hubCounts() {
   const sent = pend.filter((r) => isCand(r) && isSent(r)).length;
   return { todo, sent, cand: todo + sent, req: pend.filter((r) => !isCand(r)).length, rep: A.reports.filter((r) => r.status === 'open').length };
 }
-/** شريط مهام الدليل الصغير أسفل شاشة الحملة */
-function hubStripHtml() {
-  const c = hubCounts();
-  const chip = (href, n, l, ic) => `<a class="fj-chip${n ? ' on' : ''}" href="${href}">${I(ic, 'sm')}<span>${l}</span><b>${fmtNum(n)}</b></a>`;
-  return `${chip('#cands?tab=todo', c.todo, 'للمراسلة', 'wa')}${chip('#cands?tab=sent', c.sent, 'بانتظار الرد', 'clock')}${chip('#cands?tab=req', c.req, 'طلبات انضمام', 'inbox')}${chip('#cands?tab=rep', c.rep, 'بلاغات', 'flag')}`;
-}
-
-/** الشاشة الافتراضية: لوحة حملة «فرسان الفجر وحور السحر» (برنامج مستقل على majid.cfd) مضمّنة، وتحتها مهام الدليل */
+/** الشاشة الافتراضية: لوحة حملة «فرسان الفجر وحور السحر» (برنامج مستقل على majid.cfd) مضمّنة بملء الشاشة بلا أزرار.
+ *  الإطار يُنشأ مرة واحدة ويبقى محمّلاً في الخلفية (فيعود إليه فوراً)، ونرسل له أعداد مهام الدليل ليعرضها بعد آخر المنتسبين. */
 const FAJR_ADMIN = 'https://majid.cfd/fajr/admin/';
-function viewFajr(el) {
-  el.innerHTML = `<div class="fj-bar"><span class="fj-live">🌙 مراقبة الحملة <i></i></span>
-      <button class="btn btn-soft" type="button" id="fj-reload" aria-label="تحديث">${I('refresh', 'sm')}</button>
-      <a class="btn btn-gold" href="${FAJR_ADMIN}" target="_blank" rel="noopener" aria-label="صفحة كاملة">${I('external', 'sm')}</a></div>
-    <div class="fj-strip" id="fj-strip">${hubStripHtml()}</div>
-    <div class="fj-frame"><iframe id="fj-if" src="${FAJR_ADMIN}" title="لوحة الحملة" allow="clipboard-write; fullscreen"></iframe></div>`;
-  $('#fj-reload', el).onclick = () => { const f = $('#fj-if', el); f.src = FAJR_ADMIN; };
+const FAJR_ORIGIN = 'https://majid.cfd';
+function hubCounts2() { const c = hubCounts(); return { t: 'dalil', todo: c.todo, sent: c.sent, req: c.req, rep: c.rep }; }
+function postFajr() { const f = $('#fj-if'); if (f && f.contentWindow) f.contentWindow.postMessage(hubCounts2(), FAJR_ORIGIN); }
+window.addEventListener('message', (e) => { if (e.origin === FAJR_ORIGIN && e.data && e.data.t === 'ready') postFajr(); });
+function showFajr(on) {
+  const w = $('#fj-wrap');
+  if (!w) return;
+  if (on && !$('#fj-if', w)) w.innerHTML = `<iframe id="fj-if" src="${FAJR_ADMIN}" title="لوحة الحملة" allow="clipboard-write; fullscreen"></iframe>`;
+  w.hidden = !on;
 }
+function viewFajr(el) { el.innerHTML = ''; showFajr(true); }
 
 // ─────────────── الأرقام الواردة: بوابة واحدة (مرشحون، طلبات انضمام، بلاغات، استيراد) ───────────────
 

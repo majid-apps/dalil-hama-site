@@ -333,3 +333,9 @@ details.note[open] summary { display: none; }
 .fj-strip { margin: 0 0 10px; }
 .fj-frame iframe { height: calc(100dvh - 235px); }
 @media (min-width: 1000px) { .fj-frame iframe { height: calc(100dvh - 190px); } }
+
+/* v1.21.2: لوحة الحملة بملء الشاشة بلا إطار ولا أزرار */
+.fj-full { height: calc(100dvh - 62px - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); background: #0b1020; }
+.fj-full[hidden] { display: none; }
+.fj-full iframe { display: block; width: 100%; height: 100%; border: 0; background: #0b1020; }
+@media (min-width: 1000px) { .fj-full { height: calc(100dvh - 62px - env(safe-area-inset-top)); } }
