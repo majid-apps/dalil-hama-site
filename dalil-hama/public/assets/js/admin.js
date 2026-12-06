@@ -1089,7 +1089,13 @@ function drawCandBulk(box, { curRows, redraw, el }) {
 const AD_URL = /https?:\/\/[^\s<>"'،]+/gi;
 const AD_MAP = /google\.[a-z.]+\/maps|goo\.gl\/maps|maps\.app\.goo\.gl|maps\.google|g\.page/i;
 const AD_LABEL = /^(العنوان|عنواننا|للتواصل|للطلب|للاستفسار|اتصل|هاتف|موبايل|واتس|تلفون|رقم|الموقع|فيسبوك|فيس|انستغرام|تلغرام|ساعات)/;
-const AD_ADDR = /(شارع|حي |بجانب|مقابل|دوار|طريق|ساحة|خلف|قرب|جانب|أوتوستراد|اوتوستراد|مفرق|بناء|كراج)/;
+const AD_ADDR = /(شارع|حي |بجانب|مقابل|دوار|طريق|ساحة|خلف|قرب|جانب|أوتوستراد|اوتوستراد|مفرق|بناء|كراج|ضاحية|جزيرة|حارة|تقاطع|نزلة|طلعة|منطقة)/;
+// سطر فيه اسم حي معروف في الدليل (4 أحرف فأكثر) يُعدّ عنواناً أيضاً («ضاحية أبي الفداء جزيرة السادسة»)
+const adAddr = (l) => {
+  if (AD_ADDR.test(l)) return true;
+  const n = ` ${normalize(l)} `;
+  return (A.areas || []).some((a) => { const k = normalize(a.name || ''); return k.length >= 4 && n.includes(` ${k} `); });
+};
 const AD_STOP = new Set(['خدمات', 'مركز', 'محل', 'محلات', 'شركه', 'شركة', 'مؤسسه', 'مؤسسة', 'حماه', 'حماة', 'سوريا', 'مواد', 'معدات', 'ادوات', 'لوازم', 'قطع', 'بيع', 'شراء', 'تجاره', 'اخرى', 'عام', 'عامه', 'جميع', 'انواع', 'شركات']);
 // كلمات تدل على اسم نشاط: السطر الذي فيها أولى بالاسم من سطر دعائي («حرق الأسعار»…)
 const AD_BIZ = /(محل|محلات|مؤسسة|شركة|مركز|ورشة|مطعم|صيدلية|معرض|مكتب|مكتبة|عيادة|الدكتور|د\.|مجمع|سوبر|ماركت|فرن|حلويات|مطبعة|كافيه|مقهى|صالون|استديو|ستوديو|معمل|مصنع|مخبز|بقالية|ملحمة|جزارة|مشفى|مستوصف|مخبر|نادي|روضة|معهد|فندق|تكسي|نقليات|كراج|مغسلة|مشغل|أبو |ابو |أم |ام )/;
@@ -1158,16 +1164,18 @@ function parseAd(raw, ocr = false) {
   name = name.replace(/[^\p{L}\p{N}\s&'.()-]+/gu, ' ').replace(/\s+/g, ' ').trim();
   if (name.length > 60) name = name.slice(0, 60).replace(/\s+\S*$/, '');
   let address = '';
-  const al = lines.find((l) => /^(العنوان|عنواننا)\s*[:：-]?/.test(l)) || lines.find((l) => l !== name && !hasNum(l) && AD_ADDR.test(l) && l.length < 140);
+  const al = lines.find((l) => /^(العنوان|عنواننا)\s*[:：-]?/.test(l)) || lines.find((l) => l !== name && !hasNum(l) && adAddr(l) && l.length < 140);
   if (al) address = al.replace(/^(العنوان|عنواننا)\s*[:：-]?\s*/, '').slice(0, 400);
   if (ocr) {
     // سطر العنوان وما قبله إن كان فيه «حماة» أو كلمة مكان (العنوان في الإعلانات يأتي على سطرين)
     const cl = lines.map((l) => ocrClean(l.replace(AD_GREET, ' ')));
-    const i = cl.findIndex((l) => AD_ADDR.test(l) || /^حما[ةه]\s/.test(l));
+    const i = cl.findIndex((l) => l !== name && l.length >= 6 && (adAddr(l) || /^حما[ةه]\s/.test(l)));
     if (i >= 0) {
       let a2 = cl[i];
       if (/^حما[ةه]\s/.test(a2) && cl[i + 1] && AD_ADDR.test(cl[i + 1])) a2 += '، ' + cl[i + 1];
       else if (i > 0 && /حما[ةه]/.test(cl[i - 1]) && cl[i - 1].split(' ').length <= 6) a2 = cl[i - 1] + '، ' + a2;
+      // السطر التالي «بجانب…/مقابل…» تكملة للعنوان
+      if (cl[i + 1] && /^(بجانب|جانب|مقابل|خلف|قرب|بالقرب|قبل|بعد|غرب|شرق|شمال|جنوب)\s/.test(cl[i + 1]) && !a2.includes(cl[i + 1])) a2 += '، ' + cl[i + 1];
       address = a2.replace(/^حما[ةه]\s*[-–،,]?\s*/, '').replace(/\s+/g, ' ').trim().slice(0, 200);
     } else address = '';
   }
