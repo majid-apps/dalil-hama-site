@@ -815,17 +815,18 @@ function viewDash(el) {
   const t = { todo: pend.filter((r) => isCand(r) && !isSent(r)).length, sent: pend.filter((r) => isCand(r) && isSent(r)).length,
     req: pend.filter((r) => !isCand(r)).length, rep: A.reports.filter((r) => r.status === 'open').length,
     sender: senderReports().length, edit: A.listings.filter(isEdit).length,
-    stale: pend.filter((r) => isCand(r) && isSent(r) && (sentDays(r) ?? 0) >= STALE_DAYS).length };
+    stale: pend.filter((r) => isCand(r) && isSent(r) && (sentDays(r) ?? 0) >= STALE_DAYS).length, verify: A.listings.filter(needVerify).length };
   const task = (href, n, label, hint, ic) => `<a class="task${n ? ' on' : ''}" href="${href}">${I(ic)}<b>${fmtNum(n)}</b><span>${label}<small>${hint}</small></span></a>`;
   el.innerHTML = `
     <div class="panel tasks-panel" style="margin-top:0"><h2>${I('check')}مهام اليوم</h2>
       ${backupAgeDays() === null || backupAgeDays() >= BACKUP_DAYS ? `<div class="warnbox" style="margin-bottom:10px">${I('alert', 'sm')}${backupAgeDays() === null ? 'لم تأخذ نسخة احتياطية من هذا الجهاز بعد.' : `مضى ${fmtNum(backupAgeDays())} يوماً على آخر نسخة احتياطية.`} <a href="#io" style="font-weight:700;color:var(--brand)">خذ نسخة كاملة الآن</a></div>` : ''}
-      ${t.todo + t.sent + t.req + t.rep + t.edit ? `<div class="tasks">
+      ${t.todo + t.sent + t.req + t.rep + t.edit + t.verify ? `<div class="tasks">
         ${task('#cands?tab=todo', t.todo, 'مرشحون للمراسلة', 'أرسل لهم رسالة الموافقة', 'wa')}
         ${task('#cands?tab=sent', t.sent, 'بانتظار ردّهم', t.stale ? `منهم ${fmtNum(t.stale)} منذ أكثر من أسبوع: أعد مراسلتهم` : 'انشر من وافق منهم', 'clock')}
         ${task('#cands?tab=req', t.req, 'طلبات انضمام', 'راجعها وانشرها', 'inbox')}
         ${task('#cands?tab=rep', t.rep, 'بلاغات', t.sender ? `منها ${fmtNum(t.sender)} من جهاز المرسل لا صاحب الرقم` : 'صحّح أو أخفِ', 'flag')}
         ${t.edit ? task('#cands?tab=edit', t.edit, 'بطاقات عُدّلت', 'أشعر أصحابها بالتعديل', 'edit') : ''}
+        ${t.verify ? task('#cands?tab=verify', t.verify, 'توثيق جماعي', 'راسل أصحاب البطاقات المنشورة غير الموثّقة، الأكثر تواصلاً أولاً', 'check') : ''}
       </div>` : '<p class="muted" style="margin:0">لا شيء ينتظرك الآن 🎉</p>'}</div>
     <div class="quick-links">
       <a class="btn btn-primary" href="/">${I('external', 'sm')}فتح الدليل العام</a>
@@ -966,6 +967,53 @@ function messageQueue(rows, redraw) {
       <p class="muted" style="font-size:13px">بعد إرسال الرسالة في واتساب ارجع هنا (زر الرجوع) ثم اضغط الزر مرة أخرى للتالي. تُسجَّل «أُرسلت» تلقائياً عند فتح واتساب.</p>`;
     box.querySelector('#mq-open').onclick = () => { registerOwnerLink(r.id, mob, tok); mark(r); i++; setTimeout(show, 400); };
     box.querySelector('#mq-skip').onclick = () => { i++; show(); };
+  };
+  show();
+}
+
+/** «توثيق جماعي»: بطاقات منشورة غير موثّقة برقم جوال لم يُطلب توثيقها، الأكثر تواصلاً أولاً.
+ *  كل ضغطة تفتح واتساب برسالة التوثيق (رابط w=1: موافق وتوثيق، تعديل، الرقم خطأ، حذف) وتسجّل سطر 📨 ثم تنتقل للتالي. */
+const VERIFY_MARK = `${SENT} طُلب التوثيق`;
+/** نص رسالة التوثيق نفسه الذي يرسله الزائر لنشاط غير موثّق (waMsg في app.js): رابط /?l=ID&w=1#p=الرقم وخيارات صاحب الرقم تحت البطاقة */
+const VERIFY_MSG = (r, ph) => {
+  const link = `${location.origin}/?l=${r.id}&w=1#p=${ph}`;
+  const k = Math.floor(A.listings.filter((x) => x.status === 'approved').length / 1000);
+  return `السلام عليكم ورحمة الله وبركاته 🌿\n\n`
+    + `حصلت على رقمكم من البرنامج الخدمي *دليل حماة «بين يديك»* 📒 باسم:\n*«${r.name}»*\n`
+    + `📂 ${catName(r.category_id)}\n${r.address || r.area ? `📍 ${r.address || `حماة، ${r.area}`}\n` : ''}${mapOf(r) ? `🗺 ${mapOf(r)}\n` : ''}`
+    + `\n👇 *للتثبيت أو التعديل أو الحذف ادخلوا الرابط:*\n${link}\n\n`
+    + `*دليل حماة «بين يديك»* دليل خدمي لحماة ونواحيها${k ? ` فيه أكثر من ${fmtNum(k)} ألف نشاط` : ''}: لتسهيل البحث والاتصال بلمسة واحدة.\n`
+    + `${location.origin}\n\nنشكر لكم حسن تعاونكم، ونتمنى لكم دوام التوفيق وسعة الرزق 🌹🤍`;
+};
+const needVerify = (r) => r.status === 'approved' && !r.verified && !isSent(r) && (r.phones || []).some(isMobile);
+async function verifyQueue() {
+  const sh = openSheet('توثيق جماعي', '<div id="vq"><p class="muted">جارٍ الترتيب حسب التواصل…</p></div>');
+  const rank = new Map();
+  try {
+    const st = await rest('listing_stats?select=listing_id,views,calls,whatsapp&order=calls.desc,whatsapp.desc,views.desc&limit=1000');
+    st.forEach((x, i) => rank.set(x.listing_id, i));
+  } catch { /* بلا ترتيب: الأحدث أولاً */ }
+  const queue = A.listings.filter(needVerify).sort((a, b) => (rank.get(a.id) ?? 1e6) - (rank.get(b.id) ?? 1e6) || b.id - a.id);
+  let i = 0;
+  let done = 0;
+  const mark = (r) => {
+    const note = `${r.admin_note ? `${r.admin_note}\n` : ''}${VERIFY_MARK} ${new Date().toISOString().slice(0, 10)}`;
+    rest(`listings?id=eq.${r.id}`, { method: 'PATCH', body: { admin_note: note }, headers: rep, keepalive: true })
+      .then(([row]) => { upsertLocal(row); renderNavCounts(); }).catch((err) => toast(errMsg(err), true));
+  };
+  const show = () => {
+    const box = sh.querySelector('#vq');
+    if (!box) return;
+    if (i >= queue.length) { box.innerHTML = `<div class="empty"><div class="big">✅</div><h3>انتهت القائمة</h3><p>أُرسلت ${fmtNum(done)} رسالة توثيق.</p></div><button class="btn btn-primary btn-block" id="vq-done">تم</button>`; box.querySelector('#vq-done').onclick = () => { closeSheet(); route(); }; return; }
+    const r = queue[i];
+    const mob = r.phones.find(isMobile);
+    box.innerHTML = `<p class="muted" style="margin-top:0">${fmtNum(i + 1)} من ${fmtNum(queue.length)} · أُرسلت ${fmtNum(done)}</p>
+      <div class="req"><h3 style="margin:0 0 4px">${esc(r.name)}</h3><div class="muted"><bdi dir="ltr">${esc(mob)}</bdi> · ${esc(catName(r.category_id))}${r.area ? ` · ${esc(r.area)}` : ''} · #${r.id}</div></div>
+      <div class="ops mt"><a class="btn btn-wa btn-lg grow" id="vq-open" href="${waHref(mob, VERIFY_MSG(r, mob))}" target="_blank" rel="noopener">${I('wa', 'sm')}فتح واتساب وإرسال</a>
+      <button class="btn btn-soft" id="vq-skip">تخطّي</button></div>
+      <p class="muted" style="font-size:13px">بعد الإرسال ارجع هنا واضغط للتالي. يُسجَّل «${VERIFY_MARK}» في الملاحظة فلا تظهر البطاقة هنا مرة أخرى، وحين يضغط صاحبها «موافق — انشروا ووثّقوا» يصلك بلاغ في «البلاغات» فيه زر «توثيق».</p>`;
+    box.querySelector('#vq-open').onclick = () => { mark(r); done++; i++; setTimeout(show, 400); };
+    box.querySelector('#vq-skip').onclick = () => { i++; show(); };
   };
   show();
 }
@@ -1753,6 +1801,7 @@ function viewCands(el) {
   const tp = hashParam('tab');
   if (['cand', 'req', 'rep', 'imp'].includes(tp)) { A.inboxTab = tp; history.replaceState(null, '', '#cands'); }
   else if (['todo', 'sent', 'all', 'later', 'edit'].includes(tp)) { A.inboxTab = 'cand'; A.candTab = tp; history.replaceState(null, '', '#cands'); }
+  else if (tp === 'verify') { A.inboxTab = 'cand'; history.replaceState(null, '', '#cands'); setTimeout(verifyQueue, 0); }
   const tab = A.inboxTab;
   const c = hubCounts();
   const tile = (k, ic, l, n, hint) => `<button type="button" class="hub-tile${tab === k ? ' on' : ''}${n ? ' has' : ''}" data-itab="${k}" aria-pressed="${tab === k}">${I(ic)}<b>${n === null ? '' : fmtNum(n)}</b><span>${l}</span><small>${hint}</small></button>`;
@@ -1769,8 +1818,10 @@ function viewCands(el) {
     csvImportPanel($('#imp-c', box), { forceCand: true, onDone: () => { A.inboxTab = 'cand'; A.candTab = 'todo'; location.hash = 'cands'; } });
   } else if (tab === 'req') viewPending(box, 'req');
   else {
-    box.innerHTML = `<div id="cand-box"></div><details class="hub-help"><summary>${I('info', 'sm')}كيف يعمل المرشحون؟</summary><p>المرشحون أرقام للمراجعة فقط، لا تظهر في الدليل. أرسل رسالة الموافقة ثم اضغط «أرسلتُ الرسالة» لينتقل إلى «بانتظار الرد». وحين يرد صاحب الرقم ابحث عنه بجزء من رقمه، واضغط «وافق — انشر».</p></details>`;
+    const nv = A.listings.filter(needVerify).length;
+    box.innerHTML = `${nv ? `<button type="button" class="btn btn-soft btn-block" id="vq-go" style="margin-bottom:10px">${I('check', 'sm')}توثيق جماعي للبطاقات المنشورة (${fmtNum(nv)})</button>` : ''}<div id="cand-box"></div><details class="hub-help"><summary>${I('info', 'sm')}كيف يعمل المرشحون؟</summary><p>المرشحون أرقام للمراجعة فقط، لا تظهر في الدليل. أرسل رسالة الموافقة ثم اضغط «أرسلتُ الرسالة» لينتقل إلى «بانتظار الرد». وحين يرد صاحب الرقم ابحث عنه بجزء من رقمه، واضغط «وافق — انشر».</p></details>`;
     viewPending($('#cand-box', box), 'cand');
+    const vg = $('#vq-go', box); if (vg) vg.onclick = verifyQueue;
   }
 }
 
@@ -2470,6 +2521,75 @@ async function saveDupOk(list) {
   cache.later();
 }
 
+// ─────────────── اقتراح الحي من العنوان ───────────────
+/** كلمات قبل اسم الحي تجعله اسم مكان آخر لا الحي («طريق مصياف»، «مجمع شيزر»، «جامع المناخ»…) */
+const AREA_NOT_AFTER = new Set(['طريق', 'اوتوستراد', 'مجمع', 'جامع', 'مسجد', 'مطعم', 'مؤسسه', 'مدرسه', 'مشفى', 'فندق', 'كراج', 'كراجات', 'لجنه', 'اعمار', 'جوار', 'تدقيق', 'حرش', 'صيدليه', 'مخبز', 'فرن', 'كليه', 'مصايف', 'باتجاه', 'عام', 'الرئيسي', 'ضاحيه']);
+let areaKeysCache = null;
+function areaKeys() {
+  const sig = (A.areas || []).map((a) => a.name).join('|');
+  if (areaKeysCache && areaKeysCache.sig === sig) return areaKeysCache.keys;
+  const keys = [];
+  for (const a of A.areas || []) {
+    const k = normalize(a.name || '');
+    if (k.length >= 3) keys.push([a.name, k]);
+    // «شارع صلاح الدين» يُذكر «صلاح الدين» وحده (لا حي بهذا الاسم: قاعدة مجيد)
+    const st = k.replace(/^(شارع|حي) /, '');
+    if (st !== k && st.length >= 5) keys.push([a.name, st]);
+  }
+  const dahia = (A.areas || []).find((a) => normalize(a.name) === normalize('ضاحية أبي الفداء'));
+  if (dahia) keys.push([dahia.name, normalize('الضاحية')]); // «الضاحية» وحدها = ضاحية أبي الفداء (قاعدة مجيد 23/11)
+  areaKeysCache = { sig, keys };
+  return keys;
+}
+/** الحي المذكور أولاً في العنوان (الأطول عند التساوي)، أو null */
+function guessArea(addr) {
+  if (!addr) return null;
+  const words = normalize(addr).split(' ').filter(Boolean);
+  const n = ` ${words.join(' ')} `;
+  let best = null;
+  for (const [name, k] of areaKeys()) {
+    let at = n.indexOf(` ${k} `);
+    while (at >= 0) {
+      const prev = n.slice(0, at).trim().split(' ').pop();
+      if (!AREA_NOT_AFTER.has(prev)) break;
+      at = n.indexOf(` ${k} `, at + 1);
+    }
+    if (at < 0) continue;
+    if (!best || at < best.at || (at === best.at && k.length > best.len)) best = { name, at, len: k.length };
+  }
+  return best && best.name;
+}
+/** نافذة المراجعة: بطاقات بلا حي وعنوانها يذكر حياً معروفاً؛ تُحفظ المحدّدة جماعياً (حقل الحي وحده) */
+function areaSuggest(done) {
+  const rows = A.listings.filter((r) => (r.status === 'approved' || r.status === 'pending') && !r.area && r.address)
+    .map((r) => ({ r, g: guessArea(r.address) })).filter((x) => x.g);
+  if (!rows.length) { toast('لا اقتراحات: لا بطاقة بلا حي يذكر عنوانها حياً معروفاً'); return; }
+  const sh = openSheet(`اقتراح الحي من العنوان (${fmtNum(rows.length)})`, `<p class="muted" style="margin-top:0">راجع الاقتراحات وألغِ تحديد الخاطئ منها، ثم احفظ. يتغير حقل الحي وحده.</p>
+    <label class="check" style="margin-bottom:8px"><input type="checkbox" id="as-all" checked><span>تحديد الكل</span></label>
+    <div class="as-list">${rows.map(({ r, g }) => `<label class="check" style="align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line)"><input type="checkbox" data-as="${r.id}" data-g="${esc(g)}" checked><span><b>${esc(g)}</b> ← ${esc(r.address)}<br><small class="muted">${esc(r.name)} · #${r.id}${r.status === 'pending' ? ' · مرشح' : ''}</small></span></label>`).join('')}</div>
+    <button class="btn btn-primary btn-block mt" id="as-save">${I('check', 'sm')}حفظ المحدّد</button>`);
+  sh.querySelector('#as-all').onchange = (e) => sh.querySelectorAll('[data-as]').forEach((c) => { c.checked = e.target.checked; });
+  sh.querySelector('#as-save').onclick = async (e) => {
+    const pick = [...sh.querySelectorAll('[data-as]:checked')];
+    if (!pick.length) { toast('لم تحدد شيئاً', true); return; }
+    const by = new Map();
+    for (const c of pick) { if (!by.has(c.dataset.g)) by.set(c.dataset.g, []); by.get(c.dataset.g).push(Number(c.dataset.as)); }
+    e.target.disabled = true;
+    try {
+      let n = 0;
+      for (const [area, ids] of by) for (const part of chunk(ids, 150)) {
+        const res = await rest(`listings?id=in.(${part.join(',')})&area=is.null`, { method: 'PATCH', body: { area }, headers: rep });
+        upsertMany(res);
+        n += res.length;
+      }
+      closeSheet();
+      toast(`حُفظ الحي لـ${fmtNum(n)} بطاقة ✓`);
+      refreshStats();
+      if (done) done();
+    } catch (err) { e.target.disabled = false; toast(errMsg(err), true); }
+  };
+}
+
 function viewQuality(el) {
   const live = A.listings.filter((r) => r.status === 'approved' || r.status === 'pending');
   const byPhone = new Map();
@@ -2484,6 +2604,7 @@ function viewQuality(el) {
   const acceptedN = dupPhonesAll.filter(([, rs]) => ok.has(dupKey(rs))).length + dupNamesAll.filter((rs) => ok.has(dupKey(rs))).length;
   const odd = live.filter(oddPhone);
   const count = (fn) => live.filter(fn).length;
+  const nGuess = count((r) => !r.area && r.address && guessArea(r.address));
   const group = (rs, title) => `<div class="dup-group"><b>${title}</b> <button class="btn btn-primary" type="button" data-mergegroup="${rs.map((r) => r.id).join(',')}" style="min-height:32px;padding:0 10px;margin-inline-start:8px">${I('merge', 'sm')}دمج المجموعة</button><button class="btn btn-soft" type="button" data-acceptgroup="${rs.map((r) => r.id).join(',')}" title="فروع مستقلة: لا تعرض هذه المجموعة ثانية" style="min-height:32px;padding:0 10px;margin-inline-start:6px">${I('check', 'sm')}قبول (فروع مستقلة)</button><div class="rows">${rs.map((r) => listingRow(r, { select: false, ops: `<button class="btn btn-soft" data-edit="${r.id}">${I('edit', 'sm')}تعديل</button><button class="btn btn-soft" data-merge="${r.id}">${I('merge', 'sm')}دمج</button>` })).join('')}</div></div>`;
   el.innerHTML = `<div class="kpis">
       <button class="kpi" data-flag="nophone"><small>بلا رقم</small><b>${fmtNum(count((r) => !(r.phones || []).length))}</b></button>
@@ -2494,6 +2615,7 @@ function viewQuality(el) {
       <div class="kpi ${dupPhones.length ? 'warn' : ''}"><small>أرقام مكررة</small><b>${fmtNum(dupPhones.length)}</b></div>
       <div class="kpi"><small>أسماء مكررة</small><b>${fmtNum(dupNames.length)}</b></div>
     </div>
+    ${nGuess ? `<div class="panel"><h2>${I('pin')}أحياء مقترحة من العناوين</h2><p class="muted" style="margin:0 0 10px">${fmtNum(nGuess)} بطاقة بلا حي وعنوانها يذكر حياً معروفاً.</p><button class="btn btn-primary" type="button" data-areasug>${I('check', 'sm')}مراجعة الاقتراحات وحفظها</button></div>` : ''}
     <div class="panel"><h2>${I('merge')}أرقام مكررة بين أكثر من نشاط</h2>${dupPhones.length ? dupPhones.map(([p, rs]) => group(rs, `<bdi dir="ltr">${esc(formatPhone(p))}</bdi>`)).join('') : '<p class="muted">لا توجد أرقام مكررة 👌</p>'}</div>
     <div class="panel"><h2>${I('copy')}أسماء متطابقة في نفس التصنيف</h2>${dupNames.length ? dupNames.slice(0, 60).map((rs) => group(rs, esc(rs[0].name))).join('') : '<p class="muted">لا توجد أسماء مكررة 👌</p>'}</div>
     ${acceptedN ? `<div class="panel"><h2>${I('check')}مجموعات مقبولة (${fmtNum(acceptedN)})</h2><p class="muted" style="margin:0 0 10px">قبلتَها كفروع مستقلة فلا تظهر أعلاه. إن دخلت بطاقة جديدة على مجموعة منها عادت للظهور.</p><button class="btn btn-soft" type="button" data-resetdup>إعادة عرض المجموعات المقبولة</button></div>` : ''}`;
@@ -2511,6 +2633,7 @@ function viewQuality(el) {
       } catch (err) { ac.disabled = false; toast(errMsg(err), true); }
       return;
     }
+    if (e.target.closest('[data-areasug]')) { areaSuggest(() => viewQuality(el)); return; }
     if (e.target.closest('[data-resetdup]')) {
       if (!(await confirmBox('إعادة عرض كل المجموعات المقبولة؟', { ok: 'إعادة العرض' }))) return;
       try { await saveDupOk([]); toast('أُعيد عرضها'); viewQuality(el); } catch (err) { toast(errMsg(err), true); }
