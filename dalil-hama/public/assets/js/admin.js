@@ -1101,15 +1101,47 @@ const adStem = (w) => {
 const adWords = (t) => normalize(t).split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(adStem);
 
 /** يستخرج من نص إعلان: الاسم (أول سطر مفيد)، الأرقام، العنوان، رابط الموقع/الخريطة، وأقرب تصنيف */
+/** أرقام سورية من نص (ملصوق أو مقروء من صورة): الأرقام المتجاورة بمسافات كثيرة منفصلة، والمكتوبة متلاصقة تُقسم،
+ *  والمقلوبة من قراءة سطر عربي («7362 09534») تُجرَّب بترتيب معكوس */
+const PH_OK = /^0(9\d{8}|1\d{8})$/;
+function adPhones(text) {
+  const out = [];
+  const push = (x) => { const n = normalizePhone(x); if (PH_OK.test(n) && !out.includes(n)) out.push(n); return PH_OK.test(n); };
+  for (const m of text.match(/(?:\+|00)?\d(?:[ \-.]?\d){6,30}/g) || []) {
+    const groups = m.split(/[ \-.]/).filter(Boolean);
+    if (push(m) || push([...groups].reverse().join(''))) continue;
+    const d = m.replace(/\D/g, '');
+    const runs = d.match(/0(?:9\d{8}|13\d{7})/g) || [];
+    runs.forEach(push);
+  }
+  return out;
+}
+// اسم النشاط: كلمة نشاط («صالون»، «ورشة»…) وما بعدها حتى 4 كلمات، ويتوقف عند حرف جر أو فعل أو رقم
+const AD_BIZ_W = 'محل|محلات|مؤسسة|مؤسسه|شركة|شركه|مركز|ورشة|ورشه|مطعم|صيدلية|صيدليه|معرض|مكتب|مكتبة|عيادة|عياده|الدكتور|مجمع|سوبر ?ماركت|فرن|حلويات|مطبعة|كافيه|مقهى|صالون|استديو|ستوديو|معمل|مصنع|مخبز|بقالية|ملحمة|جزارة|مشفى|مستوصف|مخبر|نادي|روضة|معهد|فندق|مغسلة|مشغل';
+const AD_NAME_STOP = new Set(['في', 'على', 'من', 'مع', 'عن', 'الى', 'إلى', 'يوجد', 'لدينا', 'بإدارة', 'بادارة', 'يقدم', 'تقدم', 'نقدم', 'للبيع', 'رقم', 'هاتف', 'للتواصل', 'العنوان', 'تضمن', 'يضمن', 'لكل', 'جميع', 'بأسعار', 'باسعار']);
+function adBizName(text) {
+  const m = new RegExp(`(?:^|[^\\p{L}])((?:${AD_BIZ_W})(?:\\s+[\\p{Script=Arabic}]+){0,4})`, 'u').exec(text);
+  if (!m) return '';
+  const words = m[1].split(/\s+/);
+  const keep = [words[0]];
+  for (const w of words.slice(1)) { if (AD_NAME_STOP.has(w)) break; keep.push(w); }
+  return keep.length > 1 ? keep.join(' ') : '';
+}
+const BIDI = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 function parseAd(raw) {
-  const txt = toLatinDigits(String(raw || '')).replace(/\r/g, '');
+  const txt = toLatinDigits(String(raw || '')).replace(/\r/g, '').replace(BIDI, '');
   const urls = [...new Set((txt.match(AD_URL) || []).map((u) => u.replace(/[).,،]+$/, '')))];
   const body = txt.replace(AD_URL, '\n');
-  const phones = [...new Set((body.match(/\+?\d[\d \-.]{7,}\d/g) || []).map((x) => normalizePhone(x)).filter((x) => /^0(9\d{8}|1\d{8})$/.test(x)))];
+  const phones = adPhones(body);
   const lines = body.split(/\n+/).map((l) => l.replace(/[\p{Extended_Pictographic}️*_~#•·▪●|]+/gu, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
   const hasNum = (l) => /\d[\d \-.]{6,}\d/.test(l);
   const nameOk = (l) => l.length >= 3 && l.length <= 80 && !hasNum(l) && !AD_LABEL.test(l);
-  let name = lines.slice(0, 4).find((l) => nameOk(l) && AD_BIZ.test(l)) || lines.find(nameOk) || '';
+  let name = adBizName(lines.slice(0, 4).join('\n')) || adBizName(lines.join('\n')) || lines.find(nameOk) || '';
+  if (!name && lines.length) {
+    // نص في سطر واحد طويل: ما قبل أول رقم بلا التحية
+    name = lines[0].split(/\d/)[0].replace(/^(السلام عليكم( ورحمة الله( وبركاته)?)?|مرحبا|يوجد|لدينا|نقدم)\s*/g, '').trim().split(/\s+/).slice(0, 6).join(' ');
+  }
+  name = name.replace(/[^\p{L}\p{N}\s&'.()-]+/gu, ' ').replace(/\s+/g, ' ').trim();
   if (name.length > 60) name = name.slice(0, 60).replace(/\s+\S*$/, '');
   let address = '';
   const al = lines.find((l) => /^(العنوان|عنواننا)\s*[:：-]?/.test(l)) || lines.find((l) => l !== name && !hasNum(l) && AD_ADDR.test(l) && l.length < 140);
@@ -1131,7 +1163,7 @@ function parseAd(raw) {
 async function addCandFromAd(raw, via) {
   const ad = parseAd(raw);
   const day = new Date().toISOString().slice(0, 10);
-  if (!ad.phones.length && !ad.name) return { bad: true, html: 'لم أجد اسماً ولا رقماً في النص.' };
+  if (!ad.phones.length) return { bad: true, html: 'لم أجد رقماً في النص. صحّح النص في الخانة (أو اكتب الرقم) ثم اضغط «إضافة».' };
   const blocked = ad.phones.filter((p) => A.exSet.has(p));
   const phones = ad.phones.filter((p) => !A.exSet.has(p));
   if (!phones.length && ad.phones.length) return { bad: true, html: `«${esc(ad.name || ad.phones[0])}»: كل أرقامه في «الأرقام المستبعدة»، لم يُضف.` };
@@ -1199,10 +1231,13 @@ async function ocrImage(file, onStatus) {
   await loadTess();
   onStatus('تجهيز الصورة…');
   const bmp = await createImageBitmap(file);
-  const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+  // رمادي بتباين أعلى ومكبَّر حتى 2400 بكسل: صور الإعلانات الملونة تُقرأ أرقامها كاملة بعد ذلك (جُرّب على إعلان صالون)
+  const k = Math.min(2, 2400 / Math.max(bmp.width, bmp.height));
   const cv = document.createElement('canvas');
   cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
-  cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+  const cx = cv.getContext('2d');
+  cx.filter = 'grayscale(1) contrast(1.6)';
+  cx.drawImage(bmp, 0, 0, cv.width, cv.height);
   const blob = await new Promise((ok) => cv.toBlob(ok, 'image/png'));
   const base = '/assets/vendor/tesseract';
   const w = await withTimeout(90000, 'تعذّر تشغيل قارئ الصور (تحقق من الاتصال وأعد المحاولة)', window.Tesseract.createWorker(['ara', 'eng'], 1, {
@@ -1230,15 +1265,14 @@ function adBoxInit(root, redraw) {
   const add = (line) => { lastAdOut = `<div${line.bad ? ' style="color:var(--danger)"' : ''}>${line.html}</div>${lastAdOut}`.slice(0, 6000); out.innerHTML = lastAdOut; };
   const done = () => { refreshStats(); renderNavCounts(); redraw(); };
   const run = async (raw, via) => {
-    try { add(await addCandFromAd(raw, via)); } catch (err) { add({ bad: true, html: `لم يكتمل: ${esc(errMsg(err))}` }); }
+    try { const r = await addCandFromAd(raw, via); add(r); return !r.bad || /موجود/.test(r.html); } catch (err) { add({ bad: true, html: `لم يكتمل: ${esc(errMsg(err))}` }); return false; }
   };
   $('#ad-go', root).onclick = async (e) => {
     const v = txt.value.trim();
     if (!v) { toast('الصق نص الإعلان أولاً', true); return; }
     e.target.disabled = true;
-    await run(v, 'نص');
-    txt.value = '';
-    done();
+    const ok = await run(v, 'نص');
+    if (ok) { txt.value = ''; done(); } else e.target.disabled = false;
   };
   $('#ad-img', root).onchange = async (e) => {
     const files = [...e.target.files];
@@ -1249,7 +1283,7 @@ function adBoxInit(root, redraw) {
         $('#ad-st', root).textContent = '';
         if (!t.trim()) { add({ bad: true, html: 'لم أستطع قراءة نص من الصورة.' }); continue; }
         txt.value = t;
-        await run(t, 'صورة');
+        if (await run(t, 'صورة')) txt.value = '';
       } catch (err) { $('#ad-st', root).textContent = ''; add({ bad: true, html: `تعذّرت قراءة الصورة: ${esc(errMsg(err))}` }); }
     }
     done();
