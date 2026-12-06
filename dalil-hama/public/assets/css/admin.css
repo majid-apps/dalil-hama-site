@@ -339,3 +339,24 @@ details.note[open] summary { display: none; }
 .fj-full[hidden] { display: none; }
 .fj-full iframe { display: block; width: 100%; height: 100%; border: 0; background: #0b1020; }
 @media (min-width: 1000px) { .fj-full { height: calc(100dvh - 62px - env(safe-area-inset-top)); } }
+
+/* v1.21.3: مسودة صورة الإعلان بحقول قابلة للتصحيح */
+.draft { display: grid; grid-template-columns: 1fr; gap: 10px; padding: 12px; border-radius: 16px; }
+.draft-top { display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: center; }
+.draft-img { width: 96px; height: 96px; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); background: var(--bg-2); cursor: zoom-in; }
+.draft.big .draft-top { grid-template-columns: 1fr; }
+.draft.big .draft-img { width: 100%; height: auto; max-height: none; object-fit: contain; cursor: zoom-out; }
+.draft-hint { display: grid; gap: 2px; font-size: 13px; line-height: 1.5; }
+.draft-hint b { font-size: 14.5px; color: var(--ink); }
+.draft-hint small { color: var(--muted); font-size: 12px; }
+.draft-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+.draft-form .field { display: grid; gap: 4px; margin: 0; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.draft-form .field:first-child, .draft-form .field:nth-child(2) { grid-column: 1 / -1; }
+.draft-form .input { min-height: 44px; font-size: 15px; font-weight: 500; }
+.draft-form .input.bad { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 7%, var(--surface)); }
+.draft-form .need { font-style: normal; font-weight: 700; color: var(--danger); margin-inline-start: 6px; font-size: 12px; }
+@media (max-width: 420px) { .draft-form { grid-template-columns: 1fr; } }
+.draft-raw { font-size: 12.5px; color: var(--muted); }
+.draft-raw summary { cursor: pointer; }
+.draft-raw div { white-space: pre-wrap; margin-top: 6px; padding: 8px; border-radius: 10px; background: var(--bg-2); max-height: 160px; overflow: auto; }
+@media (max-width: 420px) { .draft { grid-template-columns: 1fr; } .draft-img { width: 96px; height: 96px; } }

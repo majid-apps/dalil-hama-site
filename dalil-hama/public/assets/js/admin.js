@@ -1090,7 +1090,7 @@ const AD_URL = /https?:\/\/[^\s<>"'،]+/gi;
 const AD_MAP = /google\.[a-z.]+\/maps|goo\.gl\/maps|maps\.app\.goo\.gl|maps\.google|g\.page/i;
 const AD_LABEL = /^(العنوان|عنواننا|للتواصل|للطلب|للاستفسار|اتصل|هاتف|موبايل|واتس|تلفون|رقم|الموقع|فيسبوك|فيس|انستغرام|تلغرام|ساعات)/;
 const AD_ADDR = /(شارع|حي |بجانب|مقابل|دوار|طريق|ساحة|خلف|قرب|جانب|أوتوستراد|اوتوستراد|مفرق|بناء|كراج)/;
-const AD_STOP = new Set(['خدمات', 'مركز', 'محل', 'محلات', 'شركه', 'شركة', 'مؤسسه', 'مؤسسة', 'حماه', 'حماة', 'سوريا', 'مواد', 'معدات', 'ادوات', 'لوازم', 'قطع', 'بيع', 'شراء', 'تجاره', 'اخرى', 'عام', 'عامه', 'جميع', 'انواع']);
+const AD_STOP = new Set(['خدمات', 'مركز', 'محل', 'محلات', 'شركه', 'شركة', 'مؤسسه', 'مؤسسة', 'حماه', 'حماة', 'سوريا', 'مواد', 'معدات', 'ادوات', 'لوازم', 'قطع', 'بيع', 'شراء', 'تجاره', 'اخرى', 'عام', 'عامه', 'جميع', 'انواع', 'شركات']);
 // كلمات تدل على اسم نشاط: السطر الذي فيها أولى بالاسم من سطر دعائي («حرق الأسعار»…)
 const AD_BIZ = /(محل|محلات|مؤسسة|شركة|مركز|ورشة|مطعم|صيدلية|معرض|مكتب|مكتبة|عيادة|الدكتور|د\.|مجمع|سوبر|ماركت|فرن|حلويات|مطبعة|كافيه|مقهى|صالون|استديو|ستوديو|معمل|مصنع|مخبز|بقالية|ملحمة|جزارة|مشفى|مستوصف|مخبر|نادي|روضة|معهد|فندق|تكسي|نقليات|كراج|مغسلة|مشغل|أبو |ابو |أم |ام )/;
 /** كلمات النص بلا «و» و«ال» و«لل» و«بال» في أولها: «والجبس» و«للديكور» = «جبس» و«ديكور» */
@@ -1130,7 +1130,11 @@ function adBizName(text) {
   return keep.length > 1 ? keep.join(' ') : '';
 }
 const BIDI = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
-function parseAd(raw) {
+/** سطر من قراءة صورة: تبقى الكلمات العربية وحدها (القراءة تضيف رموزاً وحروفاً لاتينية من الزخارف) */
+const ocrClean = (l) => l.split(/\s+/).filter((t) => /[\u0621-\u064A]{2,}/.test(t)).join(' ').replace(/^[-–—:،.]+|[-–—:،.]+$/g, '').trim();
+const AD_GREET = /(اهلا|أهلا|أهلاً|اهلاً)\s*و?\s*سهلا?ً?|بجميع الزبائن الكرام|بأحلى الأسعار|بأحلي الاسعار/g;
+/** ocr: النص من قارئ الصور، فيُنظَّف من الرموز ويُفضَّل اسم يتكرر في الإعلان (يُكتب عادة أعلاه وأسفله) */
+function parseAd(raw, ocr = false) {
   const txt = toLatinDigits(String(raw || '')).replace(/\r/g, '').replace(BIDI, '');
   const urls = [...new Set((txt.match(AD_URL) || []).map((u) => u.replace(/[).,،]+$/, '')))];
   const body = txt.replace(AD_URL, '\n');
@@ -1138,7 +1142,15 @@ function parseAd(raw) {
   const lines = body.split(/\n+/).map((l) => l.replace(/[\p{Extended_Pictographic}️*_~#•·▪●|]+/gu, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
   const hasNum = (l) => /\d[\d \-.]{6,}\d/.test(l);
   const nameOk = (l) => l.length >= 3 && l.length <= 80 && !hasNum(l) && !AD_LABEL.test(l);
-  let name = adBizName(lines.slice(0, 4).join('\n')) || adBizName(lines.join('\n')) || lines.find(nameOk) || '';
+  let name = '';
+  if (ocr) {
+    const cl = lines.filter((l) => !hasNum(l)).map(ocrClean).filter((l) => l.length >= 3 && !AD_LABEL.test(l));
+    const freq = new Map();
+    for (const l of cl) for (const w of new Set(l.split(' '))) if (w.length >= 3) freq.set(w, (freq.get(w) || 0) + 1);
+    const rep = (l) => l.split(' ').some((w) => (freq.get(w) || 0) > 1);
+    const short = cl.filter((l) => l.split(' ').length <= 6);
+    name = adBizName(cl.join('\n')) || short.slice(0, 6).find(rep) || short[0] || '';
+  } else name = adBizName(lines.slice(0, 4).join('\n')) || adBizName(lines.join('\n')) || lines.find(nameOk) || '';
   if (!name && lines.length) {
     // نص في سطر واحد طويل: ما قبل أول رقم بلا التحية
     name = lines[0].split(/\d/)[0].replace(/^(السلام عليكم( ورحمة الله( وبركاته)?)?|مرحبا|يوجد|لدينا|نقدم)\s*/g, '').trim().split(/\s+/).slice(0, 6).join(' ');
@@ -1148,22 +1160,36 @@ function parseAd(raw) {
   let address = '';
   const al = lines.find((l) => /^(العنوان|عنواننا)\s*[:：-]?/.test(l)) || lines.find((l) => l !== name && !hasNum(l) && AD_ADDR.test(l) && l.length < 140);
   if (al) address = al.replace(/^(العنوان|عنواننا)\s*[:：-]?\s*/, '').slice(0, 400);
+  if (ocr) {
+    // سطر العنوان وما قبله إن كان فيه «حماة» أو كلمة مكان (العنوان في الإعلانات يأتي على سطرين)
+    const cl = lines.map((l) => ocrClean(l.replace(AD_GREET, ' ')));
+    const i = cl.findIndex((l) => AD_ADDR.test(l) || /^حما[ةه]\s/.test(l));
+    if (i >= 0) {
+      let a2 = cl[i];
+      if (/^حما[ةه]\s/.test(a2) && cl[i + 1] && AD_ADDR.test(cl[i + 1])) a2 += '، ' + cl[i + 1];
+      else if (i > 0 && /حما[ةه]/.test(cl[i - 1]) && cl[i - 1].split(' ').length <= 6) a2 = cl[i - 1] + '، ' + a2;
+      address = a2.replace(/^حما[ةه]\s*[-–،,]?\s*/, '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    } else address = '';
+  }
   const map_url = urls.find((u) => AD_MAP.test(u)) || '';
   const website = urls.find((u) => !AD_MAP.test(u)) || '';
   // أقرب تصنيف: كلمات كاملة (لا أجزاء كلمات)، واسم التصنيف أثقل من كلماته المفتاحية، والكلمات العامة («مواد»، «خدمات») لا تُحسب
   const tw = new Set(adWords(txt));
+  const nw = new Set(adWords(name));
   let best = null, bs = 0;
   for (const c of A.cats) {
     const score = (t, k) => [...new Set(adWords(t))].filter((w) => w.length >= 3 && !AD_STOP.has(w) && tw.has(w)).length * k;
-    const sc = score(c.name, 2) + score(c.keywords || '', 1);
+    // كلمات الاسم أثقل: «معاطف عامر» تدلّ على النشاط أكثر من عبارات الإعلان («نداء لجميع الشركات»)
+    const sc = score(c.name, 2) + score(c.keywords || '', 1) + [...new Set(adWords(`${c.name} ${c.keywords || ''}`))].filter((w) => w.length >= 3 && !AD_STOP.has(w) && nw.has(w)).length * 3;
     if (sc > bs) { bs = sc; best = c; }
   }
   return { name, phones, address, map_url, website, category_id: best ? best.id : null, raw: txt.trim() };
 }
 
 /** يضيف الإعلان مرشحاً، أو ينقل الموجود في مكان آخر (طلب، مخفي، قائمة البحث) إلى المرشحين. المنشور لا يُمسّ. يُرجع سطراً للعرض */
-async function addCandFromAd(raw, via) {
-  const ad = parseAd(raw);
+async function addCandFromAd(raw, via, over) {
+  // over: حقول صحّحها مجيد في مسودة الصورة (الاسم، الأرقام، العنوان، التصنيف) تغلب ما استُخرج من النص
+  const ad = { ...parseAd(raw), ...(over || {}) };
   const day = new Date().toISOString().slice(0, 10);
   if (!ad.phones.length) return { bad: true, html: 'لم أجد رقماً في النص. صحّح النص في الخانة (أو اكتب الرقم) ثم اضغط «إضافة».' };
   const blocked = ad.phones.filter((p) => A.exSet.has(p));
@@ -1233,23 +1259,40 @@ async function ocrImage(file, onStatus) {
   await loadTess();
   onStatus('تجهيز الصورة…');
   const bmp = await createImageBitmap(file);
-  // رمادي بتباين أعلى ومكبَّر حتى 2400 بكسل: صور الإعلانات الملونة تُقرأ أرقامها كاملة بعد ذلك (جُرّب على إعلان صالون)
+  // إعلان بنص فاتح على خلفية داكنة (الأكثر شيوعاً) يُقرأ مقلوب الألوان: القارئ يتوقع نصاً داكناً على أبيض.
+  // جُرّب على إعلان «معاطف عامر»: العادي لم يجد الرقم، والمقلوب قرأ 0932372685 كاملاً
+  const sm = document.createElement('canvas'); sm.width = 64; sm.height = 64;
+  const sx = sm.getContext('2d'); sx.drawImage(bmp, 0, 0, 64, 64);
+  const px = sx.getImageData(0, 0, 64, 64).data;
+  let lum = 0; for (let i = 0; i < px.length; i += 4) lum += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+  const dark = lum / (64 * 64) < 115;
   const k = Math.min(2, 2400 / Math.max(bmp.width, bmp.height));
-  const cv = document.createElement('canvas');
-  cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
-  const cx = cv.getContext('2d');
-  cx.filter = 'grayscale(1) contrast(1.6)';
-  cx.drawImage(bmp, 0, 0, cv.width, cv.height);
-  const blob = await new Promise((ok) => cv.toBlob(ok, 'image/png'));
+  const prep = async (inv) => {
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+    const cx = cv.getContext('2d');
+    cx.filter = inv ? 'grayscale(1) invert(1) contrast(1.6)' : 'grayscale(1) contrast(1.6)';
+    cx.drawImage(bmp, 0, 0, cv.width, cv.height);
+    return new Promise((ok) => cv.toBlob(ok, 'image/png'));
+  };
   const base = '/assets/vendor/tesseract';
+  let pass = 1;
   const w = await withTimeout(90000, 'تعذّر تشغيل قارئ الصور (تحقق من الاتصال وأعد المحاولة)', window.Tesseract.createWorker(['ara', 'eng'], 1, {
     workerPath: `${base}/worker.min.js`, corePath: `${base}/tesseract-core-lstm.wasm.js`, langPath: base, workerBlobURL: false, gzip: true,
-    logger: (m) => onStatus(m.status === 'recognizing text' ? `قراءة النص… ${Math.round((m.progress || 0) * 100)}%` : 'تحميل قارئ الصور (أول مرة فقط)…'),
+    logger: (m) => onStatus(m.status === 'recognizing text' ? `قراءة النص${pass > 1 ? ' (محاولة ثانية بألوان مقلوبة)' : ''}… ${Math.round((m.progress || 0) * 100)}%` : 'تحميل قارئ الصور (أول مرة فقط)…'),
   }));
   try {
-    const job = w.recognize(blob).then((r) => r.data.text || '');
-    const late = new Promise((_, no) => setTimeout(() => no(new Error('استغرقت القراءة أكثر من دقيقتين؛ جرّب صورة أوضح أو أصغر')), 120000));
-    return await Promise.race([job, late]);
+    const read = async (inv) => {
+      const job = w.recognize(await prep(inv)).then((r) => r.data.text || '');
+      const late = new Promise((_, no) => setTimeout(() => no(new Error('استغرقت القراءة أكثر من دقيقتين؛ جرّب صورة أوضح أو أصغر')), 120000));
+      return Promise.race([job, late]);
+    };
+    const t1 = await read(dark);
+    if (adPhones(toLatinDigits(t1).replace(BIDI, "")).length) return t1;
+    pass = 2;
+    const t2 = await read(!dark);
+    // نُبقي القراءتين: الأرقام قد تأتي من إحداهما والاسم من الأخرى
+    return adPhones(toLatinDigits(t2).replace(BIDI, "")).length ? `${t2}\n${t1}` : `${t1}\n${t2}`;
   } finally { w.terminate(); }
 }
 
@@ -1264,10 +1307,10 @@ const adBoxHtml = () => `<div id="ad-box" class="adbox">
   <div id="ad-st" class="muted" style="font-size:13px"></div>
   <div id="ad-drafts" class="addrafts"></div>
   <div id="ad-out" class="adout"></div></div>`;
-function draftSummary(t) {
-  const a = parseAd(t);
-  const bits = [a.name ? `<b>${esc(a.name)}</b>` : '<span class="bad">بلا اسم</span>', a.phones.length ? `<span dir="ltr">${a.phones.map((p) => esc(formatPhone(p))).join(' · ')}</span>` : '<span class="bad">بلا رقم</span>', a.category_id ? esc(catName(a.category_id)) : '<span class="muted">بلا تصنيف</span>'];
-  return bits.join(' <i>·</i> ');
+/** مسودة صورة إعلان: الحقول مستخرجة من النص المقروء، ويصحّحها مجيد قبل الإضافة */
+function draftFields(text) {
+  const a = parseAd(text, true);
+  return { name: a.name || '', phones: a.phones.join(' '), address: a.address || '', cat: a.category_id ? String(a.category_id) : '' };
 }
 function adBoxInit(root, redraw) {
   const out = $('#ad-out', root);
@@ -1276,23 +1319,37 @@ function adBoxInit(root, redraw) {
   out.innerHTML = lastAdOut;
   const add = (line) => { lastAdOut = `<div${line.bad ? ' style="color:var(--danger)"' : ''}>${line.html}</div>${lastAdOut}`.slice(0, 6000); out.innerHTML = lastAdOut; };
   const done = () => { refreshStats(); renderNavCounts(); redraw(); };
-  const run = async (raw, via) => {
-    try { const r = await addCandFromAd(raw, via); add(r); return !r.bad || /موجود/.test(r.html); } catch (err) { add({ bad: true, html: `لم يكتمل: ${esc(errMsg(err))}` }); return false; }
+  const run = async (raw, via, over) => {
+    try { const r = await addCandFromAd(raw, via, over); add(r); return !r.bad || /موجود/.test(r.html); } catch (err) { add({ bad: true, html: `لم يكتمل: ${esc(errMsg(err))}` }); return false; }
   };
+  const catOpts = (sel) => `<option value="">— بلا تصنيف —</option>${A.cats.map((c) => `<option value="${c.id}"${String(c.id) === sel ? ' selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}`;
+  const okPh = (v) => adPhones(toLatinDigits(v || '')).length > 0;
   const drawDrafts = () => {
-    dbox.innerHTML = adDrafts.map((d) => `<div class="draft" data-d="${d.id}"><img src="${d.url}" alt="" class="draft-img"><div class="draft-main">
-      <div class="draft-sum" data-sum>${draftSummary(d.text)}</div>
-      <textarea class="input" rows="4" aria-label="النص المقروء من الصورة (صحّحه إن لزم)">${esc(d.text)}</textarea>
-      <div class="draft-btns"><button class="btn btn-primary" type="button" data-dadd>${I('plus', 'sm')}<span>إضافة إلى المرشحين</span></button><button class="btn btn-ghost" type="button" data-ddel>تجاهل</button></div></div></div>`).join('');
+    dbox.innerHTML = adDrafts.map((d) => `<div class="draft" data-d="${d.id}">
+      <div class="draft-top"><img src="${d.url}" alt="صورة الإعلان" class="draft-img" data-zoom title="اضغط لتكبير الصورة"><div class="draft-hint"><b>📷 قُرئت الصورة</b><span>راجع الحقول وصحّحها من الصورة، ثم أضف.</span><small>اضغط الصورة لتكبيرها</small></div></div>
+      <div class="draft-form">
+        <label class="field"><span>الاسم</span><input class="input" data-f="name" value="${esc(d.f.name)}" placeholder="اسم المحل أو النشاط"></label>
+        <label class="field"><span>الرقم ${okPh(d.f.phones) ? '' : '<em class="need">لم يُقرأ، اكتبه من الصورة</em>'}</span><input class="input${okPh(d.f.phones) ? '' : ' bad'}" data-f="phones" dir="ltr" inputmode="tel" value="${esc(d.f.phones)}" placeholder="09xxxxxxxx"></label>
+        <label class="field"><span>العنوان</span><input class="input" data-f="address" value="${esc(d.f.address)}" placeholder="اختياري"></label>
+        <label class="field"><span>التصنيف</span><select class="input" data-f="cat">${catOpts(d.f.cat)}</select></label>
+      </div>
+      <details class="draft-raw"><summary>النص المقروء من الصورة</summary><div>${esc(d.text)}</div></details>
+      <div class="draft-btns"><button class="btn btn-primary" type="button" data-dadd>${I('plus', 'sm')}<span>إضافة إلى المرشحين</span></button><button class="btn btn-ghost" type="button" data-ddel>تجاهل</button></div></div>`).join('');
     dbox.querySelectorAll('.draft').forEach((n) => {
       const d = adDrafts.find((x) => x.id === +n.dataset.d);
-      const ta = $('textarea', n);
-      ta.addEventListener('input', () => { d.text = ta.value; $('[data-sum]', n).innerHTML = draftSummary(d.text); });
+      n.querySelectorAll('[data-f]').forEach((inp) => inp.addEventListener('input', () => {
+        d.f[inp.dataset.f] = inp.value;
+        if (inp.dataset.f === 'phones') inp.classList.toggle('bad', !okPh(inp.value));
+      }));
+      $('[data-zoom]', n).onclick = () => n.classList.toggle('big');
       $('[data-ddel]', n).onclick = () => { URL.revokeObjectURL(d.url); adDrafts = adDrafts.filter((x) => x !== d); drawDrafts(); };
       $('[data-dadd]', n).onclick = async (e) => {
-        if (!d.text.trim()) { toast('النص فارغ', true); return; }
-        e.currentTarget.disabled = true;
-        if (await run(d.text, 'صورة')) { URL.revokeObjectURL(d.url); adDrafts = adDrafts.filter((x) => x !== d); done(); } else { e.currentTarget.disabled = false; }
+        const phones = adPhones(toLatinDigits(d.f.phones || ''));
+        if (!phones.length) { toast('اكتب الرقم من الصورة أولاً', true); $('[data-f="phones"]', n).focus(); return; }
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        const over = { name: d.f.name.trim(), phones, address: d.f.address.trim(), category_id: d.f.cat ? +d.f.cat : null };
+        if (await run(d.text, 'صورة', over)) { URL.revokeObjectURL(d.url); adDrafts = adDrafts.filter((x) => x !== d); done(); } else { btn.disabled = false; }
       };
     });
   };
@@ -1311,8 +1368,8 @@ function adBoxInit(root, redraw) {
       try {
         const t = await ocrImage(f, (s) => { $('#ad-st', root).textContent = s; });
         $('#ad-st', root).textContent = '';
-        if (!t.trim()) { add({ bad: true, html: 'لم أستطع قراءة نص من الصورة.' }); continue; }
-        adDrafts.push({ id: ++draftSeq, url: URL.createObjectURL(f), text: t.trim() });
+        // حتى لو لم يُقرأ شيء تظهر المسودة بالصورة لتكتب الاسم والرقم منها بنفسك
+        adDrafts.push({ id: ++draftSeq, url: URL.createObjectURL(f), text: t.trim(), f: draftFields(t) });
         drawDrafts();
       } catch (err) { $('#ad-st', root).textContent = ''; add({ bad: true, html: `تعذّرت قراءة الصورة: ${esc(errMsg(err))}` }); }
     }
