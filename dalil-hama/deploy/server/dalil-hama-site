@@ -59,9 +59,12 @@ HBA_LINE="host $DB,${DB}_new authenticator,supabase_auth_admin 127.0.0.1/32 scra
 PGRST_VERSION=v13.0.7
 AUTH_VERSION=v2.197.0
 # مواقع أخرى تستدعي واجهة البيانات من المتصفح (CORS): مسبحة جامع عبد الرحمن بن عوف على GitHub Pages،
-# و«null» لتطبيقها على أندرويد (يفتح صفحته من file://)، ودفتر محل الكهرباء (majid-apps.github.io/kahraba: دوال kh_*
-# ببيانات مشفّرة على جوال المحل). دوالها العامة بلا تسجيل دخول، والإدارة برمز في الترويسة لا بكعكة، فلا يكشف هذا شيئاً.
-API_ORIGINS="https://aposamir.github.io,https://majid-apps.github.io,null"
+# و«null» لتطبيقها على أندرويد (يفتح صفحته من file://). دوالها العامة (tasbih_sync وtasbih_claim) بلا تسجيل دخول،
+# والإدارة برمز في الترويسة لا بكعكة، فلا يكشف هذا شيئاً.
+API_ORIGINS="https://aposamir.github.io,null"
+# دفتر محل الكهرباء (majid-apps.github.io/kahraba): سطر مستقل عن سطر المسبحة بقرار مجيد (8/12)، فتعديل أحدهما لا يمسّ الآخر.
+# دوال kh_* بلا تسجيل دخول، وبياناتها مشفّرة على جوال المحل، فلا يكشف هذا شيئاً.
+KAHRABA_ORIGINS="https://majid-apps.github.io"
 # Firebase القديم للمسبحة (مشروع billion-salawat): يبقى نسخة احتياطية حيّة يكتب فيها السيرفر ويقرأ منها (tasbih-sync)
 TASBIH_FB=${DH_TASBIH_FB:-https://billion-salawat-default-rtdb.firebaseio.com}
 # بصمات الملفات الرسمية (x86_64 ثم aarch64)
@@ -1089,7 +1092,7 @@ jwt-aud = "authenticated"
 openapi-mode = "disabled"
 server-host = "127.0.0.1"
 server-port = $API_PORT
-server-cors-allowed-origins = "https://$HOST,$API_ORIGINS"
+server-cors-allowed-origins = "https://$HOST,$API_ORIGINS,$KAHRABA_ORIGINS"
 log-level = "warn"
 EOF
   gotrue_env > "$ETC/auth.env.new"
