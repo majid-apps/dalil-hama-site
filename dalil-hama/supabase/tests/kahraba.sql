@@ -1,4 +1,4 @@
--- اختبار migration 0026 (مزامنة دفتر محل الكهرباء) على قاعدة تجريبية محلية فقط، لا على السيرفر.
+-- اختبار migration 0027 (مزامنة دفتر محل الكهرباء) على قاعدة تجريبية محلية فقط، لا على السيرفر.
 -- كل شيء داخل معاملة تُلغى في آخره (rollback)، ويطبع «ALL KAHRABA TESTS PASSED» إن نجح.
 -- التشغيل (بعد تطبيق الـmigrations كلها على قاعدة dh_test):
 --   runuser -u postgres -- psql -X -q -d dh_test -f - < dalil-hama/supabase/tests/kahraba.sql
