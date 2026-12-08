@@ -515,7 +515,11 @@ function renderNavCounts() {
   const s = A.stats || {};
   const cands = A.listings.filter(isCand).length;
   const reqs = A.listings.filter((r) => r.status === 'pending' && !isCand(r)).length;
-  $$('[data-count="cands"]').forEach((el) => { const n = cands + reqs + (s.reports_open || 0); el.hidden = !n; el.textContent = fmtNum(n); });
+  // الشارة الحمراء = ما ينتظر قرارك: طلبات الزوار وبلاغاتهم. إن لم يكن شيء منها فشارة رمادية بعدد المرشحين
+  const reps = s.reports_open || 0, rq = reqs + reps;
+  $$('[data-count="cands"]').forEach((el) => { const n = rq || cands; el.hidden = !n; el.textContent = fmtNum(n); el.classList.toggle('soft', !rq); });
+  $$('#tabbar a[data-tab="cands"]').forEach((a) => a.setAttribute('href', reqs ? '#cands?tab=req' : reps ? '#cands?tab=rep' : '#cands'));
+  try { if (navigator.setAppBadge) { if (rq) navigator.setAppBadge(rq); else navigator.clearAppBadge(); } } catch { /* غير مدعوم */ }
   postFajr();
   $$('[data-count="listings"]').forEach((el) => { el.hidden = !s.approved; el.textContent = fmtNum(s.approved || 0); el.classList.add('soft'); });
 }
@@ -3685,3 +3689,4 @@ async function resync() {
   } catch { /* انقطاع الاتصال: نبقى على ما عندنا */ } finally { resync.busy = false; }
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') cache.save(); else resync(); });
+setInterval(() => { if (document.visibilityState === 'visible') resync(); }, 90000);   // الشارة الحمراء تتحدّث وأنت فاتح الإدارة، بلا إغلاق وفتح
