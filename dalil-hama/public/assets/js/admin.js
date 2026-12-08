@@ -515,9 +515,9 @@ function renderNavCounts() {
   const s = A.stats || {};
   const cands = A.listings.filter(isCand).length;
   const reqs = A.listings.filter((r) => isCand(r) && r.source === 'public' && !isSent(r)).length;   // مرشحون أرسلهم الزوار ولم يُراسَل أصحابهم
-  // الشارة الحمراء = ما ينتظر قرارك: طلبات الزوار وبلاغاتهم. إن لم يكن شيء منها فشارة رمادية بعدد المرشحين
-  const reps = s.reports_open || 0, rq = reqs + reps;
-  $$('[data-count="cands"]').forEach((el) => { const n = rq || cands; el.hidden = !n; el.textContent = fmtNum(n); el.classList.toggle('soft', !rq); });
+  // الشارة الحمراء = عدد المرشحين (كل بطاقة قيد المراجعة)؛ البلاغات تظهر داخل «الأرقام»
+  const reps = s.reports_open || 0, rq = cands;
+  $$('[data-count="cands"]').forEach((el) => { el.hidden = !rq; el.textContent = fmtNum(rq); el.classList.remove('soft'); });
   $$('#tabbar a[data-tab="cands"]').forEach((a) => a.setAttribute('href', reqs ? '#cands?tab=todo' : reps ? '#cands?tab=rep' : '#cands'));
   try { if (navigator.setAppBadge) { if (rq) navigator.setAppBadge(rq); else navigator.clearAppBadge(); } } catch { /* غير مدعوم */ }
   postFajr();
