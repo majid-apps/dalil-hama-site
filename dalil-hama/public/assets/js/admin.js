@@ -466,7 +466,7 @@ const TABS = [
   ['preview', 'المعاينة', 'eye'],
 ];
 const TAB_OF = { quality: 'dash', cats: 'dash', areas: 'dash', io: 'dash', excl: 'dash', log: 'dash', tasbih: 'dash', settings: 'dash' };
-const ALIAS = { inbox: ['cands', null], pending: ['cands', 'req'], reports: ['cands', 'rep'] };
+const ALIAS = { inbox: ['cands', null], pending: ['cands', 'cand'], reports: ['cands', 'rep'] };
 
 function renderShell() {
   $('#app').innerHTML = `<div class="shell">
@@ -514,11 +514,11 @@ function renderShell() {
 function renderNavCounts() {
   const s = A.stats || {};
   const cands = A.listings.filter(isCand).length;
-  const reqs = A.listings.filter((r) => r.status === 'pending' && !isCand(r)).length;
+  const reqs = A.listings.filter((r) => isCand(r) && r.source === 'public' && !isSent(r)).length;   // مرشحون أرسلهم الزوار ولم يُراسَل أصحابهم
   // الشارة الحمراء = ما ينتظر قرارك: طلبات الزوار وبلاغاتهم. إن لم يكن شيء منها فشارة رمادية بعدد المرشحين
   const reps = s.reports_open || 0, rq = reqs + reps;
   $$('[data-count="cands"]').forEach((el) => { const n = rq || cands; el.hidden = !n; el.textContent = fmtNum(n); el.classList.toggle('soft', !rq); });
-  $$('#tabbar a[data-tab="cands"]').forEach((a) => a.setAttribute('href', reqs ? '#cands?tab=req' : reps ? '#cands?tab=rep' : '#cands'));
+  $$('#tabbar a[data-tab="cands"]').forEach((a) => a.setAttribute('href', reqs ? '#cands?tab=todo' : reps ? '#cands?tab=rep' : '#cands'));
   try { if (navigator.setAppBadge) { if (rq) navigator.setAppBadge(rq); else navigator.clearAppBadge(); } } catch { /* غير مدعوم */ }
   postFajr();
   $$('[data-count="listings"]').forEach((el) => { el.hidden = !s.approved; el.textContent = fmtNum(s.approved || 0); el.classList.add('soft'); });
@@ -827,7 +827,6 @@ function viewDash(el) {
       ${t.todo + t.sent + t.req + t.rep + t.edit + t.verify ? `<div class="tasks">
         ${task('#cands?tab=todo', t.todo, 'مرشحون للمراسلة', 'أرسل لهم رسالة الموافقة', 'wa')}
         ${task('#cands?tab=sent', t.sent, 'بانتظار ردّهم', t.stale ? `منهم ${fmtNum(t.stale)} منذ أكثر من أسبوع: أعد مراسلتهم` : 'انشر من وافق منهم', 'clock')}
-        ${task('#cands?tab=req', t.req, 'طلبات انضمام', 'راجعها وانشرها', 'inbox')}
         ${task('#cands?tab=rep', t.rep, 'بلاغات', t.sender ? `منها ${fmtNum(t.sender)} من جهاز المرسل لا صاحب الرقم` : 'صحّح أو أخفِ', 'flag')}
         ${t.edit ? task('#cands?tab=edit', t.edit, 'بطاقات عُدّلت', 'أشعر أصحابها بالتعديل', 'edit') : ''}
         ${t.verify ? task('#cands?tab=verify', t.verify, 'توثيق جماعي', 'راسل أصحاب البطاقات المنشورة غير الموثّقة، الأكثر تواصلاً أولاً', 'check') : ''}
@@ -866,7 +865,8 @@ function viewDash(el) {
 // ─────────────── طلبات الإضافة ───────────────
 
 /** المرشح: رقم أضافته الإدارة أو استوردته للمراجعة (لم يطلب صاحبه الإضافة). الطلب: ما أرسله الزوار بأنفسهم. */
-const isCand = (r) => r.status === 'pending' && r.source !== 'public';
+// كل نشاط قيد المراجعة مرشح، ومنه ما أرسله الزوار (لا قسم منفصل للطلبات منذ v1.23.3)
+const isCand = (r) => r.status === 'pending';
 const mapOf = (r) => r.map_url || (r.lat != null && r.lng != null ? `https://www.google.com/maps?q=${r.lat},${r.lng}` : '');
 const CONSENT_MSG = (r, link) => `السلام عليكم ورحمة الله وبركاته 🌿\nحصلنا على رقمكم باسم «${r.name}»\n${(r.phones || []).length ? `أرقامكم: ${r.phones.join('، ')}\n` : ''}${r.address ? `عنوانكم: ${r.address}\n` : ''}${mapOf(r) ? `موقعكم: ${mapOf(r)}\n` : ''}من تطبيق «دليل حماة بين يديك»،\nفإن كان هناك أي معلومة خاطئة فيمكنكم:\n${r.status === 'pending' ? '✅ الموافقة على نشرها\nأو ' : ''}✏️ تعديلها\nأو 🗑 حذفها\nأو 🚩 إبلاغنا\n${link ? `👈 ${link}` : `بالرد علينا، أو من الموقع: https://dalil-hama.majid.cfd`}\nشاكرين لكم تعاونكم وتفهمكم 🌿`;
 /** رابط شخصي لصاحب الرقم (migration 0012): رمز عشوائي 128 بت يوضع في الرسالة، ولا يُسجَّل في القاعدة إلا لحظة فتح واتساب */
@@ -1802,8 +1802,9 @@ function viewFajr(el) { el.innerHTML = ''; showFajr(true); }
 // ─────────────── الأرقام الواردة: بوابة واحدة (مرشحون، طلبات انضمام، بلاغات، استيراد) ───────────────
 
 function viewCands(el) {
-  const tp = hashParam('tab');
-  if (['cand', 'req', 'rep', 'imp'].includes(tp)) { A.inboxTab = tp; history.replaceState(null, '', '#cands'); }
+  let tp = hashParam('tab');
+  if (tp === 'req') tp = 'todo';   // الطلبات صارت مرشحين
+  if (['cand', 'rep', 'imp'].includes(tp)) { A.inboxTab = tp; history.replaceState(null, '', '#cands'); }
   else if (['todo', 'sent', 'all', 'later', 'edit'].includes(tp)) { A.inboxTab = 'cand'; A.candTab = tp; history.replaceState(null, '', '#cands'); }
   else if (tp === 'verify') { A.inboxTab = 'cand'; history.replaceState(null, '', '#cands'); setTimeout(verifyQueue, 0); }
   const tab = A.inboxTab;
@@ -1811,7 +1812,6 @@ function viewCands(el) {
   const tile = (k, ic, l, n, hint) => `<button type="button" class="hub-tile${tab === k ? ' on' : ''}${n ? ' has' : ''}" data-itab="${k}" aria-pressed="${tab === k}">${I(ic)}<b>${n === null ? '' : fmtNum(n)}</b><span>${l}</span><small>${hint}</small></button>`;
   el.innerHTML = `<div class="hub-tiles">
       ${tile('cand', 'tag', 'المرشحون', c.cand, c.todo ? `${fmtNum(c.todo)} للمراسلة` : 'للمراجعة قبل النشر')}
-      ${tile('req', 'inbox', 'طلبات الانضمام', c.req, 'أرسلها الزوار')}
       ${tile('rep', 'flag', 'البلاغات', c.rep, 'تصحيح أو إخفاء')}
       ${tile('imp', 'upload', 'استيراد CSV', null, 'ملف أرقام')}</div><div id="hub-box"></div>`;
   el.querySelectorAll('[data-itab]').forEach((b) => b.addEventListener('click', () => { A.inboxTab = b.dataset.itab; A.candQ = ''; viewCands(el); }));
