@@ -59,9 +59,9 @@ HBA_LINE="host $DB,${DB}_new authenticator,supabase_auth_admin 127.0.0.1/32 scra
 PGRST_VERSION=v13.0.7
 AUTH_VERSION=v2.197.0
 # مواقع أخرى تستدعي واجهة البيانات من المتصفح (CORS): مسبحة جامع عبد الرحمن بن عوف على GitHub Pages،
-# و«null» لتطبيقها على أندرويد (يفتح صفحته من file://). دوالها العامة (tasbih_sync وtasbih_claim) بلا تسجيل دخول،
-# والإدارة برمز في الترويسة لا بكعكة، فلا يكشف هذا شيئاً.
-API_ORIGINS="https://aposamir.github.io,null"
+# و«null» لتطبيقها على أندرويد (يفتح صفحته من file://)، ودفتر محل الكهرباء (majid-apps.github.io/kahraba: دوال kh_*
+# ببيانات مشفّرة على جوال المحل). دوالها العامة بلا تسجيل دخول، والإدارة برمز في الترويسة لا بكعكة، فلا يكشف هذا شيئاً.
+API_ORIGINS="https://aposamir.github.io,https://majid-apps.github.io,null"
 # Firebase القديم للمسبحة (مشروع billion-salawat): يبقى نسخة احتياطية حيّة يكتب فيها السيرفر ويقرأ منها (tasbih-sync)
 TASBIH_FB=${DH_TASBIH_FB:-https://billion-salawat-default-rtdb.firebaseio.com}
 # بصمات الملفات الرسمية (x86_64 ثم aarch64)
@@ -2038,6 +2038,14 @@ select case when not exists (select 1 from tasbih.fb_base where k = 'total') the
 SQL
 ) || tf=
     if [ -n "$tf" ]; then say "المسبحة ↔ Firebase: $tf ($(unit_state dalil-hama-site-tasbih.timer))"; fi
+    local kh
+    kh=$(pg -d "$DB" -At 2>/dev/null <<'SQL'
+select count(*) || ' محل · ' || pg_size_pretty(coalesce(sum(bytes), 0)::bigint) || ' · آخر استعمال '
+       || coalesce(to_char(max(seen_at) at time zone 'Asia/Damascus', 'MM-DD HH24:MI'), '—')
+  from kahraba.shops
+SQL
+) || kh=
+    if [ -n "$kh" ]; then say "دفتر الكهرباء (مزامنة مشفّرة): $kh"; fi
   else
     say "قاعدة البيانات:     Supabase"
     if [ "$on_server" = 1 ]; then
