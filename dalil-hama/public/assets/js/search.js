@@ -97,12 +97,14 @@ export class SearchIndex {
     it._dig = (it.p || []).map((p) => p.replace(/\D/g, '')).join(' ');
     it._hasPhone = !!(it.p && it.p.length);
     it._pop = it.k ? Math.min(4, Math.log2(1 + it.k)) : 0;
+    if (it.r) it._pop += Math.min(2, Math.log2(1 + it.r) / 2);
   }
 
   /** يعيد { results, cats: [تصنيفات مطابقة], areas: [أحياء مطابقة], fuzzy: bool }
    *  scope: 'all' (الافتراضي) | 'city' (بلا ريف حماة) | 'rural' (ريف حماة وحده). noFuzzy: بلا بحث تقريبي. */
   search(query, { cat = null, area = null, scope = 'all', noFuzzy = false } = {}) {
-    const q = toLatinDigits(query || '').trim();
+    // علامات الاتجاه الخفية (‏ ‪ ‬) تأتي مع الأرقام المنسوخة من واتساب فتُفشل البحث بالرقم
+    const q = toLatinDigits(query || '').replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim();
     let pool = this.items;
     if (scope === 'city') pool = pool.filter((it) => !it._r);
     else if (scope === 'rural') pool = pool.filter((it) => it._r);
@@ -196,7 +198,7 @@ export class SearchIndex {
       if (fullName) total += 8;
       if (it._hasPhone) total += 2;
       if (it.f) total += 4;
-      if (it.v) total += 1;
+      if (it.v) total += 3;
       total += it._pop;
       scored.push([total, it]);
     }
@@ -224,7 +226,7 @@ export class SearchIndex {
           if (catHits[i].has(it.c) || fuzzyCat[i].has(it.c)) total += 8;
           else if (it._tok.some((tk) => tk.startsWith(s))) { total += catHits[i].size || fuzzyCat[i].size ? 3 : 6; if (nameTerm[i]) nameHit = true; }
           else if (useArea && areaHits[i].has(it.a)) total += 4;
-          else if (s.length >= 5 && it._tok.some((tk) => near(tk, s))) { total += 3; if (nameTerm[i]) nameHit = true; }
+          else if (s.length >= 5 ? it._tok.some((tk) => near(tk, s)) : s.length === 4 && it._tok.some((tk) => dotNear(tk, s))) { total += s.length === 4 && it._tok.some((tk) => tk.length === 4 && dotNear(tk, s)) ? 5 : 3; if (nameTerm[i]) nameHit = true; }
           else if (it._ext.some((x) => x.startsWith(s))) total += 1;
         }
         if (total && (!needName || nameHit)) scored.push([total + (it._hasPhone ? 1 : 0) + it._pop, it]);
@@ -255,6 +257,18 @@ function near(word, q) {
     else { i++; j++; }
   }
   return edits + (q.length - j) <= 1;
+}
+
+/** خطأ النقط في كلمة قصيرة («حامع» ← «جامع»): حرف واحد مختلف من مجموعة الحروف المتشابهة في الرسم وحدها */
+const DOTS = ['جحخ', 'بتثني', 'دذ', 'رز', 'سش', 'صض', 'طظ', 'عغ', 'فق'];
+function dotNear(word, q) {
+  if (word.length < q.length) return false;
+  let diff = 0;
+  for (let i = 0; i < q.length; i++) {
+    if (word[i] === q[i]) continue;
+    if (++diff > 1 || !DOTS.some((g) => g.includes(word[i]) && g.includes(q[i]))) return false;
+  }
+  return diff === 1;
 }
 
 /** تمييز الكلمات المطابقة في الاسم */
