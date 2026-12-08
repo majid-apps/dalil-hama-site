@@ -625,7 +625,7 @@ function renderList(p, mode) {
       if (k) sug.push(`<a href="${areaHref(n)}">📍 كل ${state.ruralNames.has(n) ? 'أنشطة ' : 'حي '}${esc(n)} <small>(${fmtNum(k)})</small></a>`);
     }
   }
-  if (mode === 'search' && p.q && state.hasRural && !res.phone) {
+  if (mode === 'search' && p.q && state.hasRural && !res.phone && !res.widened) {
     const rr = state.index.search(p.q, { cat: p.c, scope: 'rural', noFuzzy: true }).results.length;
     if (rr) sug.push(`<a href="/?v=rural&q=${encodeURIComponent(p.q)}${p.c ? `&c=${p.c}` : ''}">🌾 ${fmtNum(rr)} نتيجة في نواحي حماة</a>`);
   }
@@ -638,6 +638,7 @@ function renderList(p, mode) {
   if (sug.length) extra += `<div class="cat-suggest">${sug.join('')}</div>`;
   if (res.fuzzy && list.length) extra += `<p class="notice">لم نجد تطابقاً تاماً، إليك أقرب النتائج:</p>`;
   if (res.phone) extra += `<p class="notice">نتائج البحث بالرقم:</p>`;
+  if (res.widened) extra += `<p class="notice">🌾 لا نتائج في المدينة؛ هذه من نواحي حماة:</p>`;
   const pharmacyView = p.c && /صيدلي/.test((state.catById.get(p.c) || {}).n || '');
   if (mode === 'search' && (pharmacyView || (p.q && /مناوب/.test(normalize(p.q))))) extra = dutyHtml() + extra;
   const sos = p.q ? emergencyFor(p.q) : [];

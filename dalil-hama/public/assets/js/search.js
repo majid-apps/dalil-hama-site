@@ -102,7 +102,17 @@ export class SearchIndex {
 
   /** يعيد { results, cats: [تصنيفات مطابقة], areas: [أحياء مطابقة], fuzzy: bool }
    *  scope: 'all' (الافتراضي) | 'city' (بلا ريف حماة) | 'rural' (ريف حماة وحده). noFuzzy: بلا بحث تقريبي. */
-  search(query, { cat = null, area = null, scope = 'all', noFuzzy = false } = {}) {
+  // بحث المدينة لا يجد شيئاً (رقم أو اسم لنشاط في الريف): نوسّع إلى كل النطاق بدل «لم نجد»
+  search(query, opts = {}) {
+    const r = this.searchIn(query, opts);
+    if (opts.scope === 'city' && !r.results.length && (query || '').trim()) {
+      const w = this.searchIn(query, { ...opts, scope: 'all' });
+      if (w.results.length) return { ...w, widened: true };
+    }
+    return r;
+  }
+
+  searchIn(query, { cat = null, area = null, scope = 'all', noFuzzy = false } = {}) {
     // علامات الاتجاه الخفية (‏ ‪ ‬) تأتي مع الأرقام المنسوخة من واتساب فتُفشل البحث بالرقم
     const q = toLatinDigits(query || '').replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim();
     let pool = this.items;
