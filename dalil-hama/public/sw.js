@@ -1,5 +1,5 @@
 // عامل الخدمة: يجعل الدليل يعمل بسرعة وحتى دون إنترنت بعد أول زيارة.
-const VERSION = 'dh-v125';
+const VERSION = 'dh-v126';
 const SHELL = [
   '/',
   '/assets/css/app.css?v=25',
@@ -41,11 +41,28 @@ self.addEventListener('fetch', (e) => {
   }
   if (url.pathname.startsWith('/admin')) return;
   if (OWN.test(url.pathname) && /\.(?:js|css)$/.test(url.pathname)) {
-    e.respondWith(fromAdmin(e).then((yes) => (yes ? staleWhileRevalidate(req) : networkFirst(req))));
+    // الدليل العام (v1.23.4): الملف المرقَّم ?v= لا يتغير أبداً فيُخدم من المحفوظ فوراً دون انتظار الشبكة؛ وغير المرقَّم (core/search/config) من المحفوظ مع تحديث في الخلفية
+    e.respondWith(fromAdmin(e).then((yes) => (yes ? staleWhileRevalidate(req) : url.searchParams.has('v') ? cacheFirst(req) : staleWhileRevalidate(req))));
     return;
   }
 
-  // الصفحات: الشبكة أولاً ثم النسخة المحفوظة
+  // الصفحة الرئيسية للدليل (بأي ?q= أو ?c= أو ?l=): تُفتح من المحفوظ فوراً ويُحدَّث المحفوظ في الخلفية (كانت تنتظر الشبكة في كل فتح فتبدو بطيئة)
+  if (req.mode === 'navigate' && (url.pathname === '/' || url.pathname === '/index.html')) {
+    e.respondWith((async () => {
+      const cache = await caches.open(VERSION);
+      const hit = await cache.match('/');
+      const net = fetch(url.search ? '/' : req).then((res) => {
+        const html = (res.headers.get('content-type') || '').includes('text/html');
+        if (res.ok && html) cache.put('/', res.clone());
+        return res;
+      });
+      if (hit) { net.catch(() => {}); return hit; }
+      return net.catch(() => new Response('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body dir="rtl" style="font-family:sans-serif;text-align:center;padding:48px 16px"><h2>لا يوجد اتصال بالإنترنت</h2><p>تحقق من الاتصال ثم أعد المحاولة.</p></body>', { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
+    })());
+    return;
+  }
+
+  // الصفحات الأخرى: الشبكة أولاً ثم النسخة المحفوظة
   if (req.mode === 'navigate') {
     e.respondWith(
       fetch(req)
@@ -107,6 +124,15 @@ function networkFirst(req) {
       return res;
     })
     .catch(() => caches.match(req));
+}
+
+async function cacheFirst(req) {
+  const cache = await caches.open(VERSION);
+  const hit = await cache.match(req);
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res.ok) cache.put(req, res.clone());
+  return res;
 }
 
 async function staleWhileRevalidate(req, key = req) {
