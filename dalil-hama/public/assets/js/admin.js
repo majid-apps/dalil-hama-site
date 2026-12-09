@@ -166,6 +166,13 @@ function indexListings() {
   A.rev++;
   A.byId = new Map(A.listings.map((r) => [r.id, r]));
   A.idxDirty = true;
+  warmIndex();
+}
+/** بناء فهرس البحث وقت الخمول بعد التحميل الكامل، فيكون أول بحث فورياً (كان يبني الفهرس عند أول بحث: نحو نصف ثانية على الجوال).
+ *  لا يُستدعى بعد كل تعديل (الموافقة والضم لا تبني فهرساً)؛ المؤقّت يجمع الاستدعاءات المتتالية. */
+function warmIndex() {
+  clearTimeout(warmIndex.t);
+  warmIndex.t = setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(ensureIndex, { timeout: 15000 }) : ensureIndex()), 4000);
 }
 
 function buildIndex() {
