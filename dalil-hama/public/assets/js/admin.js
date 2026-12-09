@@ -572,17 +572,17 @@ document.addEventListener('input', (e) => {
 });
 
 // بعد حفظ أو حذف يستغرق وقتاً: لا تُعاد الشاشة إن انتقل المستخدم إلى غيرها (كانت تكتب فوق الشاشة الجديدة)
-const onView = (v) => (location.hash.slice(1).split('?')[0].split('/')[0] || 'fajr') === v;
+const onView = (v) => (location.hash.slice(1).split('?')[0].split('/')[0] || 'cands') === v;
 
 function route() {
   if (!$('#content')) return; // شاشة الدخول ظاهرة (بعد الخروج أو انتهاء الجلسة): لا شاشة إدارة لنرسمها
   const dl = deepLink();
-  let v = location.hash.slice(1).split('?')[0].split('/')[0] || 'fajr';
+  let v = location.hash.slice(1).split('?')[0].split('/')[0] || 'cands';
   if (dl) v = dl.v === 'rm' || dl.v === 'sig' ? 'cands' : 'listings';
   if (dl && (dl.v === 'rm' || dl.v === 'sig')) A.inboxTab = 'rep';
   if (ALIAS[v]) { if (ALIAS[v][1]) A.inboxTab = ALIAS[v][1]; v = ALIAS[v][0]; }
   if (v === 'diag') return viewDiag($('#content'));
-  const def = VIEWS.find((x) => x[0] === v) || VIEWS[0];
+  const def = VIEWS.find((x) => x[0] === v) || VIEWS[1];
   $$('#nav a').forEach((a) => (a.dataset.view === def[0] ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   const tab = TAB_OF[def[0]] || def[0];
   $$('#tabbar a').forEach((a) => (a.dataset.tab === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
