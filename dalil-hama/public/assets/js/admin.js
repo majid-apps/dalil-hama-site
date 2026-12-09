@@ -134,6 +134,19 @@ function errMsg(e) {
   return m || 'حدث خطأ غير متوقع';
 }
 
+/** عدد الصفحات معروف (من الإحصاءات): تُجلب بالتوازي على دفعات من خمس بدل التتابع، فيتوفّر زمن اتصال كامل لكل صفحة */
+async function fetchPagesPar(query, total) {
+  const n = Math.ceil(total / 1000);
+  if (n < 2) return fetchPages(query);
+  const pages = new Array(n);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(5, n) }, async () => {
+    while (next < n) { const k = next++; pages[k] = await rest(`${query}&offset=${k * 1000}&limit=1000`); }
+  }));
+  const out = pages.flat();
+  return out.length >= total ? out : fetchPages(query);   // نقص أو زيادة بين الطلبات: نعيد بالتتابع المضمون
+}
+
 async function fetchPages(query) {
   const out = [];
   for (let from = 0; ; from += 1000) {
@@ -209,7 +222,7 @@ function applyData(d) {
 
 /** تحميل كامل، أو تحديث تفاضلي فوق نسخة محفوظة: لا يُجلب إلا ما تغيّر منذ آخر تحديث (الحمولة الكاملة كانت تستغرق دقائق على الشبكات البطيئة) */
 async function loadListings(base, total) {
-  if (!base || !base.length || !total) return fetchPages('listings?select=*&order=id.asc');
+  if (!base || !base.length || !total) return total ? fetchPagesPar('listings?select=*&order=id.asc', total) : fetchPages('listings?select=*&order=id.asc');
   const since = new Date(Math.max(...base.map((r) => Date.parse(r.updated_at) || 0)) - 60000).toISOString();
   const map = new Map(base.map((r) => [r.id, r]));
   for (const r of await fetchPages(`listings?select=*&order=id.asc&updated_at=gte.${encodeURIComponent(since)}`)) map.set(r.id, r);
@@ -217,7 +230,7 @@ async function loadListings(base, total) {
     // محذوفات أو فروقات: نقارن قائمة المعرّفات (خفيفة) وإن بقي نقص نعيد التحميل الكامل
     const ids = new Set((await fetchPages('listings?select=id&order=id.asc')).map((r) => r.id));
     for (const id of [...map.keys()]) if (!ids.has(id)) map.delete(id);
-    if (map.size !== ids.size) return fetchPages('listings?select=*&order=id.asc');
+    if (map.size !== ids.size) return fetchPagesPar('listings?select=*&order=id.asc', total);
   }
   return [...map.values()].sort((a, b) => a.id - b.id);
 }
@@ -606,6 +619,7 @@ async function start() {
     const [me] = await Promise.all([rpc('admin_me'), loadAll(cached && cached.listings)]);
     A.me = me;
     if (!A.me) { dropSession(); return renderLogin('هذا الحساب لا يملك صلاحية الإدارة.'); }
+    A.loaded = true; showFajr(onView('fajr'));   // لوحة الحملة تبدأ بعد اكتمال بيانات الدليل لا معها
     cache.later();
   })();
   if (cached && cached.me) {
@@ -1794,6 +1808,7 @@ window.addEventListener('message', (e) => { if (e.origin === FAJR_ORIGIN && e.da
 function showFajr(on) {
   const w = $('#fj-wrap');
   if (!w) return;
+  if (on && !$('#fj-if', w) && !A.loaded) { if (!showFajr.t) showFajr.t = setTimeout(() => { A.loaded = true; showFajr(onView('fajr')); }, 5000); return; }   // لا تنافس تحميل البيانات (حدّ أقصى 5 ثوانٍ)
   if (on && !$('#fj-if', w)) w.innerHTML = `<iframe id="fj-if" src="${FAJR_ADMIN}" title="لوحة الحملة" allow="clipboard-write; fullscreen"></iframe>`;
   w.hidden = !on;
 }
