@@ -1046,9 +1046,11 @@ async function verifyQueue() {
   const today = new Date().toISOString().slice(0, 10);
   const first = (r) => VQ_FIRST.indexOf(r.id);
   const fam = (r) => (r.name || '').includes('شعيرة') || VQ_AFTER.ids.includes(r.id) ? 0 : 1;
-  const rk = (r) => { const k = VQ_AFTER.ids.indexOf(r.id); return k >= 0 ? (rank.get(VQ_AFTER.base) ?? 1e6) + 0.1 * (k + 1) : (rank.get(r.id) ?? 1e6); };
+  // بعد البطاقة الأساس مباشرة: نفس رتبتها ثم فاصل المعرّف الذي يلي معرّفها (الرتبة وحدها لا تكفي لأن بلا إحصاءات كلها 1e6)
+  const rk = (r) => (VQ_AFTER.ids.includes(r.id) ? rank.get(VQ_AFTER.base) : rank.get(r.id)) ?? 1e6;
+  const tie = (r) => { const k = VQ_AFTER.ids.indexOf(r.id); return k >= 0 ? -VQ_AFTER.base + 0.1 * (k + 1) : -r.id; };
   const queue = A.listings.filter((r) => !local[r.id] && (needVerify(r) || (first(r) >= 0 && r.status === 'approved' && !r.verified && (r.phones || []).some(isMobile) && !(r.admin_note || '').includes(`${VERIFY_MARK} ${today}`))))
-    .sort((a, b) => (first(a) < 0 ? 99 : first(a)) - (first(b) < 0 ? 99 : first(b)) || fam(a) - fam(b) || rk(a) - rk(b) || b.id - a.id);
+    .sort((a, b) => (first(a) < 0 ? 99 : first(a)) - (first(b) < 0 ? 99 : first(b)) || fam(a) - fam(b) || rk(a) - rk(b) || tie(a) - tie(b));
   let i = 0;
   let done = 0;
   const total = () => A.listings.filter(vqMarked).length;
