@@ -1019,24 +1019,43 @@ const VQ_AFTER = { base: 1011235, ids: [1026, 1034] };
 const vqLoad = () => { try { return JSON.parse(localStorage.getItem(VQ_KEY)) || {}; } catch { return {}; } };
 const vqSave = (m) => { try { localStorage.setItem(VQ_KEY, JSON.stringify(m)); } catch { /* ignore */ } };
 const vqMarked = (r) => (r.admin_note || '').includes(VERIFY_MARK);
-const needVerify = (r) => r.status === 'approved' && !r.verified && !isSent(r) && (r.phones || []).some(isMobile);
+/** من أُرسلت له رسالة توثيق من هذا الجهاز: سجلّ «توثيق جماعي» المحلي + سجلّ الدليل العام dh:wasent (رسائل التوثيق من صفحة البطاقة) {المعرّف: yyyy-mm-dd} */
+let vqSkipRaw = null;
+let vqSkipMap = {};
+const vqSkip = () => {
+  let a = null; let b = null;
+  try { a = localStorage.getItem(VQ_KEY); b = localStorage.getItem('dh:wasent'); } catch { /* ignore */ }
+  const raw = `${a}|${b}`;
+  if (raw === vqSkipRaw) return vqSkipMap;
+  const m = {};
+  try { for (const [k, t] of Object.entries(JSON.parse(b) || {})) { const id = Number(k.split(':')[0]); if (id && Number.isFinite(t)) m[id] = new Date(t).toISOString().slice(0, 10); } } catch { /* ignore */ }
+  try { Object.assign(m, JSON.parse(a) || {}); } catch { /* ignore */ }
+  vqSkipRaw = raw; vqSkipMap = m;
+  return m;
+};
+const needVerify = (r) => r.status === 'approved' && !r.verified && !isSent(r) && !vqSkip()[r.id] && (r.phones || []).some(isMobile);
 async function verifyQueue() {
   const sh = openSheet('توثيق جماعي', '<div id="vq"><p class="muted">جارٍ الترتيب حسب التواصل…</p></div>');
   // ما سُجّل محلياً ولم يصل إلى القاعدة (الصفحة أُغلقت قبل الطلب): نكتبه الآن ثم نكمل
   const local = vqLoad();
-  const lost = Object.keys(local).map(Number).filter((id) => { const r = A.byId.get(id); return r && !vqMarked(r); });
-  if (lost.length) {
+  const skip = vqSkip(); // المحلي + dh:wasent
+  const lost = Object.keys(skip).map(Number).filter((id) => { const r = A.byId.get(id); return r && !isSent(r); });
+  // التسجيل في القاعدة في الخلفية (قد يكون المئات): القائمة أدناه تستثنيهم محلياً فوراً
+  if (lost.length) (async () => {
     try {
-      const rows = await rest(`listings?select=id,admin_note&id=in.(${lost.join(',')})`);
-      for (const x of rows) {
-        const r = A.byId.get(x.id);
-        if (vqMarked(x)) { if (r) r.admin_note = x.admin_note; continue; }
-        const note = `${x.admin_note ? `${x.admin_note}\n` : ''}${VERIFY_MARK} ${local[x.id] || new Date().toISOString().slice(0, 10)}`;
-        const [row] = await rest(`listings?id=eq.${x.id}`, { method: 'PATCH', body: { admin_note: note }, headers: rep });
-        upsertLocal(row);
+      for (const part of chunk(lost, 100)) {
+        const rows = await rest(`listings?select=id,admin_note&id=in.(${part.join(',')})`);
+        for (const x of rows) {
+          const r = A.byId.get(x.id);
+          if (isSent(x)) { if (r) r.admin_note = x.admin_note; continue; }
+          const note = `${x.admin_note ? `${x.admin_note}\n` : ''}${VERIFY_MARK} ${skip[x.id] || new Date().toISOString().slice(0, 10)}`;
+          const [row] = await rest(`listings?id=eq.${x.id}`, { method: 'PATCH', body: { admin_note: note }, headers: rep });
+          upsertLocal(row);
+        }
       }
+      renderNavCounts();
     } catch { /* نبقي السجلّ المحلي ونعيد المحاولة في المرة القادمة */ }
-  }
+  })();
   const rank = new Map();
   try {
     const st = await rest('listing_stats?select=listing_id,views,calls,whatsapp&order=calls.desc,whatsapp.desc,views.desc&limit=1000');
@@ -1045,11 +1064,11 @@ async function verifyQueue() {
   // البداية بطلب مجيد (أهله أول من يُراسَل): البطاقات 1 و6 و7 بهذا الترتيب (6 تُعاد ولو سبق طلبها ما لم يُطلب اليوم)، ثم كل اسم فيه «شعيرة»، ثم البقية بترتيب التواصل
   const today = new Date().toISOString().slice(0, 10);
   const first = (r) => VQ_FIRST.indexOf(r.id);
-  const fam = (r) => (r.name || '').includes('شعيرة') || VQ_AFTER.ids.includes(r.id) ? 0 : 1;
+  const fam = (r) => /شعير[ةه]/.test(r.name || '') || VQ_AFTER.ids.includes(r.id) ? 0 : 1;
   // بعد البطاقة الأساس مباشرة: نفس رتبتها ثم فاصل المعرّف الذي يلي معرّفها (الرتبة وحدها لا تكفي لأن بلا إحصاءات كلها 1e6)
   const rk = (r) => (VQ_AFTER.ids.includes(r.id) ? rank.get(VQ_AFTER.base) : rank.get(r.id)) ?? 1e6;
   const tie = (r) => { const k = VQ_AFTER.ids.indexOf(r.id); return k >= 0 ? -VQ_AFTER.base + 0.1 * (k + 1) : -r.id; };
-  const queue = A.listings.filter((r) => !local[r.id] && (needVerify(r) || (first(r) >= 0 && r.status === 'approved' && !r.verified && (r.phones || []).some(isMobile) && !(r.admin_note || '').includes(`${VERIFY_MARK} ${today}`))))
+  const queue = A.listings.filter((r) => (first(r) >= 0 ? !local[r.id] : !skip[r.id]) && (needVerify(r) || (first(r) >= 0 && r.status === 'approved' && !r.verified && (r.phones || []).some(isMobile) && !(r.admin_note || '').includes(`${VERIFY_MARK} ${today}`))))
     .sort((a, b) => (first(a) < 0 ? 99 : first(a)) - (first(b) < 0 ? 99 : first(b)) || fam(a) - fam(b) || rk(a) - rk(b) || tie(a) - tie(b));
   let i = 0;
   let done = 0;
@@ -1418,9 +1437,9 @@ let adDrafts = []; // مسودات الصور المقروءة: تنتظر ضغ�
 let draftSeq = 0;
 const adBoxHtml = () => `<div id="ad-box" class="adbox">
   <div class="adbox-h">${I('plus', 'sm')}<b>إضافة مرشح من إعلان</b></div>
-  <div class="adrow"><textarea class="input" id="ad-txt" rows="1" aria-label="نص الإعلان" placeholder="الصق الإعلان هنا…"></textarea>
-    <label class="btn btn-soft adbtn" title="حمّل صورة إعلان" style="cursor:pointer">${I('upload', 'sm')}<span>صورة</span><input type="file" id="ad-img" accept="image/*" multiple hidden></label>
-    <button class="btn btn-primary adbtn" type="button" id="ad-go">${I('plus', 'sm')}<span>إضافة</span></button></div>
+  <div class="adrow"><textarea class="input" id="ad-txt" rows="6" aria-label="نص الإعلان" placeholder="الصق الإعلان هنا (الاسم والأرقام والعنوان)…"></textarea>
+    <div class="adbtns"><label class="btn btn-soft adbtn" title="حمّل صورة إعلان" style="cursor:pointer">${I('upload', 'sm')}<span>صورة</span><input type="file" id="ad-img" accept="image/*" multiple hidden></label>
+    <button class="btn btn-primary adbtn" type="button" id="ad-go">${I('plus', 'sm')}<span>إضافة</span></button></div></div>
   <div id="ad-st" class="muted" style="font-size:13px"></div>
   <div id="ad-drafts" class="addrafts"></div>
   <div id="ad-out" class="adout"></div></div>`;
@@ -1502,7 +1521,11 @@ function noteHtml(t) {
 function viewPending(el, mode = 'req') {
   const cand = mode === 'cand';
   const IMPD = '';
-  const ADB = cand ? adBoxHtml() : '';
+  // ترتيب البوابة: 1) إضافة من إعلان (صندوق كبير) 2) توثيق جماعي 3) التبويبات والبحث 4) القائمة
+  const nv = cand ? A.listings.filter(needVerify).length : 0;
+  const VQB = nv ? `<button type="button" class="vq-bar" id="vq-go"><span class="vq-ic">${I('check', 'sm')}</span><span class="vq-tx"><b>توثيق جماعي</b><small>بطاقات منشورة غير موثّقة لم تُراسَل بعد</small></span><span class="vq-n">${fmtNum(nv)}</span></button>` : '';
+  const ADB = cand ? adBoxHtml() + VQB : '';
+  const bindVq = () => { const vg = $('#vq-go', el); if (vg) vg.onclick = verifyQueue; };
   const all = A.listings.filter((r) => r.status === 'pending' && cand === isCand(r)).sort((a, b) => b.id - a.id);
   const later = cand ? A.listings.filter(isLater).sort((a, b) => b.id - a.id) : [];
   const edits = cand ? A.listings.filter(isEdit).sort((a, b) => b.id - a.id) : [];
@@ -1510,14 +1533,14 @@ function viewPending(el, mode = 'req') {
     el.innerHTML = cand
       ? `<div class="empty"><div class="big">📋</div><h3>لا يوجد مرشحون</h3><p>الأرقام التي تستوردها «كمرشحين» تظهر هنا للتواصل مع أصحابها قبل النشر.</p></div>${ADB}${IMPD}`
       : `<div class="empty"><div class="big">🎉</div><h3>لا توجد طلبات معلّقة</h3><p>كل طلبات الإضافة تمت مراجعتها.</p></div>`;
-    if (cand) { adBoxInit(el, () => viewPending(el, mode)); }
+    if (cand) { adBoxInit(el, () => viewPending(el, mode)); bindVq(); }
     return;
   }
   const n = { todo: all.filter((r) => !isSent(r)).length, sent: all.filter(isSent).length, all: all.length, later: later.length, edit: edits.length };
-  el.innerHTML = `${cand ? `${ADB}${IMPD}<div class="toolbar ctabs"><div class="seg-tabs">${[['todo', 'لم يُراسَل'], ['sent', 'بانتظار الرد'], ['all', 'الكل'], ['later', 'قائمة البحث'], ['edit', 'تعديل'], ['sel', 'المحدّدون']]
+  el.innerHTML = `${cand ? `${ADB}${IMPD}<div class="ctabs"><div class="seg-tabs">${[['todo', 'لم يُراسَل'], ['sent', 'بانتظار الرد'], ['all', 'الكل'], ['later', 'قائمة البحث'], ['edit', 'تعديل'], ['sel', 'المحدّدون']]
     .map(([k, l]) => `<button type="button" data-ctab="${k}" aria-pressed="${A.candTab === k}">${l} (${fmtNum(k === 'sel' ? A.candSel.size : n[k])})</button>`).join('')}</div>
-    <input class="input grow" id="cand-q" type="search" placeholder="ابحث بالاسم أو جزء من الرقم…" value="${esc(A.candQ)}"></div><div id="cand-bulk"></div>` : ''}<div id="pend-list"></div>`;
-  if (cand) { adBoxInit(el, () => viewPending(el, mode)); }
+</div><input class="input cand-q" id="cand-q" type="search" placeholder="ابحث بالاسم أو جزء من الرقم…" value="${esc(A.candQ)}"><div id="cand-bulk"></div>` : ''}<div id="pend-list"></div>`;
+  if (cand) { adBoxInit(el, () => viewPending(el, mode)); bindVq(); }
   if (cand) for (const id of [...A.candSel]) { const r = A.byId.get(id); if (!r || r.status !== 'pending') A.candSel.delete(id); }
   // فهرس الأرقام المنشورة مرة واحدة بدل مسح كل الأنشطة لكل بطاقة
   const byPhone = new Map();
@@ -1880,10 +1903,8 @@ function viewCands(el) {
     csvImportPanel($('#imp-c', box), { forceCand: true, onDone: () => { A.inboxTab = 'cand'; A.candTab = 'todo'; location.hash = 'cands'; } });
   } else if (tab === 'req') viewPending(box, 'req');
   else {
-    const nv = A.listings.filter(needVerify).length;
-    box.innerHTML = `${nv ? `<button type="button" class="btn btn-soft btn-block" id="vq-go" style="margin-bottom:10px">${I('check', 'sm')}توثيق جماعي للبطاقات المنشورة (${fmtNum(nv)})</button>` : ''}<div id="cand-box"></div><details class="hub-help"><summary>${I('info', 'sm')}كيف يعمل المرشحون؟</summary><p>المرشحون أرقام للمراجعة فقط، لا تظهر في الدليل. أرسل رسالة الموافقة ثم اضغط «أرسلتُ الرسالة» لينتقل إلى «بانتظار الرد». وحين يرد صاحب الرقم ابحث عنه بجزء من رقمه، واضغط «وافق — انشر».</p></details>`;
+    box.innerHTML = `<div id="cand-box"></div><details class="hub-help"><summary>${I('info', 'sm')}كيف يعمل المرشحون؟</summary><p>المرشحون أرقام للمراجعة فقط، لا تظهر في الدليل. أرسل رسالة الموافقة ثم اضغط «أرسلتُ الرسالة» لينتقل إلى «بانتظار الرد». وحين يرد صاحب الرقم ابحث عنه بجزء من رقمه، واضغط «وافق — انشر».</p></details>`;
     viewPending($('#cand-box', box), 'cand');
-    const vg = $('#vq-go', box); if (vg) vg.onclick = verifyQueue;
   }
 }
 
