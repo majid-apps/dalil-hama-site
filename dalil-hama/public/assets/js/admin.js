@@ -3299,8 +3299,10 @@ function renderTasbih(el) {
   const isAwf = (d.mosque || 'awf') === 'awf';
   const mname = (mosques.find((m) => m.id === d.mosque) || {}).name || '';
   el.innerHTML = `<div id="ts">
-    ${mosques.length > 1 ? `<div class="panel"><div class="seg-tabs" role="tablist">${mosques.map((m) => `<button type="button" data-ms="${esc(m.id)}" aria-pressed="${m.id === d.mosque}">${esc(m.name.replace(/^جامع /, ''))} (${fmtNum(m.names)})</button>`).join('')}</div>
-      <p class="muted" style="margin:10px 0 0;font-size:13px">لكل مسجد أسماؤه وتنافسه الأسبوعي. العدّاد العام واحد يجمع المساجد كلها${mosques.length ? ` (${mosques.map((m) => `${esc(m.name.replace(/^جامع /, ''))}: ${fmtNum(m.all)}`).join(' · ')})` : ''}.</p></div>` : ''}
+    ${mosques.length > 1 ? `<div class="panel">${mosques.length > 3
+        ? `<select class="input" id="ts-ms" aria-label="المسجد">${mosques.map((m) => `<option value="${esc(m.id)}"${m.id === d.mosque ? ' selected' : ''}>${esc(m.name)} (${fmtNum(m.names)})</option>`).join('')}</select>`
+        : `<div class="seg-tabs" role="tablist">${mosques.map((m) => `<button type="button" data-ms="${esc(m.id)}" aria-pressed="${m.id === d.mosque}">${esc(m.name.replace(/^جامع /, ''))} (${fmtNum(m.names)})</button>`).join('')}</div>`}
+      <p class="muted" style="margin:10px 0 0;font-size:13px">لكل مسجد أسماؤه وتنافسه الأسبوعي (مساجد حملة الفجر تظهر هنا حين يسبّح فيها أحد). العدّاد العام واحد يجمع المساجد كلها${mosques.length <= 3 ? ` (${mosques.map((m) => `${esc(m.name.replace(/^جامع /, ''))}: ${fmtNum(m.all)}`).join(' · ')})` : ''}.</p></div>` : ''}
     <div class="kpis">
       <button class="kpi good" type="button" id="ts-total"><small>العدّاد العام (كل المساجد) ✏️</small><b>${fmtNum(d.total)}</b></button>
       <div class="kpi"><small>مجموع الأسبوع</small><b>${fmtNum(weekSum)}</b></div>
@@ -3341,17 +3343,14 @@ function renderTasbih(el) {
   </div>`;
   const w = $('#ts', el);
   const rows = $('#ts-rows', w);
+  const ms = $('#ts-ms', w);
+  if (ms) ms.onchange = () => tsMosque(ms.value);
   $('#ts-q', w).addEventListener('input', (e) => { TS.q = e.target.value; TS.show = TS_STEP; rows.innerHTML = tsRowsHtml(); });
   w.addEventListener('keydown', (e) => { const r = e.target.closest('.row[data-tn]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); tsNameSheet(r.dataset.tn); } });
   w.addEventListener('click', async (e) => {
     const t = e.target.closest('button, [data-tn], [data-wkgo]');
     if (!t) return;
-    if (t.dataset.ms) {
-      if (t.dataset.ms === TS.mosque) return;
-      TS.mosque = t.dataset.ms; TS.week = null; TS.q = ''; TS.show = TS_STEP; TS.d = null;
-      $('#content').innerHTML = '<p class="muted">جارٍ التحميل…</p>';
-      return tsLoad();
-    }
+    if (t.dataset.ms) return tsMosque(t.dataset.ms);
     if (t.id === 'ts-total') return tsTotalSheet();
     if (t.id === 'ts-reload') return tsLoad();
     if (t.id === 'ts-more') { TS.show += TS_STEP; rows.innerHTML = tsRowsHtml(); return; }
@@ -3387,6 +3386,13 @@ function renderTasbih(el) {
   };
   const tf = $('#ts-file', w);   // لوحة الاستيراد من Firebase لمسجد ابن عوف وحده
   if (tf) tf.onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) tsImport(f); };
+}
+
+function tsMosque(id) {
+  if (id === TS.mosque) return;
+  TS.mosque = id; TS.week = null; TS.q = ''; TS.show = TS_STEP; TS.d = null;
+  $('#content').innerHTML = '<p class="muted">جارٍ التحميل…</p>';
+  return tsLoad();
 }
 
 async function tsMerge(g, into) {

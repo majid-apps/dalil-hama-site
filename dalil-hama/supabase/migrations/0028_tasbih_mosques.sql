@@ -13,10 +13,13 @@
 -- آمنة للإعادة.
 
 create table if not exists tasbih.mosques (
-  id   text primary key check (id ~ '^[a-z]{2,10}$'),
+  id   text primary key,
   name text not null,
   sort smallint not null default 100
 );
+-- معرّف المسجد: 'awf' و'zub' ثابتان، وكل مسجد من الدليل 'd' + رقم نشاطه (يُنشأ تلقائياً، انظر mosque_of)
+alter table tasbih.mosques drop constraint if exists mosques_id_check;
+alter table tasbih.mosques add constraint mosques_id_check check (id ~ '^[a-z][a-z0-9]{1,15}$');
 insert into tasbih.mosques (id, name, sort) values
   ('awf', 'جامع عبد الرحمن بن عوف', 1),
   ('zub', 'جامع الزبير بن العوام', 2)
@@ -57,11 +60,24 @@ create index if not exists weeks_board on tasbih.weeks (week, mosque, n desc);
 drop index if exists tasbih.names_active;
 create index if not exists names_active on tasbih.names (mosque, last_active desc);
 
--- معرّف مسجد صالح (أو null): الفراغ = ابن عوف، وهو افتراض النسخ القديمة من التطبيق
+-- معرّف مسجد صالح (أو null): الفراغ = ابن عوف، وهو افتراض النسخ القديمة من التطبيق.
+-- 'd123' = مسجد الدليل رقم 123 (حملة «فرسان الفجر» تفتح المسبحة بمسجد المنتسب): يُنشأ صفه عند أول طلب من اسم نشاطه المنشور
+-- في الدليل إن كان تصنيفه مسجداً/جامعاً (كما في MOSQUE_CAT بالواجهة)، فلا تنشئ الطلبات العشوائية مساجد وهمية.
 create or replace function tasbih.mosque_of(p text)
-returns text language sql stable as $$
-  select m.id from tasbih.mosques m where m.id = coalesce(nullif(btrim(lower(p)), ''), 'awf')
-$$;
+returns text language plpgsql volatile as $$
+declare
+  k text := coalesce(nullif(btrim(lower(p)), ''), 'awf');
+  nm text;
+begin
+  if exists (select 1 from tasbih.mosques m where m.id = k) then return k; end if;
+  if k !~ '^d[0-9]{1,9}$' then return null; end if;
+  select left(l.name, 80) into nm
+    from public.listings l join public.categories c on c.id = l.category_id
+   where l.id = substr(k, 2)::bigint and l.status = 'approved' and c.name ~ '(^|\s)(مساجد|مسجد|جامع|جوامع)(\s|$)';
+  if nm is null then return null; end if;
+  insert into tasbih.mosques (id, name) values (k, nm) on conflict (id) do nothing;
+  return k;
+end $$;
 
 -- الاسم بعد تحويلات المدير داخل المسجد نفسه
 create or replace function tasbih.resolve(p_mosque text, p text)
@@ -251,7 +267,8 @@ begin
                   'names', (select count(*) from tasbih.names x where x.mosque = m.id),
                   'week', coalesce((select sum(x.n) from tasbih.weeks x where x.week = cw and x.mosque = m.id), 0),
                   'all', coalesce((select sum(t.n) from tasbih.totals t where t.mosque = m.id), 0)) order by m.sort, m.id)
-                  from tasbih.mosques m),
+                  from tasbih.mosques m
+                 where m.sort < 100 or m.id = ms or exists (select 1 from tasbih.names x where x.mosque = m.id)),
     'week', tasbih.week_json(w),
     'current', tasbih.week_json(cw),
     'total', (select c.n from tasbih.counter c where c.id = 1),
@@ -285,9 +302,10 @@ create or replace function public.admin_tasbih_adjust(p_name text, p_delta bigin
                                                       p_total boolean default true, p_mosque text default 'awf')
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare w date := tasbih.week_of();
-        ms text := coalesce(tasbih.mosque_of(p_mosque), 'awf');
+        ms text := tasbih.mosque_of(p_mosque);
 begin
   if not public.is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
+  if ms is null then raise exception 'مسجد غير معروف'; end if;
   if not exists (select 1 from tasbih.names where mosque = ms and name = p_name) then raise exception 'الاسم غير موجود'; end if;
   if coalesce(p_delta, 0) = 0 then return jsonb_build_object('ok', true); end if;
   if p_week then
@@ -306,9 +324,10 @@ end $$;
 create or replace function public.admin_tasbih_rename(p_old text, p_new text, p_mosque text default 'awf')
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare nm text := tasbih.clean_name(p_new);
-        ms text := coalesce(tasbih.mosque_of(p_mosque), 'awf');
+        ms text := tasbih.mosque_of(p_mosque);
 begin
   if not public.is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
+  if ms is null then raise exception 'مسجد غير معروف'; end if;
   if not exists (select 1 from tasbih.names where mosque = ms and name = p_old) then raise exception 'الاسم غير موجود'; end if;
   if nm is null or char_length(nm) > 30 then raise exception 'اسم غير صالح'; end if;
   if nm = p_old then return jsonb_build_object('ok', true, 'name', nm); end if;
@@ -341,9 +360,10 @@ end $$;
 create or replace function public.admin_tasbih_delete(p_name text, p_from_total boolean default false, p_mosque text default 'awf')
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare a bigint;
-        ms text := coalesce(tasbih.mosque_of(p_mosque), 'awf');
+        ms text := tasbih.mosque_of(p_mosque);
 begin
   if not public.is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
+  if ms is null then raise exception 'مسجد غير معروف'; end if;
   select coalesce(max(n), 0) into a from tasbih.totals where mosque = ms and name = p_name;
   delete from tasbih.names where mosque = ms and name = p_name;
   if not found then raise exception 'الاسم غير موجود'; end if;
@@ -354,9 +374,10 @@ end $$;
 -- فكّ ربط الاسم بجهازه: أول جهاز يكتبه بعدها في المسجد نفسه يأخذه (لمن غيّر جواله)
 create or replace function public.admin_tasbih_release(p_name text, p_mosque text default 'awf')
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare ms text := coalesce(tasbih.mosque_of(p_mosque), 'awf');
+declare ms text := tasbih.mosque_of(p_mosque);
 begin
   if not public.is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
+  if ms is null then raise exception 'مسجد غير معروف'; end if;
   update tasbih.names set device = null where mosque = ms and name = p_name;
   if not found then raise exception 'الاسم غير موجود'; end if;
   return jsonb_build_object('ok', true);

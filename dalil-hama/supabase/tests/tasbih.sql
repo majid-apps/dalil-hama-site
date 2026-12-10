@@ -271,19 +271,40 @@ select tt.ok(public.tasbih_sync('dev_zzzzzz1', 'علي', '[]', false, 'zub') -> 
 -- Firebase نسخة احتياطية لأسماء كل المساجد (بالاسم وحده) وللعدّاد العام
 select tt.ok((select todo from tasbih.fb_mirror where k = 'week:' || tasbih.fb_week_key(tasbih.week_of()) || ':علي') >= 45, 'اسم الزبير يُنسخ إلى Firebase');
 select tt.ok((select todo from tasbih.fb_mirror where k = 'total') >= 45, 'والعدّاد العام يصل totalCount');
+-- مساجد الدليل (حملة الفجر): 'd' + رقم النشاط المنشور المصنَّف مسجداً يُنشأ عند أول طلب
+reset role;
+insert into public.categories (name) values ('مساجد') on conflict (name) do nothing;
+insert into public.categories (name) values ('صيدليات') on conflict (name) do nothing;
+insert into public.listings (id, name, category_id, status) values
+  (900001, 'جامع النور', (select id from public.categories where name = 'مساجد'), 'approved'),
+  (900002, 'صيدلية الشفاء', (select id from public.categories where name = 'صيدليات'), 'approved'),
+  (900003, 'جامع قيد المراجعة', (select id from public.categories where name = 'مساجد'), 'pending');
+select tt.ok(public.tasbih_claim('dev_dirm001', 'سارة', 'd900001') = '{"ok": true, "name": "سارة", "mosque": "d900001"}', 'مسجد من الدليل يُنشأ عند أول طلب');
+select tt.ok((select name from tasbih.mosques where id = 'd900001') = 'جامع النور', 'باسمه من الدليل');
+select tt.ok(public.tasbih_claim('dev_dirm001', 'سارة', 'd900002') ->> 'error' = 'mosque', 'نشاط ليس مسجداً يُرفض');
+select tt.ok(public.tasbih_claim('dev_dirm001', 'سارة', 'd900003') ->> 'error' = 'mosque', 'ولا غير المنشور');
+select tt.ok(public.tasbih_claim('dev_dirm001', 'سارة', 'd999999') ->> 'error' = 'mosque', 'ولا غير الموجود');
+select tt.ok(public.tasbih_claim('dev_dirm001', 'سارة', 'D1; drop') ->> 'error' = 'mosque', 'ولا معرّف مشوّه');
+create temp table dm as select (select n from tasbih.counter) as c0;
+select public.tasbih_sync('dev_dirm001', 'سارة', '[{"id":"d-1","n":9}]', true, 'd900001');
+select tt.ok((select n from tasbih.counter) = (select c0 from dm) + 9, 'تسبيحه في العدّاد العام');
+select tt.ok(public.tasbih_sync('dev_dirm001', 'سارة', '[]', true, 'd900001') -> 'board' = '[["سارة", 9]]', 'تنافسه داخل مسجده');
+select tt.ok(not (public.tasbih_sync('dev_zzzzzz1', 'علي', '[]', true, 'zub') -> 'board') @> '[["سارة", 9]]', 'ولا يظهر في مسجد آخر');
 -- المدير
 set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 set role authenticated;
 insert into tt.v select 'mo1', public.admin_tasbih_overview(null, 'zub');
 select tt.ok(j ->> 'mosque' = 'zub' and jsonb_array_length(j -> 'names') = 2 and j -> 'names' -> 0 ->> 'name' = 'علي'
-             and (j -> 'names' -> 0 ->> 'week')::bigint = 45 and jsonb_array_length(j -> 'mosques') = 2
+             and (j -> 'names' -> 0 ->> 'week')::bigint = 45 and jsonb_array_length(j -> 'mosques') = 3
              and (j -> 'weeks' -> 0 ->> 'sum')::bigint = 45, 'نظرة على الزبير') from tt.v where k = 'mo1';
 select tt.ok((public.admin_tasbih_overview() ->> 'mosque') = 'awf' and (public.admin_tasbih_overview() -> 'names') @> '[{"name":"علي"}]'
              and not (public.admin_tasbih_overview() -> 'names') @> '[{"name":"نشط"}]', 'الافتراضي ابن عوف');
 select tt.ok((public.admin_tasbih_overview(null, 'zub') -> 'mosques' -> 1 ->> 'all')::bigint = 45, 'مجموع الزبير في قائمة المساجد');
+do $$ begin perform public.admin_tasbih_delete('x', false, 'nope'); raise exception 'FAIL: مسجد غير معروف قُبل'; exception when raise_exception then
+  if sqlerrm like 'FAIL%' then raise; end if; raise notice 'ok: مسجد غير معروف يرفضه المدير'; end $$;
 select public.admin_tasbih_adjust('علي', 5, true, true, true, 'zub');
 select tt.ok((select n from tt.totals where mosque = 'zub' and name = 'علي') = 50 and (select n from tt.totals where mosque = 'awf' and name = 'علي') is distinct from 50
-             and (select n from tt.counter) = (select c from m0) + 50, 'الإضافة من الإدارة في مسجدها والعدّاد العام');
+             and (select n from tt.counter) = (select c from m0) + 59, 'الإضافة من الإدارة في مسجدها والعدّاد العام');
 select public.admin_tasbih_rename('علي', 'علي الزبيري', 'zub');
 select tt.ok(exists (select 1 from tt.names where mosque = 'zub' and name = 'علي الزبيري') and exists (select 1 from tt.names where mosque = 'awf' and name = 'علي'), 'تغيير الاسم داخل مسجده فقط');
 select tt.ok(public.tasbih_sync('dev_zzzzzz1', 'علي', '[]', false, 'zub') #>> '{me,name}' = 'علي الزبيري'
@@ -294,9 +315,9 @@ select tt.ok((select device from tt.names where mosque = 'zub' and name = 'عل�
 do $$ begin perform public.admin_tasbih_delete('علي', false, 'zub'); raise exception 'FAIL: حذف اسماً ليس في الزبير'; exception when raise_exception then
   if sqlerrm like 'FAIL%' then raise; end if; raise notice 'ok: الحذف لا يتجاوز المسجد'; end $$;
 select public.admin_tasbih_delete('علي الزبيري', true, 'zub');
-select tt.ok((select n from tt.counter) = (select c from m0) and exists (select 1 from tt.names where mosque = 'awf' and name = 'علي'), 'حذف اسم الزبير بخصمه من العدّاد العام، وابن عوف سليم');
+select tt.ok((select n from tt.counter) = (select c from m0) + 9 and exists (select 1 from tt.names where mosque = 'awf' and name = 'علي'), 'حذف اسم الزبير بخصمه من العدّاد العام، وابن عوف سليم');
 insert into tt.v select 'mo2', public.admin_tasbih_export();
-select tt.ok(jsonb_array_length(j -> 'mosques') = 2 and j #>> '{names,0,mosque}' is not null, 'التصدير فيه المساجد') from tt.v where k = 'mo2';
+select tt.ok(jsonb_array_length(j -> 'mosques') = 3 and j #>> '{names,0,mosque}' is not null, 'التصدير فيه المساجد') from tt.v where k = 'mo2';
 reset role;
 
 -- ───── حد المعدل ─────
