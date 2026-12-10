@@ -1013,6 +1013,7 @@ const VERIFY_MSG = (r, ph) => {
 };
 /** سجلّ محلي بما فُتح له واتساب من «توثيق جماعي» {المعرّف: التاريخ}: يُكتب لحظة الضغط قبل أي طلب شبكة؛ لأن الجوال يجمّد الصفحة أو يغلقها عند الانتقال إلى واتساب فيضيع الطلب فتعود البطاقة وتُرسَل مرة ثانية ويبدأ العدّ من الصفر */
 const VQ_KEY = 'dh:vq-sent';
+const VQ_FIRST = [1, 6, 7];
 const vqLoad = () => { try { return JSON.parse(localStorage.getItem(VQ_KEY)) || {}; } catch { return {}; } };
 const vqSave = (m) => { try { localStorage.setItem(VQ_KEY, JSON.stringify(m)); } catch { /* ignore */ } };
 const vqMarked = (r) => (r.admin_note || '').includes(VERIFY_MARK);
@@ -1039,7 +1040,12 @@ async function verifyQueue() {
     const st = await rest('listing_stats?select=listing_id,views,calls,whatsapp&order=calls.desc,whatsapp.desc,views.desc&limit=1000');
     st.forEach((x, i) => rank.set(x.listing_id, i));
   } catch { /* بلا ترتيب: الأحدث أولاً */ }
-  const queue = A.listings.filter((r) => needVerify(r) && !local[r.id]).sort((a, b) => (rank.get(a.id) ?? 1e6) - (rank.get(b.id) ?? 1e6) || b.id - a.id);
+  // البداية بطلب مجيد (أهله أول من يُراسَل): البطاقات 1 و6 و7 بهذا الترتيب (6 تُعاد ولو سبق طلبها ما لم يُطلب اليوم)، ثم كل اسم فيه «شعيرة»، ثم البقية بترتيب التواصل
+  const today = new Date().toISOString().slice(0, 10);
+  const first = (r) => VQ_FIRST.indexOf(r.id);
+  const fam = (r) => (r.name || '').includes('شعيرة') ? 0 : 1;
+  const queue = A.listings.filter((r) => !local[r.id] && (needVerify(r) || (first(r) >= 0 && r.status === 'approved' && !r.verified && (r.phones || []).some(isMobile) && !(r.admin_note || '').includes(`${VERIFY_MARK} ${today}`))))
+    .sort((a, b) => (first(a) < 0 ? 99 : first(a)) - (first(b) < 0 ? 99 : first(b)) || fam(a) - fam(b) || (rank.get(a.id) ?? 1e6) - (rank.get(b.id) ?? 1e6) || b.id - a.id);
   let i = 0;
   let done = 0;
   const total = () => A.listings.filter(vqMarked).length;
