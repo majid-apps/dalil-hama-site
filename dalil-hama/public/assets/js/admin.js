@@ -1014,6 +1014,8 @@ const VERIFY_MSG = (r, ph) => {
 /** سجلّ محلي بما فُتح له واتساب من «توثيق جماعي» {المعرّف: التاريخ}: يُكتب لحظة الضغط قبل أي طلب شبكة؛ لأن الجوال يجمّد الصفحة أو يغلقها عند الانتقال إلى واتساب فيضيع الطلب فتعود البطاقة وتُرسَل مرة ثانية ويبدأ العدّ من الصفر */
 const VQ_KEY = 'dh:vq-sent';
 const VQ_FIRST = [1, 6, 7];
+/** تُوضع مباشرة بعد البطاقة 1011235 (د. عدنان شعيرة) بهذا الترتيب: د. شذا شعيرة ثم مختبرات البرج (د. معتز شعيرة) */
+const VQ_AFTER = { base: 1011235, ids: [1026, 1034] };
 const vqLoad = () => { try { return JSON.parse(localStorage.getItem(VQ_KEY)) || {}; } catch { return {}; } };
 const vqSave = (m) => { try { localStorage.setItem(VQ_KEY, JSON.stringify(m)); } catch { /* ignore */ } };
 const vqMarked = (r) => (r.admin_note || '').includes(VERIFY_MARK);
@@ -1043,9 +1045,10 @@ async function verifyQueue() {
   // البداية بطلب مجيد (أهله أول من يُراسَل): البطاقات 1 و6 و7 بهذا الترتيب (6 تُعاد ولو سبق طلبها ما لم يُطلب اليوم)، ثم كل اسم فيه «شعيرة»، ثم البقية بترتيب التواصل
   const today = new Date().toISOString().slice(0, 10);
   const first = (r) => VQ_FIRST.indexOf(r.id);
-  const fam = (r) => (r.name || '').includes('شعيرة') ? 0 : 1;
+  const fam = (r) => (r.name || '').includes('شعيرة') || VQ_AFTER.ids.includes(r.id) ? 0 : 1;
+  const rk = (r) => { const k = VQ_AFTER.ids.indexOf(r.id); return k >= 0 ? (rank.get(VQ_AFTER.base) ?? 1e6) + 0.1 * (k + 1) : (rank.get(r.id) ?? 1e6); };
   const queue = A.listings.filter((r) => !local[r.id] && (needVerify(r) || (first(r) >= 0 && r.status === 'approved' && !r.verified && (r.phones || []).some(isMobile) && !(r.admin_note || '').includes(`${VERIFY_MARK} ${today}`))))
-    .sort((a, b) => (first(a) < 0 ? 99 : first(a)) - (first(b) < 0 ? 99 : first(b)) || fam(a) - fam(b) || (rank.get(a.id) ?? 1e6) - (rank.get(b.id) ?? 1e6) || b.id - a.id);
+    .sort((a, b) => (first(a) < 0 ? 99 : first(a)) - (first(b) < 0 ? 99 : first(b)) || fam(a) - fam(b) || rk(a) - rk(b) || b.id - a.id);
   let i = 0;
   let done = 0;
   const total = () => A.listings.filter(vqMarked).length;
