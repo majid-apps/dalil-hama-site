@@ -1011,29 +1011,59 @@ const VERIFY_MSG = (r, ph) => {
     + `*دليل حماة «بين يديك»* دليل خدمي لحماة ونواحيها${k ? ` فيه أكثر من ${fmtNum(k)} ألف نشاط` : ''}: لتسهيل البحث والاتصال بلمسة واحدة.\n`
     + `${location.origin}\n\nنشكر لكم حسن تعاونكم، ونتمنى لكم دوام التوفيق وسعة الرزق 🌹🤍`;
 };
+/** سجلّ محلي بما فُتح له واتساب من «توثيق جماعي» {المعرّف: التاريخ}: يُكتب لحظة الضغط قبل أي طلب شبكة؛ لأن الجوال يجمّد الصفحة أو يغلقها عند الانتقال إلى واتساب فيضيع الطلب فتعود البطاقة وتُرسَل مرة ثانية ويبدأ العدّ من الصفر */
+const VQ_KEY = 'dh:vq-sent';
+const VQ_FIRST = [1, 6, 7];
+const vqLoad = () => { try { return JSON.parse(localStorage.getItem(VQ_KEY)) || {}; } catch { return {}; } };
+const vqSave = (m) => { try { localStorage.setItem(VQ_KEY, JSON.stringify(m)); } catch { /* ignore */ } };
+const vqMarked = (r) => (r.admin_note || '').includes(VERIFY_MARK);
 const needVerify = (r) => r.status === 'approved' && !r.verified && !isSent(r) && (r.phones || []).some(isMobile);
 async function verifyQueue() {
   const sh = openSheet('توثيق جماعي', '<div id="vq"><p class="muted">جارٍ الترتيب حسب التواصل…</p></div>');
+  // ما سُجّل محلياً ولم يصل إلى القاعدة (الصفحة أُغلقت قبل الطلب): نكتبه الآن ثم نكمل
+  const local = vqLoad();
+  const lost = Object.keys(local).map(Number).filter((id) => { const r = A.byId.get(id); return r && !vqMarked(r); });
+  if (lost.length) {
+    try {
+      const rows = await rest(`listings?select=id,admin_note&id=in.(${lost.join(',')})`);
+      for (const x of rows) {
+        const r = A.byId.get(x.id);
+        if (vqMarked(x)) { if (r) r.admin_note = x.admin_note; continue; }
+        const note = `${x.admin_note ? `${x.admin_note}\n` : ''}${VERIFY_MARK} ${local[x.id] || new Date().toISOString().slice(0, 10)}`;
+        const [row] = await rest(`listings?id=eq.${x.id}`, { method: 'PATCH', body: { admin_note: note }, headers: rep });
+        upsertLocal(row);
+      }
+    } catch { /* نبقي السجلّ المحلي ونعيد المحاولة في المرة القادمة */ }
+  }
   const rank = new Map();
   try {
     const st = await rest('listing_stats?select=listing_id,views,calls,whatsapp&order=calls.desc,whatsapp.desc,views.desc&limit=1000');
     st.forEach((x, i) => rank.set(x.listing_id, i));
   } catch { /* بلا ترتيب: الأحدث أولاً */ }
-  const queue = A.listings.filter(needVerify).sort((a, b) => (rank.get(a.id) ?? 1e6) - (rank.get(b.id) ?? 1e6) || b.id - a.id);
+  // البداية بطلب مجيد (أهله أول من يُراسَل): البطاقات 1 و6 و7 بهذا الترتيب (6 تُعاد ولو سبق طلبها ما لم يُطلب اليوم)، ثم كل اسم فيه «شعيرة»، ثم البقية بترتيب التواصل
+  const today = new Date().toISOString().slice(0, 10);
+  const first = (r) => VQ_FIRST.indexOf(r.id);
+  const fam = (r) => (r.name || '').includes('شعيرة') ? 0 : 1;
+  const queue = A.listings.filter((r) => !local[r.id] && (needVerify(r) || (first(r) >= 0 && r.status === 'approved' && !r.verified && (r.phones || []).some(isMobile) && !(r.admin_note || '').includes(`${VERIFY_MARK} ${today}`))))
+    .sort((a, b) => (first(a) < 0 ? 99 : first(a)) - (first(b) < 0 ? 99 : first(b)) || fam(a) - fam(b) || (rank.get(a.id) ?? 1e6) - (rank.get(b.id) ?? 1e6) || b.id - a.id);
   let i = 0;
   let done = 0;
+  const total = () => A.listings.filter(vqMarked).length;
   const mark = (r) => {
-    const note = `${r.admin_note ? `${r.admin_note}\n` : ''}${VERIFY_MARK} ${new Date().toISOString().slice(0, 10)}`;
+    const day = new Date().toISOString().slice(0, 10);
+    local[r.id] = day; vqSave(local); // أولاً وبلا انتظار
+    const note = `${r.admin_note ? `${r.admin_note}\n` : ''}${VERIFY_MARK} ${day}`;
     rest(`listings?id=eq.${r.id}`, { method: 'PATCH', body: { admin_note: note }, headers: rep, keepalive: true })
-      .then(([row]) => { upsertLocal(row); renderNavCounts(); }).catch((err) => toast(errMsg(err), true));
+      .then(([row]) => { upsertLocal(row); delete local[r.id]; vqSave(local); renderNavCounts(); }).catch((err) => toast(errMsg(err), true));
   };
   const show = () => {
     const box = sh.querySelector('#vq');
+    auth.token().catch(() => {}); // تجديد الجلسة مسبقاً كي يخرج الطلب لحظة الضغط (التجديد بعد الضغط يضيع بانتقال الصفحة إلى واتساب)
     if (!box) return;
     if (i >= queue.length) { box.innerHTML = `<div class="empty"><div class="big">✅</div><h3>انتهت القائمة</h3><p>أُرسلت ${fmtNum(done)} رسالة توثيق.</p></div><button class="btn btn-primary btn-block" id="vq-done">تم</button>`; box.querySelector('#vq-done').onclick = () => { closeSheet(); route(); }; return; }
     const r = queue[i];
     const mob = r.phones.find(isMobile);
-    box.innerHTML = `<p class="muted" style="margin-top:0">${fmtNum(i + 1)} من ${fmtNum(queue.length)} · أُرسلت ${fmtNum(done)}</p>
+    box.innerHTML = `<p class="muted" style="margin-top:0">${fmtNum(i + 1)} من ${fmtNum(queue.length)} · أُرسلت في هذه الجلسة ${fmtNum(done)} · المجموع ${fmtNum(total() + Object.keys(local).filter((id) => !vqMarked(A.byId.get(Number(id)) || {})).length)}</p>
       <div class="req"><h3 style="margin:0 0 4px">${esc(r.name)}</h3><div class="muted"><bdi dir="ltr">${esc(mob)}</bdi> · ${esc(catName(r.category_id))}${r.area ? ` · ${esc(r.area)}` : ''} · #${r.id}</div></div>
       <div class="ops mt"><a class="btn btn-wa btn-lg grow" id="vq-open" href="${waHref(mob, VERIFY_MSG(r, mob))}" target="_blank" rel="noopener">${I('wa', 'sm')}فتح واتساب وإرسال</a>
       <button class="btn btn-soft" id="vq-skip">تخطّي</button></div>
