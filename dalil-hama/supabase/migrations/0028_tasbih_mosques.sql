@@ -7,7 +7,8 @@
 -- لشخصين مختلفين، ولكل مسجد أسبوعه وأوائله. العدّاد tasbih.counter صف واحد للجميع كما كان.
 -- كل ما كان قبل هذا (207 أسماء ابن عوف) يصير mosque = 'awf' تلقائياً، وسلوك التطبيق الحالي لا يتغير:
 -- tasbih_sync وtasbih_claim يأخذان p_mosque الاختياري وافتراضه 'awf'، فالنسخ المنشورة من تطبيق ابن عوف تعمل كما هي.
--- Firebase (النسخة الاحتياطية) لمسجد ابن عوف وحده؛ ما يُسبَّح في غيره يصل إليه في totalCount فقط ليبقى العدّاد العام مطابقاً.
+-- Firebase (النسخة الاحتياطية) يحفظ أسماء كل المساجد وعدّاداتها بالاسم وحده (لا يهم من أي مسجد وصلت)، والعدّاد العام يجمعها؛
+-- أما السحب منه والاستيراد فلمسجد ابن عوف (النسخ القديمة من التطبيق تكتب فيه) ولا يمسّ غيره.
 -- الإدارة: دوال admin_tasbih_* تأخذ p_mosque (الافتراضي 'awf')، وشاشة «المسبحة» فيها اختيار المسجد.
 -- آمنة للإعادة.
 
@@ -170,11 +171,9 @@ begin
       if added > 0 then
         update tasbih.counter c set n = c.n + added where c.id = 1;   -- العدّاد العام: مجموع كل المساجد
         update tasbih.names set last_active = now() where mosque = ms and name = nm;
-        if ms = 'awf' then
-          perform tasbih.fb_queue(w, nm, added, madd);   -- نسخة احتياطية في Firebase (الأمر tasbih-sync)
-        else
-          perform tasbih.fb_queue(w, null, added, 0);    -- مسجد آخر: يصل Firebase في totalCount وحده، بلا اسم ولا أسبوع
-        end if;
+        -- نسخة احتياطية في Firebase (الأمر tasbih-sync) لأسماء كل المساجد: مفاتيح Firebase بالاسم وحده فيجتمع
+        -- الاسم المشترك بين مسجدين في مفتاح واحد (قرار مجيد: المهم الأسماء ولا يهم من أي مسجد وصلت). الأصل عندنا بالمسجد.
+        perform tasbih.fb_queue(w, nm, added, madd);
       end if;
       if random() < 0.01 then delete from tasbih.ops where at < now() - interval '60 days'; end if;
     end if;

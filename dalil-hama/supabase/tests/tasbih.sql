@@ -268,9 +268,9 @@ select tt.ok(public.tasbih_sync('dev_awfm001', 'علي', '[{"id":"z-3","n":5}]',
              or public.tasbih_sync('dev_awfm001', 'علي', '[{"id":"z-3","n":5}]', false, 'zub') ->> 'claim' = 'true', 'جهاز ابن عوف لا يكتب باسم الزبير');
 insert into tasbih.names (mosque, name, last_active) values ('zub', 'نشط', now()), ('awf', 'نشط2', now());
 select tt.ok(public.tasbih_sync('dev_zzzzzz1', 'علي', '[]', false, 'zub') -> 'active' = '["نشط"]', '«يصلي الآن» داخل المسجد نفسه');
--- Firebase: ما يُسبَّح في الزبير يصل totalCount وحده، لا اسماء ولا أسابيع
-select tt.ok(not exists (select 1 from tasbih.fb_mirror where k like '%زبير%' or (k like 'week:%' and k like '%:علي' and todo = 45)), 'لا أسماء الزبير في Firebase');
-select tt.ok((select todo from tasbih.fb_mirror where k = 'total') >= 45, 'لكن العدّاد العام يصل totalCount');
+-- Firebase نسخة احتياطية لأسماء كل المساجد (بالاسم وحده) وللعدّاد العام
+select tt.ok((select todo from tasbih.fb_mirror where k = 'week:' || tasbih.fb_week_key(tasbih.week_of()) || ':علي') >= 45, 'اسم الزبير يُنسخ إلى Firebase');
+select tt.ok((select todo from tasbih.fb_mirror where k = 'total') >= 45, 'والعدّاد العام يصل totalCount');
 -- المدير
 set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 set role authenticated;
