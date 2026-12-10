@@ -66,9 +66,9 @@ select tt.ok((j #>> '{week,end}')::date = (j #>> '{week,start}')::date + 6, 'و�
 select tt.ok(j -> 'me' = 'null'::jsonb and j -> 'board' = 'null'::jsonb and j -> 'claim' = 'false'::jsonb and (j ->> 'total')::bigint = 0, 'نداء فارغ') from tt.v where k = 'r0';
 select tt.ok(abs((j ->> 'now')::bigint - floor(extract(epoch from clock_timestamp()) * 1000)) < 60000, 'now بالملي ثانية') from tt.v where k = 'r0';
 
-select tt.ok(public.tasbih_claim('dev_aaaaaa1', 'أحمد') = '{"ok": true, "name": "أحمد"}', 'تسجيل اسم جديد');
+select tt.ok(public.tasbih_claim('dev_aaaaaa1', 'أحمد') = '{"ok": true, "name": "أحمد", "mosque": "awf"}', 'تسجيل اسم جديد');
 select tt.ok(public.tasbih_sync() -> 'active' = '[]', 'التسجيل وحده لا يجعل الاسم نشطاً');
-select tt.ok(public.tasbih_claim('dev_aaaaaa1', E'أحمد\u200B') = '{"ok": true, "name": "أحمد"}', 'الجهاز نفسه يعيد تسجيله (ولو بمحرف خفي)');
+select tt.ok(public.tasbih_claim('dev_aaaaaa1', E'أحمد\u200B') = '{"ok": true, "name": "أحمد", "mosque": "awf"}', 'الجهاز نفسه يعيد تسجيله (ولو بمحرف خفي)');
 select tt.ok(public.tasbih_claim('dev_bbbbbb2', 'أحمد') ->> 'error' = 'taken', 'جهاز آخر: الاسم محجوز');
 select tt.ok(public.tasbih_claim('x', 'خالد') ->> 'error' = 'device', 'جهاز غير صالح');
 select tt.ok(public.tasbih_claim('dev_bbbbbb2', ' ') ->> 'error' = 'name', 'اسم فارغ');
@@ -177,7 +177,7 @@ select tt.ok(j -> 'renamed' = 'true' and j -> 'me' @> '{"name":"سعيد أحم�
 select tt.ok(not exists (select 1 from tt.names where name = 'سعيد'), 'ولا يعيد إنشاء القديم');
 insert into tt.v select 'rn2', public.tasbih_sync('dev_dddddd4', 'كثير', '[{"id":"rn2","n":1}]');
 select tt.ok(j -> 'renamed' = 'true' and j #> '{me,own}' = 'false' and j -> 'bad' = '[{"id":"rn2","why":"owner"}]', 'المضموم من جوال آخر: الاسم لجهاز الهدف') from tt.v where k = 'rn2';
-select tt.ok(public.tasbih_claim('dev_cccccc3', 'كثير') = '{"ok": true, "name": "سعيد أحمد"}', 'تسجيل اسم محوَّل يعطي الجديد');
+select tt.ok(public.tasbih_claim('dev_cccccc3', 'كثير') = '{"ok": true, "name": "سعيد أحمد", "mosque": "awf"}', 'تسجيل اسم محوَّل يعطي الجديد');
 select tt.ok(public.tasbih_claim('dev_dddddd4', 'كثير') ->> 'error' = 'taken' and not exists (select 1 from tt.names where name = 'كثير'), 'ولا يُنشئ القديم لجهاز آخر');
 select tt.ok(public.tasbih_sync('dev_bbbbbb2', 'أحمد') -> 'renamed' = 'false', 'الاسم العادي: renamed=false');
 select tt.ok(public.admin_tasbih_rename('سعيد أحمد', 'سعيد') @> '{"merged":false}', 'رجوع إلى الاسم القديم');
@@ -187,7 +187,7 @@ select public.admin_tasbih_rename('سعيد', 'سعيد أحمد');
 
 select public.admin_tasbih_release('أحمد');
 reset role;
-select tt.ok(public.tasbih_claim('dev_bbbbbb2', 'أحمد') = '{"ok": true, "name": "أحمد"}', 'بعد التحرير يأخذه الجهاز الجديد');
+select tt.ok(public.tasbih_claim('dev_bbbbbb2', 'أحمد') = '{"ok": true, "name": "أحمد", "mosque": "awf"}', 'بعد التحرير يأخذه الجهاز الجديد');
 select tt.ok(public.tasbih_sync('dev_aaaaaa1', 'أحمد') #> '{me,own}' = 'false', 'والجهاز القديم لم يعد مالكاً');
 set role authenticated;
 
@@ -238,6 +238,65 @@ select tt.ok(jsonb_array_length(j -> 'names') = (select count(*) from tt.names) 
              and (j ->> 'counter')::bigint = (select n from tt.counter) and j -> 'settings' ? 'manual_week'
              and j -> 'renamed' @> '[{"old":"يوسف","new":"يوسف أحمد"}]' and jsonb_array_length(j -> 'fb_base') > 0
              and j #>> '{names,0,device}' is not null and not (j ? 'ops'), 'التصدير للنسخة الكاملة') from tt.v where k = 'x1';
+reset role;
+
+-- ───── المساجد (0028): أسماء وأسابيع لكل مسجد، والعدّاد العام واحد ─────
+delete from tasbih.hits;
+update private.rate_limits set max_hits = 30000 where kind = 'tasbih';
+update private.rate_limits set max_hits = 120 where kind = 'tasbih_claim';
+select public.tasbih_claim('dev_awfm001', 'علي');
+select public.tasbih_sync('dev_awfm001', 'علي', '[{"id":"a-1","n":7}]');
+create temp table m0 as select (select n from tasbih.counter) as c,
+  (select coalesce(sum(n), 0) from tasbih.weeks where mosque = 'awf') as awf_week;
+grant select on m0 to authenticated;
+-- اسم «علي» موجود في ابن عوف لجهاز dev_awfm001؛ جهاز آخر يأخذ الاسم نفسه في الزبير
+select tt.ok(public.tasbih_claim('dev_zzzzzz1', 'علي', 'zub') = '{"ok": true, "name": "علي", "mosque": "zub"}', 'الاسم نفسه يسجَّل في مسجد آخر لجهاز آخر');
+select tt.ok(public.tasbih_claim('dev_zzzzzz2', 'علي', 'zub') ->> 'error' = 'taken', 'وفي المسجد نفسه محجوز');
+select tt.ok(public.tasbih_claim('dev_zzzzzz1', 'x', 'nope') ->> 'error' = 'mosque', 'مسجد غير معروف يُرفض');
+select tt.ok(public.tasbih_sync('dev_zzzzzz1', 'علي', '[]', false, 'nope') ->> 'error' = 'mosque', 'ومثله في المزامنة');
+select tt.ok(public.tasbih_claim('dev_awfm001', 'علي') ->> 'mosque' = 'awf', 'بلا p_mosque: ابن عوف (النسخ القديمة)');
+select tt.ok((public.tasbih_sync('dev_zzzzzz1', 'علي', '[{"id":"z-1","n":40}]', true, 'zub') #>> '{me,week}')::bigint = 40, 'تسبيح في الزبير');
+select tt.ok((public.tasbih_sync('dev_zzzzzz1', 'علي', '[{"id":"z-2","n":5}]', false, 'zub') ->> 'total')::bigint = (select c from m0) + 45,
+             'العدّاد العام يجمع المسجدين');
+select tt.ok((public.tasbih_sync('dev_awfm001', 'علي', '[]', false) ->> 'total')::bigint = (select c from m0) + 45, 'ابن عوف يرى العدّاد العام نفسه');
+select tt.ok((select awf_week from m0) = (select coalesce(sum(n), 0) from tasbih.weeks where mosque = 'awf'), 'أسبوع ابن عوف لم يتغير بتسبيح الزبير');
+select tt.ok(public.tasbih_sync('dev_zzzzzz1', 'علي', '[]', true, 'zub') -> 'board' = '[["علي", 45]]', 'قائمة الأوائل في الزبير: أهله فقط');
+select tt.ok(not (public.tasbih_sync('dev_awfm001', 'علي', '[]', true) -> 'board') @> '[["علي", 45]]', 'وقائمة ابن عوف بلا أرقام الزبير');
+select tt.ok((public.tasbih_sync('dev_zzzzzz1', 'علي', '[]', false, 'zub') #>> '{me,all}')::bigint = 45
+             and (public.tasbih_sync('dev_awfm001', 'علي', '[]', false) #>> '{me,all}')::bigint <> 45, 'الإجمالي لكل اسم في مسجده');
+select tt.ok(public.tasbih_sync('dev_awfm001', 'علي', '[{"id":"z-3","n":5}]', false, 'zub') -> 'bad' = '[{"id":"z-3","why":"owner"}]'
+             or public.tasbih_sync('dev_awfm001', 'علي', '[{"id":"z-3","n":5}]', false, 'zub') ->> 'claim' = 'true', 'جهاز ابن عوف لا يكتب باسم الزبير');
+insert into tasbih.names (mosque, name, last_active) values ('zub', 'نشط', now()), ('awf', 'نشط2', now());
+select tt.ok(public.tasbih_sync('dev_zzzzzz1', 'علي', '[]', false, 'zub') -> 'active' = '["نشط"]', '«يصلي الآن» داخل المسجد نفسه');
+-- Firebase: ما يُسبَّح في الزبير يصل totalCount وحده، لا اسماء ولا أسابيع
+select tt.ok(not exists (select 1 from tasbih.fb_mirror where k like '%زبير%' or (k like 'week:%' and k like '%:علي' and todo = 45)), 'لا أسماء الزبير في Firebase');
+select tt.ok((select todo from tasbih.fb_mirror where k = 'total') >= 45, 'لكن العدّاد العام يصل totalCount');
+-- المدير
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+set role authenticated;
+insert into tt.v select 'mo1', public.admin_tasbih_overview(null, 'zub');
+select tt.ok(j ->> 'mosque' = 'zub' and jsonb_array_length(j -> 'names') = 2 and j -> 'names' -> 0 ->> 'name' = 'علي'
+             and (j -> 'names' -> 0 ->> 'week')::bigint = 45 and jsonb_array_length(j -> 'mosques') = 2
+             and (j -> 'weeks' -> 0 ->> 'sum')::bigint = 45, 'نظرة على الزبير') from tt.v where k = 'mo1';
+select tt.ok((public.admin_tasbih_overview() ->> 'mosque') = 'awf' and (public.admin_tasbih_overview() -> 'names') @> '[{"name":"علي"}]'
+             and not (public.admin_tasbih_overview() -> 'names') @> '[{"name":"نشط"}]', 'الافتراضي ابن عوف');
+select tt.ok((public.admin_tasbih_overview(null, 'zub') -> 'mosques' -> 1 ->> 'all')::bigint = 45, 'مجموع الزبير في قائمة المساجد');
+select public.admin_tasbih_adjust('علي', 5, true, true, true, 'zub');
+select tt.ok((select n from tt.totals where mosque = 'zub' and name = 'علي') = 50 and (select n from tt.totals where mosque = 'awf' and name = 'علي') is distinct from 50
+             and (select n from tt.counter) = (select c from m0) + 50, 'الإضافة من الإدارة في مسجدها والعدّاد العام');
+select public.admin_tasbih_rename('علي', 'علي الزبيري', 'zub');
+select tt.ok(exists (select 1 from tt.names where mosque = 'zub' and name = 'علي الزبيري') and exists (select 1 from tt.names where mosque = 'awf' and name = 'علي'), 'تغيير الاسم داخل مسجده فقط');
+select tt.ok(public.tasbih_sync('dev_zzzzzz1', 'علي', '[]', false, 'zub') #>> '{me,name}' = 'علي الزبيري'
+             and public.tasbih_sync('dev_zzzzzz1', 'علي', '[]', false, 'zub') ->> 'renamed' = 'true', 'جوال الزبير يتبع الاسم الجديد');
+select tt.ok(public.tasbih_sync('dev_awfm001', 'علي', '[]', false) ->> 'renamed' = 'false', 'ولا يتأثر اسم ابن عوف');
+select public.admin_tasbih_release('علي الزبيري', 'zub');
+select tt.ok((select device from tt.names where mosque = 'zub' and name = 'علي الزبيري') is null and (select device from tt.names where mosque = 'awf' and name = 'علي') is not null, 'فكّ الربط في مسجده');
+do $$ begin perform public.admin_tasbih_delete('علي', false, 'zub'); raise exception 'FAIL: حذف اسماً ليس في الزبير'; exception when raise_exception then
+  if sqlerrm like 'FAIL%' then raise; end if; raise notice 'ok: الحذف لا يتجاوز المسجد'; end $$;
+select public.admin_tasbih_delete('علي الزبيري', true, 'zub');
+select tt.ok((select n from tt.counter) = (select c from m0) and exists (select 1 from tt.names where mosque = 'awf' and name = 'علي'), 'حذف اسم الزبير بخصمه من العدّاد العام، وابن عوف سليم');
+insert into tt.v select 'mo2', public.admin_tasbih_export();
+select tt.ok(jsonb_array_length(j -> 'mosques') = 2 and j #>> '{names,0,mosque}' is not null, 'التصدير فيه المساجد') from tt.v where k = 'mo2';
 reset role;
 
 -- ───── حد المعدل ─────
