@@ -357,6 +357,26 @@ function distOf(it) {
   return distance(state.geo.lat, state.geo.lng, it.y, it.x);
 }
 
+/** يحوّل الروابط والبريد داخل نص (النبذة، العنوان) إلى روابط تُفتح بالضغط داخل البطاقة؛ والباقي يُهرَّب كما هو */
+const LINK_RE = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\b(?:[a-z0-9-]+\.)+(?:com|net|org|sy|info|me|cfd|app)\b(?:\/[^\s<>"']*)?)/gi;
+function linkify(text) {
+  const s = String(text || '');
+  let out = '', last = 0, m;
+  LINK_RE.lastIndex = 0;
+  while ((m = LINK_RE.exec(s))) {
+    let raw = m[0];
+    const tail = raw.match(/[.,،؛:!؟)\]]+$/);
+    if (tail) raw = raw.slice(0, -tail[0].length);
+    const mail = /^[\w.+-]+@/.test(raw) && !/^https?:/i.test(raw);
+    const href = mail ? `mailto:${raw}` : safeUrl(raw);
+    out += esc(s.slice(last, m.index));
+    out += href ? `<a class="lnk" href="${esc(href)}"${mail ? '' : ' target="_blank" rel="noopener"'} dir="ltr">${esc(raw)}</a>` : esc(raw);
+    last = m.index + raw.length;
+    LINK_RE.lastIndex = last;
+  }
+  return out + esc(s.slice(last));
+}
+
 /** أسماء المستورَدة بصيغة «الاسم — المهنة»: الاسم عنوان البطاقة والمهنة سطر ثانوي (البيانات نفسها لا تتغير) */
 function splitName(n) {
   const i = n.indexOf(' — ');
@@ -1070,10 +1090,17 @@ function openItem(id) {
     ${fj ? `<div class="block"><p class="block-title">حملة الفجر في هذا المسجد</p><div style="display:flex;gap:8px">${fj}</div></div>` : ''}
     ${it.d || it.a || map ? `<div class="block"><p class="block-title">العنوان والموقع</p>
       ${(() => { const o = openStatus(it); return o ? `<div class="info-row"><span aria-hidden="true">${o.open ? '🟢' : '🔴'}</span><div class="grow"><b>${esc(o.text)}</b>${o.range ? `<div class="meta"><span>ساعات العمل: ${esc(o.range)}</span></div>` : ''}</div></div>` : ''; })()}
-      <div class="info-row">${I('pin')}<div class="grow">${esc(it.d || (it.a ? `${isRural ? 'نواحي حماة' : 'حماة'}، ${it.a}` : 'الموقع على الخريطة'))}${d !== null ? `<div class="meta"><span class="dist">يبعد عنك ${fmtDistance(d)}</span></div>` : ''}</div>
+      <div class="info-row">${I('pin')}<div class="grow">${it.d ? linkify(it.d) : esc(it.a ? `${isRural ? 'نواحي حماة' : 'حماة'}، ${it.a}` : 'الموقع على الخريطة')}${d !== null ? `<div class="meta"><span class="dist">يبعد عنك ${fmtDistance(d)}</span></div>` : ''}</div>
       ${map ? `<a class="btn btn-soft" href="${esc(map)}" target="_blank" rel="noopener" data-act="map">${I('map', 'sm')}الخريطة</a>` : ''}</div></div>` : ''}
-    ${safeUrl(it.s) ? `<div class="block"><div class="info-row">${I('globe')}<div class="grow"><a class="lnk" href="${esc(safeUrl(it.s))}" target="_blank" rel="noopener" dir="ltr">${esc(it.s.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a></div></div></div>` : ''}
-    ${it.e ? `<div class="block"><p class="block-title">نبذة</p><div class="info-row">${I('info')}<div class="grow">${esc(it.e)}</div></div></div>` : ''}
+    ${(() => {
+      const w = String(it.s || '').trim();
+      if (!w) return '';
+      const em = w.match(/^(?:https?:\/\/|mailto:)?([\w.+-]+@[\w-]+(?:\.[\w-]+)+)\/?$/i);   // بريد كُتب في خانة الموقع
+      if (em) return `<div class="block"><div class="info-row"><span aria-hidden="true">✉️</span><div class="grow"><a class="lnk" href="mailto:${esc(em[1])}" dir="ltr">${esc(em[1])}</a></div></div></div>`;
+      const u = safeUrl(w);
+      return u ? `<div class="block"><div class="info-row">${I('globe')}<div class="grow"><a class="lnk" href="${esc(u)}" target="_blank" rel="noopener" dir="ltr">${esc(w.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a></div></div></div>` : '';
+    })()}
+    ${it.e ? `<div class="block"><p class="block-title">نبذة</p><div class="info-row">${I('info')}<div class="grow">${linkify(it.e)}</div></div></div>` : ''}
     ${ownerBox ? `<div style="margin-top:14px">${ownerBox}</div>` : `<div class="detail-actions">
       <button class="qa" type="button" data-act="fav" aria-pressed="${state.favs.has(it.i)}">${I('heart')}المفضلة</button>
       <button class="qa rec" type="button" data-act="rec" aria-pressed="${state.recs.has(it.i)}">👍 أنصح به${it.r ? ` <small>(${fmtNum(it.r)})</small>` : ''}</button>
