@@ -477,15 +477,16 @@ const VIEWS = [
   ['settings', 'الإعدادات', 'settings'],
 ];
 
-// الشريط السفلي: خمس شاشات. الصفحات الثانوية (جودة، تصنيفات، أحياء…) تتبع «الإدارة».
+// الشريط السفلي: ست شاشات (المسبحة بوابة مستقلة منذ v1.24.1). الصفحات الثانوية (جودة، تصنيفات، أحياء…) تتبع «الإدارة».
 const TABS = [
   ['fajr', 'الحملة', 'moon'],
   ['cands', 'الأرقام', 'inbox'],
   ['listings', 'البرنامج', 'list'],
   ['dash', 'الإدارة', 'chart'],
+  ['tasbih', 'المسبحة', 'heart'],
   ['preview', 'المعاينة', 'eye'],
 ];
-const TAB_OF = { quality: 'dash', cats: 'dash', areas: 'dash', io: 'dash', excl: 'dash', log: 'dash', tasbih: 'dash', settings: 'dash' };
+const TAB_OF = { quality: 'dash', cats: 'dash', areas: 'dash', io: 'dash', excl: 'dash', log: 'dash', settings: 'dash' };
 const ALIAS = { inbox: ['cands', null], pending: ['cands', 'cand'], reports: ['cands', 'rep'] };
 
 function renderShell() {
