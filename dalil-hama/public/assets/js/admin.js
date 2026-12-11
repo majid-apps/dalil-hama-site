@@ -3493,10 +3493,15 @@ function tsNameSheet(name) {
       <label class="field"><span>العدد</span><input class="input" name="n" inputmode="numeric" dir="ltr" autocomplete="off" required></label>
       <div class="toggles"><label><input type="checkbox" name="w" checked>الأسبوع الحالي</label><label><input type="checkbox" name="a" checked>الإجمالي</label><label><input type="checkbox" name="t" checked>العدّاد العام</label></div>
       <div class="toolbar" style="margin:0"><button class="btn btn-primary" type="button" data-sign="1">${I('plus', 'sm')}إضافة</button><button class="btn btn-danger" type="button" data-sign="-1">خصم</button></div></form>
-    <form class="form mt" id="tsn-ren"><h3 style="margin:0;font-size:16px">تغيير الاسم أو ضمّه</h3>
-      <label class="field"><span>الاسم الجديد <em>(إن كان موجوداً يُضمّ إليه بأرصدته)</em></span><input class="input" name="nm" maxlength="30" value="${esc(x.name)}" required></label>
+    <form class="form mt" id="tsn-ren"><h3 style="margin:0;font-size:16px">تغيير الاسم</h3>
+      <label class="field"><span>الاسم الجديد</span><input class="input" name="nm" maxlength="30" value="${esc(x.name)}" required></label>
+      <button class="btn btn-soft">${I('edit', 'sm')}حفظ الاسم</button></form>
+    <div class="form mt" id="tsn-mg"><h3 style="margin:0;font-size:16px">دمج مع اسم آخر</h3>
+      <p class="muted" style="margin:0;font-size:13px">اختر الاسم الذي يبقى؛ يُضمّ إليه «${esc(x.name)}» برصيده ويُحذف.</p>
+      <input class="input" id="tsn-mq" type="search" placeholder="ابحث عن الاسم الذي تدمج معه" autocomplete="off">
+      <div class="rows" id="tsn-mrows" style="max-height:260px;overflow:auto"></div>
       <div id="tsn-hint" class="muted" style="font-size:13px;line-height:1.7"></div>
-      <button class="btn btn-soft" id="tsn-ren-btn">${I('edit', 'sm')}<span>حفظ الاسم</span></button></form>
+      <button class="btn btn-primary" type="button" id="tsn-mgo" disabled>${I('merge', 'sm')}<span>دمج</span></button></div>
     <div class="form mt">
       ${x.bound ? `<button class="btn btn-soft" type="button" id="tsn-rel">فكّ ربط الجوال (لمن غيّر جواله)</button>` : ''}
       <div class="toggles"><label><input type="checkbox" id="tsn-delt">اخصم إجماليه (${fmtNum(x.all)}) من العدّاد العام أيضاً</label></div>
@@ -3519,32 +3524,52 @@ function tsNameSheet(name) {
       } catch (err) { b.disabled = false; toast(errMsg(err), true); }
     };
   });
-  // كتابة اسم موجود تحوّل الزر إلى «دمج» وتبيّن حال الاسم الهدف: مربوط بجوال، وآخر تسبيح، وأيّ الاسمين أولى بالبقاء
-  const renForm = $('#tsn-ren', sh);
-  const renHint = $('#tsn-hint', sh);
-  const renBtn = $('#tsn-ren-btn span', sh);
+  // الدمج: اختيار الاسم الباقي من قائمة، وبيان حال الاسمين وأيّهما أولى بالبقاء
+  const mq = $('#tsn-mq', sh), mrows = $('#tsn-mrows', sh), mhint = $('#tsn-hint', sh), mgo = $('#tsn-mgo', sh);
+  let pick = null;
   const stat = (n) => `رصيده <b>${fmtNum(n.all)}</b>، ${n.bound ? 'مربوط بجوال' : 'غير مربوط'}، ${n.last ? `آخر تسبيح ${timeAgo(n.last)}` : 'لم يسبّح بعد'}`;
-  const renCheck = () => {
-    const nn = renForm.nm.value.trim();
-    const t = nn && nn !== x.name ? TS.d.names.find((n) => n.name === nn) : null;
-    renBtn.textContent = t ? `دمج في «${t.name}»` : 'حفظ الاسم';
-    if (!t) { renHint.innerHTML = ''; return; }
-    const lastT = t.last ? Date.parse(t.last) : 0, lastX = x.last ? Date.parse(x.last) : 0;
-    const better = (t.bound && !x.bound) || (t.bound === x.bound && (t.all > x.all || (t.all === x.all && lastT >= lastX)));
-    renHint.innerHTML = `<div>✅ «${esc(t.name)}» موجود: ${stat(t)}.</div><div>الاسم الحالي «${esc(x.name)}»: ${stat(x)}.</div>`
-      + (better ? `<div style="color:var(--brand)">الدمج في «${esc(t.name)}» هو الأنسب: الأكبر رصيداً/المربوط/الأحدث نشاطاً.</div>`
-        : `<div style="color:var(--danger,#b3261e)">⚠️ «${esc(x.name)}» هو الأكبر أو الأحدث نشاطاً. الأفضل أن تفتح بطاقة «${esc(t.name)}» وتدمجه فيه، فيبقى الاسم الذي يعمل الآن.</div>`);
+  const better = (t) => {
+    const lt = t.last ? Date.parse(t.last) : 0, lx = x.last ? Date.parse(x.last) : 0;
+    return (t.bound && !x.bound) || (!!t.bound === !!x.bound && (t.all > x.all || (t.all === x.all && lt >= lx)));
   };
-  renForm.nm.addEventListener('input', renCheck);
+  const drawPick = () => {
+    const words = normalize(mq.value).split(' ').filter(Boolean);
+    const list = TS.d.names.filter((n) => n.name !== x.name && (!words.length || words.every((w) => normalize(n.name).includes(w))))
+      .sort((a, b) => (words.length ? 0 : b.all - a.all)).slice(0, 8);
+    mrows.innerHTML = list.length ? list.map((n) => `<div class="row" data-mn="${esc(n.name)}" role="button" tabindex="0" style="cursor:pointer${pick === n.name ? ';background:var(--brand-soft)' : ''}">
+        <div style="min-width:0"><div class="nm">${pick === n.name ? '✅ ' : ''}${esc(n.name)}</div><div class="sub"><span>${fmtNum(n.all)}</span><span>${n.bound ? 'مربوط' : 'غير مربوط'}</span><span>${n.last ? timeAgo(n.last) : 'لم يسبّح'}</span></div></div></div>`).join('')
+      : '<div class="muted" style="padding:8px">لا اسم يطابق.</div>';
+  };
+  const drawHint = () => {
+    const t = pick && TS.d.names.find((n) => n.name === pick);
+    mgo.disabled = !t;
+    mgo.querySelector('span').textContent = t ? `دمج «${x.name}» في «${t.name}»` : 'دمج';
+    mhint.innerHTML = t ? `<div>«${esc(t.name)}»: ${stat(t)}.</div><div>«${esc(x.name)}»: ${stat(x)}.</div>`
+      + (better(t) ? `<div style="color:var(--brand)">✅ مناسب: «${esc(t.name)}» هو الأكبر رصيداً أو المربوط أو الأحدث نشاطاً، فيبقى.</div>`
+        : `<div style="color:var(--danger,#b3261e)">⚠️ «${esc(x.name)}» هو الأكبر أو الأحدث نشاطاً. الأفضل أن تفتح بطاقة «${esc(t.name)}» وتدمجه فيه، فيبقى الاسم الذي يعمل الآن.</div>`) : '';
+  };
+  const choose = (n) => { pick = n; drawPick(); drawHint(); };
+  mq.addEventListener('input', drawPick);
+  mrows.addEventListener('click', (e) => { const r = e.target.closest('[data-mn]'); if (r) choose(r.dataset.mn); });
+  mrows.addEventListener('keydown', (e) => { const r = e.target.closest('[data-mn]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); choose(r.dataset.mn); } });
+  drawPick();
+  mgo.onclick = async () => {
+    if (!pick) return;
+    if (!(await confirmBox(`دمج «${esc(x.name)}» في «${esc(pick)}»؟ تُجمع الأسابيع والإجمالي ويُحذف «${esc(x.name)}» ويتبع جوال صاحبه «${esc(pick)}».`, { ok: 'دمج', danger: true }))) return;
+    mgo.disabled = true;
+    try {
+      const r = await rpc('admin_tasbih_rename', { p_old: x.name, p_new: pick, p_mosque: TS.mosque });
+      done(`ضُمّ إلى «${r.name}» ✓`);
+    } catch (err) { mgo.disabled = false; toast(errMsg(err), true); }
+  };
   $('#tsn-ren', sh).onsubmit = async (e) => {
     e.preventDefault();
     const nn = e.target.nm.value.trim();
     if (!nn || nn === x.name) return closeSheet();
-    const into = TS.d.names.find((n) => n.name === nn);
-    if (into && !(await confirmBox(`«${esc(nn)}» موجود. ضمّ «${esc(x.name)}» إليه؟ تُجمع الأسابيع والإجمالي ويُحذف «${esc(x.name)}».`, { ok: 'ضمّ' }))) return;
+    if (TS.d.names.some((n) => n.name === nn)) return toast('الاسم موجود. للضمّ استعمل «دمج مع اسم آخر» أدناه', true);
     try {
       const r = await rpc('admin_tasbih_rename', { p_old: x.name, p_new: nn, p_mosque: TS.mosque });
-      done(r.merged ? `ضُمّ إلى «${r.name}» ✓` : `صار الاسم «${r.name}» ✓`);
+      done(`صار الاسم «${r.name}» ✓`);
     } catch (err) { toast(errMsg(err), true); }
   };
   const rel = $('#tsn-rel', sh);
