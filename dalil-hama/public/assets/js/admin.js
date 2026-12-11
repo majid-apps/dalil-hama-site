@@ -3309,10 +3309,11 @@ async function tsLoad() {
 
 /** شريط التحديد والحذف الجماعي */
 function tsSelBarHtml() {
-  if (!TS.selMode) return `<button class="btn btn-soft" type="button" id="ts-selon">${I('check', 'sm')}تحديد وحذف</button>`;
+  if (!TS.selMode) return `<button class="btn btn-soft" type="button" id="ts-selon">${I('check', 'sm')}تحديد وحذف ونقل</button><button class="btn btn-soft" type="button" id="ts-new">➕ اسم جديد</button>`;
   const zero = TS.d.names.filter((n) => !n.all && !n.week).length;
   return `<button class="btn btn-danger" type="button" id="ts-seldel" ${TS.sel.size ? '' : 'disabled'}>${I('trash', 'sm')}حذف المحدد (${fmtNum(TS.sel.size)})</button>
     <button class="btn btn-soft" type="button" id="ts-selzero">تحديد من لم يسبّح (${fmtNum(zero)})</button>
+    <button class="btn btn-soft" type="button" id="ts-selmove" ${TS.sel.size ? '' : 'disabled'}>نقل/نسخ المحدد لمسجد آخر</button>
     <button class="btn btn-soft" type="button" id="ts-selvis">تحديد الظاهر</button>
     <button class="btn btn-ghost" type="button" id="ts-seloff">إنهاء</button>`;
 }
@@ -3323,6 +3324,47 @@ function tsVisibleNames() {
   const words = normalize(TS.q).split(' ').filter(Boolean);
   const base = TS.tab === 'week' ? d.names.filter((x) => x.week > 0) : d.names;
   return base.filter((x) => !words.length || words.every((w) => normalize(x.name).includes(w))).slice(0, TS.show).map((x) => x.name);
+}
+
+/** نقل أو نسخ أسماء إلى مسجد آخر */
+function tsTransferSheet(names) {
+  const others = (TS.d.mosques || []).filter((m) => m.id !== TS.mosque);
+  if (!others.length) return toast('لا مسجد آخر', true);
+  const sh = openSheet('🔀 نقل أو نسخ إلى مسجد آخر', `<form class="form" id="tst">
+    <p class="muted" style="margin:0;font-size:13px">${names.length === 1 ? `«${esc(names[0])}»` : `${fmtNum(names.length)} اسم`} بأسابيعه وإجماليه. إن وُجد الاسم في المسجد الهدف تُجمع الأرقام عليه. العدّاد العام لا يتغير.</p>
+    <label class="field"><span>إلى</span><select class="input" name="to">${others.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select></label>
+    <div class="toggles"><label><input type="radio" name="mode" value="move" checked>نقل (يُحذف من هذا المسجد)</label><label><input type="radio" name="mode" value="copy">نسخ (يبقى هنا أيضاً)</label></div>
+    <button class="btn btn-primary">تنفيذ</button></form>`, { wide: false });
+  $('#tst', sh).onsubmit = async (e) => {
+    e.preventDefault();
+    const to = e.target.to.value, copy = e.target.mode.value === 'copy';
+    const tn = others.find((m) => m.id === to)?.name || '';
+    if (!(await confirmBox(`${copy ? 'نسخ' : 'نقل'} ${names.length === 1 ? `«${esc(names[0])}»` : `<b>${fmtNum(names.length)}</b> اسم`} إلى «${esc(tn)}»؟`, { ok: copy ? 'نسخ' : 'نقل', danger: !copy }))) return;
+    const btn = e.target.querySelector('button.btn-primary'); btn.disabled = true;
+    let ok = 0;
+    try {
+      for (const n of names) { await rpc('admin_tasbih_transfer', { p_name: n, p_from: TS.mosque, p_to: to, p_copy: copy }); ok++; TS.sel.delete(n); }
+      toast(`${copy ? 'نُسخ' : 'نُقل'} ${fmtNum(ok)} اسم ✓`);
+      closeSheet(); tsLoad();
+    } catch (err) { toast(`توقف بعد ${fmtNum(ok)}: ${errMsg(err)}`, true); btn.disabled = false; tsLoad(); }
+  };
+}
+
+/** إضافة اسم جديد يدوياً (برصيد اختياري) */
+function tsNewSheet() {
+  const sh = openSheet('➕ اسم جديد', `<form class="form" id="tsw">
+    <label class="field"><span>الاسم</span><input class="input" name="nm" maxlength="30" required></label>
+    <label class="field"><span>رصيد ابتدائي (اختياري)</span><input class="input" name="n" inputmode="numeric" dir="ltr" placeholder="0"></label>
+    <button class="btn btn-primary">إضافة</button></form>`, { wide: false });
+  $('#tsw', sh).onsubmit = async (e) => {
+    e.preventDefault();
+    const n = tsNum(e.target.n.value);
+    try {
+      const r = await rpc('admin_tasbih_create', { p_name: e.target.nm.value, p_mosque: TS.mosque });
+      if (n > 0) await rpc('admin_tasbih_adjust', { p_name: r.name, p_delta: n, p_week: true, p_all: true, p_total: true, p_mosque: TS.mosque });
+      toast('أُضيف ✓'); closeSheet(); tsLoad();
+    } catch (err) { toast(errMsg(err), true); }
+  };
 }
 
 async function tsDeleteSelected(w) {
@@ -3448,6 +3490,8 @@ function renderTasbih(el) {
     if (t.id === 'ts-selzero') { TS.d.names.filter((n) => !n.all && !n.week).forEach((n) => TS.sel.add(n.name)); $('#ts-selbar', w).innerHTML = tsSelBarHtml(); rows.innerHTML = tsRowsHtml(); return; }
     if (t.id === 'ts-selvis') { tsVisibleNames().forEach((n) => TS.sel.add(n)); $('#ts-selbar', w).innerHTML = tsSelBarHtml(); rows.innerHTML = tsRowsHtml(); return; }
     if (t.id === 'ts-seldel') return tsDeleteSelected(w);
+    if (t.id === 'ts-selmove') return tsTransferSheet([...TS.sel]);
+    if (t.id === 'ts-new') return tsNewSheet();
     if (TS.selMode && t.dataset.tn) {
       TS.sel.has(t.dataset.tn) ? TS.sel.delete(t.dataset.tn) : TS.sel.add(t.dataset.tn);
       $('#ts-selbar', w).innerHTML = tsSelBarHtml(); rows.innerHTML = tsRowsHtml(); return;
@@ -3547,6 +3591,7 @@ function tsNameSheet(name) {
     <div class="form mt">
       ${x.bound ? `<button class="btn btn-soft" type="button" id="tsn-rel">فكّ ربط الجوال (لمن غيّر جواله)</button>` : ''}
       <div class="toggles"><label><input type="checkbox" id="tsn-delt">اخصم إجماليه (${fmtNum(x.all)}) من العدّاد العام أيضاً</label></div>
+      <button class="btn btn-soft" type="button" id="tsn-mv">🔀 نقل أو نسخ إلى مسجد آخر</button>
       <button class="btn btn-danger" type="button" id="tsn-del">${I('trash', 'sm')}حذف الاسم وأرصدته</button></div>`, { wide: false });
   const done = (msg) => { toast(msg); closeSheet(); tsLoad(); };
   const adj = $('#tsn-adj', sh);
@@ -3619,6 +3664,7 @@ function tsNameSheet(name) {
     if (!(await confirmBox(`فكّ ربط «${esc(x.name)}» بجواله؟ أول جوال يكتب هذا الاسم بعدها يأخذه برصيده.`, { ok: 'فكّ الربط' }))) return;
     try { await rpc('admin_tasbih_release', { p_name: x.name, p_mosque: TS.mosque }); done('فُكّ الربط ✓'); } catch (err) { toast(errMsg(err), true); }
   };
+  $('#tsn-mv', sh).onclick = () => tsTransferSheet([x.name]);
   $('#tsn-del', sh).onclick = async () => {
     const fromTotal = $('#tsn-delt', sh).checked;
     if (!(await confirmBox(`حذف «${esc(x.name)}» وكل أرصدته نهائياً؟${fromTotal ? ` ويُخصم ${fmtNum(x.all)} من العدّاد العام.` : ' العدّاد العام لا يتغير.'} إن بقي صاحبه يستخدم المسبحة يعود اسمه من الصفر.`, { ok: 'حذف نهائي', danger: true }))) return;
