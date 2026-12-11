@@ -3327,14 +3327,43 @@ function tsVisibleNames() {
   return base.filter((x) => !words.length || words.every((w) => normalize(x.name).includes(w))).slice(0, TS.show).map((x) => x.name);
 }
 
+/** أوامر غرفة التحكم */
+function tsCommand(k, w) {
+  if (k === 'new') return tsNewSheet();
+  if (k === 'award') return tsAwardSheet();
+  if (k === 'bulk') return tsBulkSheet();
+  if (k === 'sel') { const b = $('#ts-selon', w); if (b) b.click(); return $('#ts-selbar', w)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  const title = { adj: '± اختر الاسم للإضافة أو الطرح', edit: '✏️ اختر الاسم لتعديله', merge: '🔗 اختر الاسم الذي تدمجه في غيره', move: '🔀 اختر الاسم لنقله', copy: '📋 اختر الاسم لنسخه' }[k];
+  tsPickSheet(title, (name) => {
+    if (k === 'move' || k === 'copy') return tsTransferSheet([name], k === 'copy');
+    tsNameSheet(name);
+    if (k === 'merge') setTimeout(() => $('#tsn-mq')?.scrollIntoView({ block: 'center' }), 60);
+    if (k === 'edit') setTimeout(() => $('#tsn-ren')?.scrollIntoView({ block: 'center' }), 60);
+  });
+}
+
+/** اختيار اسم بالبحث */
+function tsPickSheet(title, cb) {
+  const sh = openSheet(title, `<div class="form"><input class="input" id="tsp-q" type="search" placeholder="ابحث بالاسم" autocomplete="off">
+    <div class="rows" id="tsp-rows" style="max-height:55vh;overflow:auto"></div></div>`, { wide: false });
+  const rows = $('#tsp-rows', sh), q = $('#tsp-q', sh);
+  const draw = () => {
+    const words = normalize(q.value).split(' ').filter(Boolean);
+    const list = [...TS.d.names].sort((a, b) => b.all - a.all).filter((x) => !words.length || words.every((w2) => normalize(x.name).includes(w2))).slice(0, 60);
+    rows.innerHTML = list.length ? list.map((x) => `<div class="row" data-pn="${esc(x.name)}" role="button" tabindex="0" style="cursor:pointer"><div style="min-width:0"><div class="nm">${esc(x.name)}</div><div class="sub"><span>الإجمالي ${fmtNum(x.all)}</span></div></div></div>`).join('') : '<div class="muted" style="padding:8px">لا اسم يطابق.</div>';
+  };
+  q.addEventListener('input', draw); draw();
+  rows.addEventListener('click', (e) => { const r = e.target.closest('[data-pn]'); if (r) { const n = r.dataset.pn; closeSheet(); setTimeout(() => cb(n), 0); } });
+}
+
 /** نقل أو نسخ أسماء إلى مسجد آخر */
-function tsTransferSheet(names) {
+function tsTransferSheet(names, copyDefault = false) {
   const others = (TS.d.mosques || []).filter((m) => m.id !== TS.mosque);
   if (!others.length) return toast('لا مسجد آخر', true);
   const sh = openSheet('🔀 نقل أو نسخ إلى مسجد آخر', `<form class="form" id="tst">
     <p class="muted" style="margin:0;font-size:13px">${names.length === 1 ? `«${esc(names[0])}»` : `${fmtNum(names.length)} اسم`} بأسابيعه وإجماليه. إن وُجد الاسم في المسجد الهدف تُجمع الأرقام عليه. العدّاد العام لا يتغير.</p>
     <label class="field"><span>إلى</span><select class="input" name="to">${others.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select></label>
-    <div class="toggles"><label><input type="radio" name="mode" value="move" checked>نقل (يُحذف من هذا المسجد)</label><label><input type="radio" name="mode" value="copy">نسخ (يبقى هنا أيضاً)</label></div>
+    <div class="toggles"><label><input type="radio" name="mode" value="move" ${copyDefault ? '' : 'checked'}>نقل (يُحذف من هذا المسجد)</label><label><input type="radio" name="mode" value="copy" ${copyDefault ? 'checked' : ''}>نسخ (يبقى هنا أيضاً)</label></div>
     <button class="btn btn-primary">تنفيذ</button></form>`, { wide: false });
   $('#tst', sh).onsubmit = async (e) => {
     e.preventDefault();
@@ -3452,6 +3481,13 @@ function renderTasbih(el) {
       <p class="muted" style="margin:-6px 0 10px;font-size:13px">قد تكون لشخص واحد كتب اسمه بصيغتين. اختر الاسم الصحيح فيُضمّ إليه الباقي بأرصدتهم، أو «أشخاص مختلفون».</p>
       ${sim.map((g, i) => `<div class="req"><div style="display:flex;flex-wrap:wrap;gap:6px">${g.names.map((x) => `<span class="pill">${esc(x.name)} <small style="opacity:.6">${fmtNum(x.all)}</small></span>`).join('')}</div>
         <div class="ops">${g.names.map((x) => `<button class="btn btn-soft" type="button" data-sim="${i}" data-into="${esc(x.name)}">${I('merge', 'sm')}ضمّ إلى «${esc(x.name)}»</button>`).join('')}<button class="btn btn-ghost" type="button" data-simok="${i}">أشخاص مختلفون</button></div></div>`).join('')}</div>` : ''}
+    <div class="panel"><h2>🎛 غرفة التحكم${mname ? ` — ${esc(mname)}` : ''}</h2>
+      <p class="muted" style="margin:-6px 0 10px;font-size:13px">اختر أمراً ثم الاسم (أو الأسماء). كل أمر يطلب تأكيداً قبل التنفيذ.</p>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${[
+        ['new', '➕', 'إضافة اسم'], ['adj', '±', 'إضافة / طرح رصيد'], ['edit', '✏️', 'تعديل الاسم'],
+        ['merge', '🔗', 'دمج'], ['move', '🔀', 'نقل لمسجد'], ['copy', '📋', 'نسخ لمسجد'],
+        ['award', '🏆', 'الأوائل'], ['bulk', '📥', 'إضافة جماعية'], ['sel', '☑️', 'تحديد وحذف'],
+      ].map(([k, ic, l]) => `<button class="btn btn-soft" type="button" data-cmd="${k}" style="flex-direction:column;gap:2px;padding:10px 4px;height:auto"><span style="font-size:20px">${ic}</span><span style="font-size:12.5px">${l}</span></button>`).join('')}</div></div>
     <div class="panel"><h2>📿 الأسماء${mname ? ` — ${esc(mname)}` : ''}</h2>
       <div class="toolbar"><div class="seg-tabs">${[['week', `الأسبوع (${fmtNum(people)})`], ['all', `الكل (${fmtNum(d.names.length)})`]].map(([k, l]) => `<button type="button" data-tstab="${k}" aria-pressed="${TS.tab === k}">${l}</button>`).join('')}</div>
         <input class="input grow" id="ts-q" type="search" placeholder="بحث بالاسم" value="${esc(TS.q)}" autocomplete="off"></div>
@@ -3491,6 +3527,7 @@ function renderTasbih(el) {
     if (t.id === 'ts-selzero') { TS.d.names.filter((n) => !n.all && !n.week).forEach((n) => TS.sel.add(n.name)); $('#ts-selbar', w).innerHTML = tsSelBarHtml(); rows.innerHTML = tsRowsHtml(); return; }
     if (t.id === 'ts-selvis') { tsVisibleNames().forEach((n) => TS.sel.add(n)); $('#ts-selbar', w).innerHTML = tsSelBarHtml(); rows.innerHTML = tsRowsHtml(); return; }
     if (t.id === 'ts-seldel') return tsDeleteSelected(w);
+    if (t.dataset.cmd) return tsCommand(t.dataset.cmd, w);
     if (t.id === 'ts-selmove') return tsTransferSheet([...TS.sel]);
     if (t.id === 'ts-new') return tsNewSheet();
     if (TS.selMode && t.dataset.tn) {
