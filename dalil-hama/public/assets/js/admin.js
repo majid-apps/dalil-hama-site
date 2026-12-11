@@ -3396,6 +3396,7 @@ function renderTasbih(el) {
       <button class="btn btn-soft" type="button" id="ts-imp">${I('upload', 'sm')}اختيار ملف JSON</button>
       ${imp ? `<div class="warnbox mt">${I('check', 'sm')}<span>آخر استيراد (${esc(imp.file)}): ${fmtNum(imp.r.names_new)} اسماً جديداً، و${fmtNum(imp.r.all_added)} في الإجماليات، و${fmtNum(imp.r.week_added)} في هذا الأسبوع، و${fmtNum(imp.r.total_added)} في العدّاد العام.</span></div>` : ''}</div>` : ''}
     <div class="toolbar mt"><button class="btn btn-soft" type="button" id="ts-csv">${I('download', 'sm')}تحميل الأسماء (CSV)</button><button class="btn btn-ghost" type="button" id="ts-reload">${I('refresh', 'sm')}تحديث</button></div>
+    <div class="toolbar mt"><button class="btn btn-soft" type="button" id="ts-award">🏆 قائمة التكريم (نسخ)</button><button class="btn btn-soft" type="button" id="ts-bulk">${I('upload', 'sm')}إضافة جماعية</button></div>
   </div>`;
   const w = $('#ts', el);
   const rows = $('#ts-rows', w);
@@ -3412,6 +3413,8 @@ function renderTasbih(el) {
     if (t.id === 'ts-more') { TS.show += TS_STEP; rows.innerHTML = tsRowsHtml(); return; }
     if (t.id === 'ts-imp') return $('#ts-file', w).click();
     if (t.id === 'ts-csv') return tsCsv();
+    if (t.id === 'ts-award') return tsAwardSheet();
+    if (t.id === 'ts-bulk') return tsBulkSheet();
     if (t.dataset.tn) return tsNameSheet(t.dataset.tn);
     if (t.dataset.tstab) { TS.tab = t.dataset.tstab; TS.show = TS_STEP; $$('[data-tstab]', w).forEach((b) => b.setAttribute('aria-pressed', String(b === t))); rows.innerHTML = tsRowsHtml(); return; }
     if (t.dataset.wk !== undefined || t.dataset.wkgo) {
@@ -3552,6 +3555,91 @@ async function tsImport(f) {
     toast('تم الاستيراد ✓');
     tsLoad();
   } catch (err) { toast(errMsg(err), true); }
+}
+
+/** قائمة التكريم نصاً للنسخ: الأوائل في كل مسجد باسمه ومجموعه (أو هذا المسجد وحده)، للأسبوع المعروض أو الإجمالي */
+async function tsAwardText(o) {
+  const d = TS.d;
+  const ms = o.scope === 'all' ? (d.mosques || []) : [{ id: d.mosque, name: (d.mosques || []).find((m) => m.id === d.mosque)?.name || '' }];
+  const wkLabel = `الأسبوع ${d.week.num}`;
+  const out = [`${o.title}${o.kind === 'week' ? ` — ${wkLabel}` : ' — الإجمالي'}`, ''];
+  let sum = 0;
+  for (const m of ms) {
+    const dd = m.id === d.mosque ? d : await rpc('admin_tasbih_overview', { p_week: TS.week, p_mosque: m.id });
+    const f = o.kind === 'week' ? 'week' : 'all';
+    const rows = dd.names.filter((x) => x[f] > 0).sort((a, b) => b[f] - a[f] || (a.name < b.name ? -1 : 1)).slice(0, o.n);
+    if (!rows.length) continue;
+    const tot = dd.names.reduce((a, x) => a + x[f], 0);
+    sum += tot;
+    if (o.scope === 'all') out.push(`🕌 ${m.name} — المجموع ${fmtNum(tot)}`);
+    out.push(`🏆 المتصدّر: ${rows[0].name} — ${fmtNum(rows[0][f])}`, '');
+    rows.forEach((x, i) => out.push(`${i + 1}. ${x.name}: ${fmtNum(x[f])}`));
+    out.push('');
+  }
+  if (o.scope === 'all') out.push(`✨ مجموع المساجد: ${fmtNum(sum)}`, `📿 العدّاد العام: ${fmtNum(d.total)}`);
+  return out.join('\n').trim();
+}
+
+function tsAwardSheet() {
+  const sh = openSheet('🏆 قائمة التكريم', `<form class="form" id="tsa">
+    <label class="field"><span>العنوان</span><input class="input" name="title" value="ركب المصلين على الحبيب ﷺ" maxlength="80"></label>
+    <label class="field"><span>عدد الأوائل</span><input class="input" name="n" inputmode="numeric" dir="ltr" value="10"></label>
+    <div class="toggles"><label><input type="radio" name="kind" value="week" checked>الأسبوع المعروض</label><label><input type="radio" name="kind" value="all">الإجمالي</label></div>
+    <div class="toggles"><label><input type="radio" name="scope" value="all" checked>كل المساجد (كل مسجد باسمه ومجموعه)</label><label><input type="radio" name="scope" value="one">هذا المسجد وحده</label></div>
+    <button class="btn btn-primary">${I('copy', 'sm')}تجهيز ونسخ</button>
+    <textarea class="input" id="tsa-out" rows="12" readonly style="display:none;margin-top:10px"></textarea></form>`, { wide: false });
+  $('#tsa', sh).onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target, fd = new FormData(f);
+    const n = Math.min(100, tsNum(fd.get('n')) || 10);
+    const btn = f.querySelector('button.btn-primary');
+    btn.disabled = true;
+    try {
+      const text = await tsAwardText({ title: String(fd.get('title')).trim() || 'ركب المصلين على الحبيب ﷺ', n, kind: fd.get('kind'), scope: fd.get('scope') });
+      const ta = $('#tsa-out', sh);
+      ta.value = text; ta.style.display = 'block';
+      try { await navigator.clipboard.writeText(text); toast('نُسخت القائمة ✓'); } catch { ta.select(); toast('حدّد النص وانسخه'); }
+    } catch (err) { toast(errMsg(err), true); } finally { btn.disabled = false; }
+  };
+}
+
+/** إضافة جماعية: كل سطر «اسم: عدد» يُضاف للأسبوع الحالي والإجمالي والعدّاد العام في المسجد المعروض */
+function tsBulkSheet() {
+  const sh = openSheet('📥 إضافة جماعية', `<form class="form" id="tsb">
+    <p class="muted" style="margin:0;font-size:13px">سطر لكل اسم: <bdi>اسم: عدد</bdi> أو <bdi>اسم، عدد</bdi>. يُضاف العدد للأسبوع الحالي والإجمالي والعدّاد العام في هذا المسجد؛ للأسماء المسجّلة فقط، وما لم يُوجد يُعرض لك بعد الانتهاء.</p>
+    <textarea class="input" name="t" rows="9" placeholder="بشرى الياسين: 75100&#10;صفية الحلبية، 33996" required></textarea>
+    <button class="btn btn-primary">إضافة للجميع</button></form>`, { wide: false });
+  $('#tsb', sh).onsubmit = async (e) => {
+    e.preventDefault();
+    const agg = new Map();
+    let bad = 0;
+    toLatinDigits(e.target.t.value).split('\n').forEach((l) => {
+      l = l.trim(); if (!l) return;
+      const m = l.match(/^(.+?)[\s:,،\-]+([\d,]+)\s*$/);
+      const nm = m && m[1].trim().replace(/\s+/g, ' ');
+      const v = m ? Number(m[2].replace(/,/g, '')) : 0;
+      if (!nm || !(v > 0)) { bad++; return; }
+      agg.set(nm, (agg.get(nm) || 0) + v);
+    });
+    if (!agg.size) return toast('لا أسطر صالحة', true);
+    if (!(await confirmBox(`إضافة لـ <b>${fmtNum(agg.size)}</b> اسم${bad ? ` (و${fmtNum(bad)} سطر يُتجاهل)` : ''}؟`, { ok: 'إضافة' }))) return;
+    const btn = e.target.querySelector('button.btn-primary');
+    btn.disabled = true;
+    let ok = 0;
+    const missing = [];
+    try {
+      for (const [name, n] of agg) {
+        try {
+          await rpc('admin_tasbih_adjust', { p_name: name, p_delta: n, p_week: true, p_all: true, p_total: true, p_mosque: TS.mosque });
+          ok++;
+        } catch (err) {
+          if (/غير موجود/.test(errMsg(err))) missing.push(name); else throw err;
+        }
+      }
+      toast(`أُضيف لـ ${fmtNum(ok)} اسم ✓${missing.length ? ` — غير مسجّلة: ${missing.join('، ')}` : ''}`, !!missing.length);
+      closeSheet(); tsLoad();
+    } catch (err) { toast(`توقف بعد ${fmtNum(ok)} اسم: ${errMsg(err)}`, true); btn.disabled = false; tsLoad(); }
+  };
 }
 
 function tsCsv() {
