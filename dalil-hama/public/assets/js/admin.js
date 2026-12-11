@@ -3248,7 +3248,7 @@ async function viewLog(el) {
 // Firebase نسخة احتياطية حيّة (v1.17.0، migration 0025): الأمر tasbih-sync على السيرفر كل 10 دقائق يدفع إليه ما يُحسب هنا
 // ويأخذ ما تكتبه النسخ القديمة؛ حالته في d.fb. الاستيراد من ملف بقي لربط أسماء النسخ القديمة بأجهزتها، ولا يكرر شيئاً.
 
-const TS = { week: null, tab: 'week', q: '', show: 100, d: null, imp: null, mosque: 'awf' };
+const TS = { week: null, tab: 'week', q: '', show: 100, d: null, imp: null, mosque: 'awf', sel: new Set(), selMode: false };
 const TS_STEP = 100;
 const TS_MEDAL = ['🥇', '🥈', '🥉'];
 // update يرفض الإصدار ما دامت migration جديدة لم تُطبَّق (يخرج بخطأ)، فبعده «;» لا «&&»
@@ -3307,6 +3307,38 @@ async function tsLoad() {
   }
 }
 
+/** شريط التحديد والحذف الجماعي */
+function tsSelBarHtml() {
+  if (!TS.selMode) return `<button class="btn btn-soft" type="button" id="ts-selon">${I('check', 'sm')}تحديد وحذف</button>`;
+  const zero = TS.d.names.filter((n) => !n.all && !n.week).length;
+  return `<button class="btn btn-danger" type="button" id="ts-seldel" ${TS.sel.size ? '' : 'disabled'}>${I('trash', 'sm')}حذف المحدد (${fmtNum(TS.sel.size)})</button>
+    <button class="btn btn-soft" type="button" id="ts-selzero">تحديد من لم يسبّح (${fmtNum(zero)})</button>
+    <button class="btn btn-soft" type="button" id="ts-selvis">تحديد الظاهر</button>
+    <button class="btn btn-ghost" type="button" id="ts-seloff">إنهاء</button>`;
+}
+
+/** الأسماء المطابقة للبحث الحالي (للتحديد) */
+function tsVisibleNames() {
+  const d = TS.d;
+  const words = normalize(TS.q).split(' ').filter(Boolean);
+  const base = TS.tab === 'week' ? d.names.filter((x) => x.week > 0) : d.names;
+  return base.filter((x) => !words.length || words.every((w) => normalize(x.name).includes(w))).slice(0, TS.show).map((x) => x.name);
+}
+
+async function tsDeleteSelected(w) {
+  const names = [...TS.sel].filter((n) => TS.d.names.some((x) => x.name === n));
+  if (!names.length) return;
+  const sum = TS.d.names.filter((x) => TS.sel.has(x.name)).reduce((a, x) => a + x.all, 0);
+  const box = await confirmBox(`حذف <b>${fmtNum(names.length)}</b> اسم نهائياً مع أرصدتها؟ العدّاد العام لا يتغير${sum ? ` (مجموع أرصدتها ${fmtNum(sum)})` : ''}. لا رجوع عن الحذف.`, { ok: 'حذف نهائي', danger: true });
+  if (!box) return;
+  let ok = 0;
+  try {
+    for (const n of names) { await rpc('admin_tasbih_delete', { p_name: n, p_from_total: false, p_mosque: TS.mosque }); ok++; TS.sel.delete(n); }
+    toast(`حُذف ${fmtNum(ok)} اسم ✓`);
+  } catch (err) { toast(`توقف بعد ${fmtNum(ok)}: ${errMsg(err)}`, true); }
+  tsLoad();
+}
+
 function tsRowsHtml() {
   const d = TS.d;
   const words = normalize(TS.q).split(' ').filter(Boolean);
@@ -3314,7 +3346,8 @@ function tsRowsHtml() {
     : [...d.names].sort((a, b) => b.all - a.all || (a.name < b.name ? -1 : 1));
   const list = base.map((x, i) => ({ x, rank: i + 1 })).filter(({ x }) => !words.length || words.every((w) => normalize(x.name).includes(w)));
   if (!list.length) return `<div class="empty" style="padding:24px 8px"><p>${TS.q ? 'لا اسم يطابق البحث.' : TS.tab === 'week' ? 'لا تسبيح في هذا الأسبوع بعد.' : 'لا أسماء بعد.'}</p></div>`;
-  return list.slice(0, TS.show).map(({ x, rank }) => `<div class="row" data-tn="${esc(x.name)}" role="button" tabindex="0" style="cursor:pointer">
+  return list.slice(0, TS.show).map(({ x, rank }) => `<div class="row" data-tn="${esc(x.name)}" role="button" tabindex="0" style="cursor:pointer${TS.sel.has(x.name) ? ';background:var(--brand-soft)' : ''}">
+      ${TS.selMode ? `<input type="checkbox" ${TS.sel.has(x.name) ? 'checked' : ''} tabindex="-1" style="width:22px;height:22px;flex:none;pointer-events:none" aria-label="تحديد">` : ''}
       <span class="avatar" style="width:40px;height:40px;font-size:${rank <= 3 ? 22 : 14}px;font-weight:700;border-radius:12px;--hue:${rank <= 3 ? 45 : 170}">${rank <= 3 ? TS_MEDAL[rank - 1] : fmtNum(rank)}</span>
       <div style="min-width:0"><div class="nm">${esc(x.name)}</div><div class="sub">
         ${x.week ? `<span>الأسبوع <b>${fmtNum(x.week)}</b>${x.week_manual ? ` (يدوي ${fmtNum(x.week_manual)})` : ''}</span>` : ''}
@@ -3379,6 +3412,7 @@ function renderTasbih(el) {
     <div class="panel"><h2>📿 الأسماء${mname ? ` — ${esc(mname)}` : ''}</h2>
       <div class="toolbar"><div class="seg-tabs">${[['week', `الأسبوع (${fmtNum(people)})`], ['all', `الكل (${fmtNum(d.names.length)})`]].map(([k, l]) => `<button type="button" data-tstab="${k}" aria-pressed="${TS.tab === k}">${l}</button>`).join('')}</div>
         <input class="input grow" id="ts-q" type="search" placeholder="بحث بالاسم" value="${esc(TS.q)}" autocomplete="off"></div>
+      <div class="toolbar" id="ts-selbar" style="margin-top:0">${tsSelBarHtml()}</div>
       <div class="rows" id="ts-rows">${tsRowsHtml()}</div></div>
     <div class="panel"><h2>${I('chart')}آخر الأسابيع</h2>
       ${d.weeks.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>الأسبوع (من السبت)</th><th>المجموع</th><th>المشاركون</th></tr></thead><tbody>${d.weeks.map((w) => `<tr data-wkgo="${esc(w.start)}" style="cursor:pointer${w.start === d.week.start ? ';background:var(--brand-soft)' : ''}"><td>${tsDay(w.start)}</td><td><b>${fmtNum(w.sum)}</b></td><td>${fmtNum(w.people)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted" style="margin:0">لا أسابيع مسجلة بعد.</p>'}</div>
@@ -3402,13 +3436,22 @@ function renderTasbih(el) {
   const ms = $('#ts-ms', w);
   if (ms) ms.onchange = () => tsMosque(ms.value);
   $('#ts-q', w).addEventListener('input', (e) => { TS.q = e.target.value; TS.show = TS_STEP; rows.innerHTML = tsRowsHtml(); });
-  w.addEventListener('keydown', (e) => { const r = e.target.closest('.row[data-tn]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); tsNameSheet(r.dataset.tn); } });
+  w.addEventListener('keydown', (e) => { const r = e.target.closest('.row[data-tn]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); r.click(); } });
   w.addEventListener('click', async (e) => {
     const t = e.target.closest('button, [data-tn], [data-wkgo]');
     if (!t) return;
     if (t.dataset.ms) return tsMosque(t.dataset.ms);
     if (t.id === 'ts-total') return tsTotalSheet();
     if (t.id === 'ts-reload') return tsLoad();
+    if (t.id === 'ts-selon') { TS.selMode = true; TS.sel.clear(); $('#ts-selbar', w).innerHTML = tsSelBarHtml(); rows.innerHTML = tsRowsHtml(); return; }
+    if (t.id === 'ts-seloff') { TS.selMode = false; TS.sel.clear(); $('#ts-selbar', w).innerHTML = tsSelBarHtml(); rows.innerHTML = tsRowsHtml(); return; }
+    if (t.id === 'ts-selzero') { TS.d.names.filter((n) => !n.all && !n.week).forEach((n) => TS.sel.add(n.name)); $('#ts-selbar', w).innerHTML = tsSelBarHtml(); rows.innerHTML = tsRowsHtml(); return; }
+    if (t.id === 'ts-selvis') { tsVisibleNames().forEach((n) => TS.sel.add(n)); $('#ts-selbar', w).innerHTML = tsSelBarHtml(); rows.innerHTML = tsRowsHtml(); return; }
+    if (t.id === 'ts-seldel') return tsDeleteSelected(w);
+    if (TS.selMode && t.dataset.tn) {
+      TS.sel.has(t.dataset.tn) ? TS.sel.delete(t.dataset.tn) : TS.sel.add(t.dataset.tn);
+      $('#ts-selbar', w).innerHTML = tsSelBarHtml(); rows.innerHTML = tsRowsHtml(); return;
+    }
     if (t.id === 'ts-more') { TS.show += TS_STEP; rows.innerHTML = tsRowsHtml(); return; }
     if (t.id === 'ts-imp') return $('#ts-file', w).click();
     if (t.id === 'ts-csv') return tsCsv();
@@ -3448,7 +3491,7 @@ function renderTasbih(el) {
 
 function tsMosque(id) {
   if (id === TS.mosque) return;
-  TS.mosque = id; TS.week = null; TS.q = ''; TS.show = TS_STEP; TS.d = null;
+  TS.mosque = id; TS.sel.clear(); TS.selMode = false; TS.week = null; TS.q = ''; TS.show = TS_STEP; TS.d = null;
   $('#content').innerHTML = '<p class="muted">جارٍ التحميل…</p>';
   return tsLoad();
 }
