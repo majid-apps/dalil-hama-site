@@ -3262,6 +3262,18 @@ const tsNum = (v) => { const t = toLatinDigits(v).replace(/[^\d]/g, ''); const n
 const tsMissing = (e) => e && e.status === 404 && e.body && e.body.code === 'PGRST202';
 
 /** مجموعات الأسماء المتشابهة التي لم تُعلَّم «أشخاص مختلفون» */
+/** سبب الشك في اسم (أو '' إن بدا سليماً): لاتيني، أرقام، رموز، تكرار، قصير، كلمة من حرف */
+function tsSuspect(name) {
+  const n = String(name || '').trim();
+  if (/[A-Za-z]/.test(n)) return 'حروف لاتينية';
+  if (/[0-9٠-٩]/.test(n)) return 'أرقام';
+  if (/[^\u0621-\u064A\u064B-\u0652\u0640 ]/.test(n)) return 'رموز أو حروف غير عربية';
+  if (/(.)\1\1/.test(n)) return 'حرف مكرر';
+  if (n.replace(/[\u064B-\u0652\u0640 ]/g, '').length < 3) return 'اسم قصير جداً';
+  if (/(^| )[\u0621-\u064A]( |$)/.test(n)) return 'كلمة من حرف واحد';
+  return '';
+}
+
 function tsSimilar(d) {
   const by = new Map();
   for (const x of d.names) {
@@ -3288,6 +3300,8 @@ async function tsLoad() {
     if (!onView('tasbih')) return;
     TS.d = d;
     renderTasbih($('#content'));
+    const bad = d.names.filter((x) => tsSuspect(x.name)).length;
+    if (bad && TS.warned !== bad) { TS.warned = bad; toast(`🚨 ${fmtNum(bad)} اسم مشكوك به في المسبحة`, true); }
   } catch (err) {
     if (!onView('tasbih')) return;
     const el = $('#content');
@@ -3453,6 +3467,7 @@ function renderTasbih(el) {
   const weekSum = d.names.reduce((a, x) => a + x.week, 0);
   const people = d.names.filter((x) => x.week > 0).length;
   const sim = tsSimilar(d);
+  const sus = d.names.filter((x) => tsSuspect(x.name));
   const st = d.settings || {};
   const imp = TS.imp;
   const mosques = d.mosques || [];
@@ -3477,6 +3492,10 @@ function renderTasbih(el) {
       </div>
       ${cur ? '' : `<p class="muted" style="margin:10px 0 0;font-size:13px">أسبوع سابق. الإضافة والخصم تدخل دائماً في الأسبوع الحالي. <button type="button" data-wk="0" style="color:var(--brand);font-weight:700">عودة للحالي</button></p>`}
     </div>
+    ${sus.length ? `<div class="panel" style="border-color:var(--danger,#b3261e)"><h2 style="color:var(--danger,#b3261e)">🚨 أسماء مشكوك بها (${fmtNum(sus.length)})</h2>
+      <p class="muted" style="margin:-6px 0 10px;font-size:13px">قد تكون عشوائية أو غير مناسبة. راجعها ثم حدّدها واحذفها أو انقلها.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">${sus.slice(0, 40).map((x) => `<span class="pill">${esc(x.name)} <small style="opacity:.7">${esc(tsSuspect(x.name))}</small></span>`).join('')}${sus.length > 40 ? `<span class="muted">و${fmtNum(sus.length - 40)} أخرى</span>` : ''}</div>
+      <div class="ops mt"><button class="btn btn-danger" type="button" id="ts-selsus">${I('trash', 'sm')}تحديد المشكوك بها للحذف</button></div></div>` : ''}
     ${sim.length ? `<div class="panel"><h2>⚠️ أسماء متشابهة (${fmtNum(sim.length)})</h2>
       <p class="muted" style="margin:-6px 0 10px;font-size:13px">قد تكون لشخص واحد كتب اسمه بصيغتين. اختر الاسم الصحيح فيُضمّ إليه الباقي بأرصدتهم، أو «أشخاص مختلفون».</p>
       ${sim.map((g, i) => `<div class="req"><div style="display:flex;flex-wrap:wrap;gap:6px">${g.names.map((x) => `<span class="pill">${esc(x.name)} <small style="opacity:.6">${fmtNum(x.all)}</small></span>`).join('')}</div>
@@ -3527,6 +3546,7 @@ function renderTasbih(el) {
     if (t.id === 'ts-selzero') { TS.d.names.filter((n) => !n.all && !n.week).forEach((n) => TS.sel.add(n.name)); $('#ts-selbar', w).innerHTML = tsSelBarHtml(); rows.innerHTML = tsRowsHtml(); return; }
     if (t.id === 'ts-selvis') { tsVisibleNames().forEach((n) => TS.sel.add(n)); $('#ts-selbar', w).innerHTML = tsSelBarHtml(); rows.innerHTML = tsRowsHtml(); return; }
     if (t.id === 'ts-seldel') return tsDeleteSelected(w);
+    if (t.id === 'ts-selsus') { TS.selMode = true; TS.sel = new Set(TS.d.names.filter((x) => tsSuspect(x.name)).map((x) => x.name)); TS.tab = 'all'; TS.show = Math.max(TS.show, TS.sel.size); renderTasbih($('#content')); return $('#ts-selbar')?.scrollIntoView({ block: 'center' }); }
     if (t.dataset.cmd) return tsCommand(t.dataset.cmd, w);
     if (t.id === 'ts-selmove') return tsTransferSheet([...TS.sel]);
     if (t.id === 'ts-new') return tsNewSheet();
