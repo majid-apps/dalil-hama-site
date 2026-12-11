@@ -3495,7 +3495,8 @@ function tsNameSheet(name) {
       <div class="toolbar" style="margin:0"><button class="btn btn-primary" type="button" data-sign="1">${I('plus', 'sm')}إضافة</button><button class="btn btn-danger" type="button" data-sign="-1">خصم</button></div></form>
     <form class="form mt" id="tsn-ren"><h3 style="margin:0;font-size:16px">تغيير الاسم أو ضمّه</h3>
       <label class="field"><span>الاسم الجديد <em>(إن كان موجوداً يُضمّ إليه بأرصدته)</em></span><input class="input" name="nm" maxlength="30" value="${esc(x.name)}" required></label>
-      <button class="btn btn-soft">${I('edit', 'sm')}حفظ الاسم</button></form>
+      <div id="tsn-hint" class="muted" style="font-size:13px;line-height:1.7"></div>
+      <button class="btn btn-soft" id="tsn-ren-btn">${I('edit', 'sm')}<span>حفظ الاسم</span></button></form>
     <div class="form mt">
       ${x.bound ? `<button class="btn btn-soft" type="button" id="tsn-rel">فكّ ربط الجوال (لمن غيّر جواله)</button>` : ''}
       <div class="toggles"><label><input type="checkbox" id="tsn-delt">اخصم إجماليه (${fmtNum(x.all)}) من العدّاد العام أيضاً</label></div>
@@ -3518,6 +3519,23 @@ function tsNameSheet(name) {
       } catch (err) { b.disabled = false; toast(errMsg(err), true); }
     };
   });
+  // كتابة اسم موجود تحوّل الزر إلى «دمج» وتبيّن حال الاسم الهدف: مربوط بجوال، وآخر تسبيح، وأيّ الاسمين أولى بالبقاء
+  const renForm = $('#tsn-ren', sh);
+  const renHint = $('#tsn-hint', sh);
+  const renBtn = $('#tsn-ren-btn span', sh);
+  const stat = (n) => `رصيده <b>${fmtNum(n.all)}</b>، ${n.bound ? 'مربوط بجوال' : 'غير مربوط'}، ${n.last ? `آخر تسبيح ${timeAgo(n.last)}` : 'لم يسبّح بعد'}`;
+  const renCheck = () => {
+    const nn = renForm.nm.value.trim();
+    const t = nn && nn !== x.name ? TS.d.names.find((n) => n.name === nn) : null;
+    renBtn.textContent = t ? `دمج في «${t.name}»` : 'حفظ الاسم';
+    if (!t) { renHint.innerHTML = ''; return; }
+    const lastT = t.last ? Date.parse(t.last) : 0, lastX = x.last ? Date.parse(x.last) : 0;
+    const better = (t.bound && !x.bound) || (t.bound === x.bound && (t.all > x.all || (t.all === x.all && lastT >= lastX)));
+    renHint.innerHTML = `<div>✅ «${esc(t.name)}» موجود: ${stat(t)}.</div><div>الاسم الحالي «${esc(x.name)}»: ${stat(x)}.</div>`
+      + (better ? `<div style="color:var(--brand)">الدمج في «${esc(t.name)}» هو الأنسب: الأكبر رصيداً/المربوط/الأحدث نشاطاً.</div>`
+        : `<div style="color:var(--danger,#b3261e)">⚠️ «${esc(x.name)}» هو الأكبر أو الأحدث نشاطاً. الأفضل أن تفتح بطاقة «${esc(t.name)}» وتدمجه فيه، فيبقى الاسم الذي يعمل الآن.</div>`);
+  };
+  renForm.nm.addEventListener('input', renCheck);
   $('#tsn-ren', sh).onsubmit = async (e) => {
     e.preventDefault();
     const nn = e.target.nm.value.trim();
