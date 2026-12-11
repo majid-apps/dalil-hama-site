@@ -331,6 +331,32 @@ select tt.ok(public.tasbih_claim('dev_hhhhhh1', 'ح1') = '{"error": "rate"}', '�
 select tt.ok((select count from public.daily_stats where day = current_date and kind = 'rate') = (select c from st) + 1, 'يُعدّ المرفوض مرة في النافذة');
 select tt.ok(public.tasbih_sync() ? 'week', 'حد المزامنة مستقل');
 
+-- ───── توحيد أسماء المساجد ودمج المكرر (0030) ─────
+select tt.ok(tasbih.std_mosque_name('مسجد النور') = 'جامع النور' and tasbih.std_mosque_name('  مسجد   النور ') = 'جامع النور'
+             and tasbih.std_mosque_name('مسجدي') = 'مسجدي' and tasbih.std_mosque_name('جامع مسجد') = 'جامع مسجد', 'مسجد ← جامع في أول الاسم فقط');
+insert into public.listings (id, name, category_id, status) values
+  (900004, 'مسجد الزبير بن العوام', (select id from public.categories where name = 'مساجد'), 'approved'),
+  (900005, 'جامع عبد الرحمن بن عوف', (select id from public.categories where name = 'مساجد'), 'approved'),
+  (900006, 'مسجد الرحمة', (select id from public.categories where name = 'مساجد'), 'approved');
+select tt.ok(tasbih.mosque_of('d900004') = 'zub' and tasbih.mosque_of('d900005') = 'awf', 'مسجد الدليل بالاسم نفسه يصل إلى الأصل');
+select tt.ok(not exists (select 1 from tasbih.mosques where id in ('d900004', 'd900005'))
+             and (select target from tasbih.mosque_alias where alias = 'd900004') = 'zub', 'ولا يُنشأ مسجد مكرر (بديل فقط)');
+select tasbih.mosque_of('d900006');
+select tt.ok((select name from tasbih.mosques where id = 'd900006') = 'جامع الرحمة', 'اسم جديد يُنشأ بـ«جامع»');
+delete from tasbih.hits;
+select tt.ok(public.tasbih_claim('dev_alias01', 'نور', 'd900004') = '{"ok": true, "name": "نور", "mosque": "zub"}', 'الطلب بمعرّف البديل يسجّل في الأصل');
+insert into tasbih.mosques (id, name) values ('d900099', 'جامع الرحمه');
+insert into tasbih.names (mosque, name, device) values ('d900099', 'سعد', 'devB'), ('d900099', 'هدى', 'devC'), ('d900006', 'سعد', 'devA');
+insert into tasbih.weeks (week, mosque, name, n, manual) values (tasbih.week_of(), 'd900099', 'سعد', 10, 4), (tasbih.week_of(), 'd900006', 'سعد', 5, 1), (tasbih.week_of(), 'd900099', 'هدى', 7, 0);
+insert into tasbih.totals (mosque, name, n, manual) values ('d900099', 'سعد', 100, 40), ('d900006', 'سعد', 50, 10), ('d900099', 'هدى', 70, 0);
+select tt.ok(tasbih.mosque_by_name('جامع الرحمة') = 'd900006', 'المطابقة تتجاوز التاء المربوطة');
+select tasbih.merge_mosque('d900099', 'd900006');
+select tt.ok((select n from tasbih.totals where mosque = 'd900006' and name = 'سعد') = 150 and (select manual from tasbih.totals where mosque = 'd900006' and name = 'سعد') = 50
+             and (select n from tasbih.weeks where mosque = 'd900006' and name = 'سعد') = 15, 'الاسم المشترك تُجمع أرقامه');
+select tt.ok((select device from tasbih.names where mosque = 'd900006' and name = 'سعد') = 'devA'
+             and (select n from tasbih.totals where mosque = 'd900006' and name = 'هدى') = 70, 'جوال الهدف يبقى، والاسم الجديد ينتقل');
+select tt.ok(not exists (select 1 from tasbih.mosques where id = 'd900099') and tasbih.mosque_of('d900099') = 'd900006', 'المسجد المكرر يصير بديلاً');
+
 select tt.ok((select count(*) from pg_proc p join pg_namespace s on s.oid = p.pronamespace
                where s.nspname = 'public' and p.proname like '%tasbih%' and has_function_privilege('anon', p.oid, 'execute')) = 2, 'anon ينفّذ دالتين فقط');
 rollback;
