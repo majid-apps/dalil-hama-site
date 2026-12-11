@@ -267,7 +267,8 @@ select tt.ok((public.tasbih_sync('dev_zzzzzz1', 'علي', '[]', false, 'zub') #>
 select tt.ok(public.tasbih_sync('dev_awfm001', 'علي', '[{"id":"z-3","n":5}]', false, 'zub') -> 'bad' = '[{"id":"z-3","why":"owner"}]'
              or public.tasbih_sync('dev_awfm001', 'علي', '[{"id":"z-3","n":5}]', false, 'zub') ->> 'claim' = 'true', 'جهاز ابن عوف لا يكتب باسم الزبير');
 insert into tasbih.names (mosque, name, last_active) values ('zub', 'نشط', now()), ('awf', 'نشط2', now());
-select tt.ok(public.tasbih_sync('dev_zzzzzz1', 'علي', '[]', false, 'zub') -> 'active' = '["نشط"]', '«يصلي الآن» داخل المسجد نفسه');
+select tt.ok(public.tasbih_sync('dev_zzzzzz1', 'علي', '[]', false, 'zub') -> 'active' @> '["نشط","نشط2"]', '«يسبّح الآن» يشمل كل المساجد (0029)');
+select tt.ok(public.tasbih_sync('dev_zzzzzz1', 'علي', '[]', false, 'zub') -> 'active_m' @> '[["نشط2","جامع عبد الرحمن بن عوف"]]', 'active_m فيه اسم المسجد');
 -- Firebase نسخة احتياطية لأسماء كل المساجد (بالاسم وحده) وللعدّاد العام
 select tt.ok((select todo from tasbih.fb_mirror where k = 'week:' || tasbih.fb_week_key(tasbih.week_of()) || ':علي') >= 45, 'اسم الزبير يُنسخ إلى Firebase');
 select tt.ok((select todo from tasbih.fb_mirror where k = 'total') >= 45, 'والعدّاد العام يصل totalCount');
