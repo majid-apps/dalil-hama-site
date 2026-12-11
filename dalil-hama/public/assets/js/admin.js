@@ -579,12 +579,12 @@ document.addEventListener('input', (e) => {
 });
 
 // بعد حفظ أو حذف يستغرق وقتاً: لا تُعاد الشاشة إن انتقل المستخدم إلى غيرها (كانت تكتب فوق الشاشة الجديدة)
-const onView = (v) => (location.hash.slice(1).split('?')[0].split('/')[0] || 'cands') === v;
+const onView = (v) => (location.hash.slice(1).split('?')[0].split('/')[0] || 'fajr') === v;
 
 function route() {
   if (!$('#content')) return; // شاشة الدخول ظاهرة (بعد الخروج أو انتهاء الجلسة): لا شاشة إدارة لنرسمها
   const dl = deepLink();
-  let v = location.hash.slice(1).split('?')[0].split('/')[0] || 'cands';
+  let v = location.hash.slice(1).split('?')[0].split('/')[0] || 'fajr';   // الافتراضية: لوحة الحملة (قرار مجيد 11/12)
   if (dl) v = dl.v === 'rm' || dl.v === 'sig' ? 'cands' : 'listings';
   if (dl && (dl.v === 'rm' || dl.v === 'sig')) A.inboxTab = 'rep';
   if (ALIAS[v]) { if (ALIAS[v][1]) A.inboxTab = ALIAS[v][1]; v = ALIAS[v][0]; }
@@ -1864,7 +1864,7 @@ function hubCounts() {
   const sent = pend.filter((r) => isCand(r) && isSent(r)).length;
   return { todo, sent, cand: todo + sent, req: pend.filter((r) => !isCand(r)).length, rep: A.reports.filter((r) => r.status === 'open').length };
 }
-/** الشاشة الافتراضية: لوحة حملة «فرسان الفجر وحور السحر» (برنامج مستقل على majid.cfd) مضمّنة بملء الشاشة بلا أزرار.
+/** الشاشة الافتراضية (منذ 11/12 مجدداً): لوحة حملة «فرسان الفجر وحور السحر» (برنامج مستقل على majid.cfd) مضمّنة بملء الشاشة بلا أزرار.
  *  الإطار يُنشأ مرة واحدة ويبقى محمّلاً في الخلفية (فيعود إليه فوراً)، ونرسل له أعداد مهام الدليل ليعرضها بعد آخر المنتسبين. */
 const FAJR_ADMIN = 'https://majid.cfd/fajr/admin/';
 const FAJR_ORIGIN = 'https://majid.cfd';
@@ -1874,7 +1874,6 @@ window.addEventListener('message', (e) => { if (e.origin === FAJR_ORIGIN && e.da
 function showFajr(on) {
   const w = $('#fj-wrap');
   if (!w) return;
-  if (on && !$('#fj-if', w) && !A.loaded) { if (!showFajr.t) showFajr.t = setTimeout(() => { A.loaded = true; showFajr(onView('fajr')); }, 5000); return; }   // لا تنافس تحميل البيانات (حدّ أقصى 5 ثوانٍ)
   if (on && !$('#fj-if', w)) w.innerHTML = `<iframe id="fj-if" src="${FAJR_ADMIN}" title="لوحة الحملة" allow="clipboard-write; fullscreen"></iframe>`;
   w.hidden = !on;
 }
