@@ -377,6 +377,16 @@ function linkify(text) {
   return out + esc(s.slice(last));
 }
 
+/** رابط الموقع الإلكتروني للنشاط، أو البريد إن كُتب بريد في خانة الموقع؛ null إن لم يوجد */
+function siteOf(it) {
+  const w = String(it.s || '').trim();
+  if (!w) return null;
+  const em = w.match(/^(?:https?:\/\/|mailto:)?([\w.+-]+@[\w-]+(?:\.[\w-]+)+)\/?$/i);
+  if (em) return { href: `mailto:${em[1]}`, mail: true, text: em[1] };
+  const u = safeUrl(w);
+  return u ? { href: u, mail: false, text: w.replace(/^https?:\/\//, '').replace(/\/$/, '') } : null;
+}
+
 /** أسماء المستورَدة بصيغة «الاسم — المهنة»: الاسم عنوان البطاقة والمهنة سطر ثانوي (البيانات نفسها لا تتغير) */
 function splitName(n) {
   const i = n.indexOf(' — ');
@@ -410,6 +420,7 @@ function card(it, terms = []) {
   const phone = it.p && it.p[0];
   const wa = waNumber(it);
   const map = mapHref(it);
+  const site = siteOf(it);
   const d = distOf(it);
   return `<article class="card${it.f ? ' featured' : ''}" data-id="${it.i}" style="--hue:${catHue(cat)}">
     <div class="card-top">
@@ -430,6 +441,7 @@ function card(it, terms = []) {
     : `<div class="no-phone"><span>بلا رقم</span><button type="button" data-act="addphone">أضف الرقم</button></div>`)}
       ${fj ? '' : wa ? `<a class="btn btn-wa wa" href="${waHref(wa, waMsg(it, wa))}" target="_blank" rel="noopener" data-act="whatsapp" data-ph="${esc(wa)}">${I('wa', 'sm')}واتساب</a>` : ''}
       ${map ? `<a class="btn btn-soft map" href="${esc(map)}" target="_blank" rel="noopener" data-act="map">${I('pin', 'sm')}الموقع</a>` : ''}
+      ${site ? `<a class="btn btn-soft web" href="${esc(site.href)}"${site.mail ? '' : ' target="_blank" rel="noopener"'} data-act="web" aria-label="${site.mail ? 'البريد الإلكتروني' : 'الموقع الإلكتروني'}" title="${esc(site.text)}">${site.mail ? '✉️' : I('globe', 'sm')}</a>` : ''}
       <button class="btn btn-soft share" type="button" data-act="share" aria-label="مشاركة">${I('share', 'sm')}</button>
       ${adminOn() ? `<a class="btn btn-soft" href="/admin/#edit/${it.i}" aria-label="تعديل في الإدارة" title="تعديل في الإدارة">${I('edit', 'sm')}</a>` : ''}
     </div>
@@ -1437,7 +1449,7 @@ document.addEventListener('click', (e) => {
     if (actName === 'whatsapp' && it && !it.v && act.dataset.ph) markSent(it.i, act.dataset.ph);
     return;
   }
-  if (actName === 'sos') return;
+  if (actName === 'sos' || actName === 'web') return;
   if (actName === 'reload') { location.reload(); return; }
   if (actName === 'open' && !(e.ctrlKey || e.metaKey || e.shiftKey || e.button)) { e.preventDefault(); go({ l: id }, { keep: true }); return; }
   if (actName === 'fav') { e.preventDefault(); toggleFav(id, act); return; }

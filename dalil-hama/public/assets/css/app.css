@@ -318,7 +318,7 @@ select.pill { appearance: none; -webkit-appearance: none; padding-inline-end: 34
 .card .phones { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 4px; font-weight: 700; font-size: .95rem; color: var(--brand); letter-spacing: .2px; }
 .card .phones i { font-style: normal; opacity: .5; }
 .actions .wa, .actions .map { flex: 1; }
-.actions .share { width: 42px; padding: 0; flex: none; }
+.actions .share, .actions .web { width: 42px; padding: 0; flex: none; }
 /* البطاقات الضيقة (هواتف أقل من ~372px): واتساب والموقع أيقونات فقط، والنص يبقى للقارئ الصوتي */
 @container (max-width: 340px) {
   .card .actions .btn.wa, .card .actions .btn.map { font-size: 0; gap: 0; flex: 0 0 44px; padding: 0; }
