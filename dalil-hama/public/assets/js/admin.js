@@ -680,7 +680,6 @@ const CAT_HINTS = [
   [/^\s*(مشفى|مستشفى)/, /مستشفيات|عيادات|مراكز|مواد|صيدليات/],
 ];
 const TEMP_NAME = /مراجعة|غير مذكور|تدقيق|مؤقت|؟|\?/;
-const AZAR_OLD = /(?<![\d٠-٩])(18|8|١٨|٨)\s*[-–_]?\s*(آذار|أذار|اذار|إذار)/;
 function reviewIssues(r) {
   const out = [];
   const n = r.name || '';
@@ -690,13 +689,12 @@ function reviewIssues(r) {
   if (r.area && g && g !== r.area && !normalize(r.address).includes(normalize(r.area))) out.push('areamis');
   if (!r.area && g) out.push('areasug');
   if (TEMP_NAME.test(n)) out.push('tempname');
-  if (AZAR_OLD.test(`${n} ${r.address || ''} ${r.description || ''}`)) out.push('azar');
   if (!(r.phones || []).length) out.push('nophone');
   if (oddPhone(r)) out.push('odd');
   if (isLatinName(r)) out.push('latin');
   return out;
 }
-const REVIEW_FLAGS = [['catmis', 'تصنيف لا يطابق الاسم'], ['areamis', 'الحي لا يطابق العنوان'], ['areasug', 'بلا حي والعنوان يذكره'], ['tempname', 'اسم مؤقت أو يحتاج مراجعة'], ['azar', 'آذار 8 أو 18'], ['nophone', 'بلا رقم'], ['odd', 'أرقام غير اعتيادية'], ['latin', 'اسم لاتيني فقط']];
+const REVIEW_FLAGS = [['catmis', 'تصنيف لا يطابق الاسم'], ['areamis', 'الحي لا يطابق العنوان'], ['areasug', 'بلا حي والعنوان يذكره'], ['tempname', 'اسم مؤقت أو يحتاج مراجعة'], ['nophone', 'بلا رقم'], ['odd', 'أرقام غير اعتيادية'], ['latin', 'اسم لاتيني فقط']];
 const phonesHtml = (r) => (r.phones || []).map((p) => `<bdi dir="ltr">${esc(formatPhone(p))}</bdi>`).join(' · ') || '<span style="color:var(--danger)">بلا رقم</span>';
 const st = (s, map = STATUS) => `<span class="st ${s}">${map[s] || s}</span>`;
 const fmtDate = (d) => new Date(d).toLocaleString('ar-SY-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' });
@@ -2262,7 +2260,7 @@ function filtered() {
     if (f.flag === 'odd' && !oddPhone(r)) return false;
     if (f.flag === 'latin' && !isLatinName(r)) return false;
     if (f.flag === 'review' && !reviewIssues(r).length) return false;
-    if (['catmis', 'areamis', 'areasug', 'tempname', 'azar'].includes(f.flag) && !reviewIssues(r).includes(f.flag)) return false;
+    if (['catmis', 'areamis', 'areasug', 'tempname'].includes(f.flag) && !reviewIssues(r).includes(f.flag)) return false;
     return true;
   });
 }
