@@ -666,6 +666,37 @@ const catHue = (id) => { const c = A.catById.get(id); return c ? (c.sort * 4.7 +
 // اسم لاتيني فقط ويحتاج اسماً عربياً للبحث: من أُضيف له وسم عربي (نطق/ترجمة) لم يعد يُعدّ ناقصاً
 const hasArabic = (t) => /[\u0600-\u06FF]/.test(t || '');
 const isLatinName = (r) => /[A-Za-z]/.test(r.name || '') && !hasArabic(r.name) && !(r.tags || []).some(hasArabic);
+
+// ─────────────── بوابة المراجعة (بطاقات فيها إشكاليات محتملة) ───────────────
+/** اسم يبدأ بكلمة تدل على نوع النشاط ⇒ تصنيفه المتوقع (يُبحث في نص اسم التصنيف). تنبيه محتمل لا حكم */
+const CAT_HINTS = [
+  [/^\s*(صيدلية|الصيدلية)/, /صيدليات/],
+  [/^\s*(روضة|ثانوية|مدرسة)/, /مدارس/],
+  [/(للسياحة والسفر|سفريات|مكتب سفر)/, /سفر|سياحة|سيارات/],
+  [/(مقهى|كافيه|كافية|كافتيريا)/, /كافيه|مطاعم|مخابز|بن/],
+  [/^\s*(مطعم|مطاعم)/, /مطاعم|كافيه|لحوم|مخابز|فنادق|صالات/],
+  [/(^|\s)(عقارات|عقاري|للعقارات)/, /عقارات|مكاتب|شركات/],
+  [/^\s*فندق/, /فنادق|مطاعم/],
+  [/^\s*(مشفى|مستشفى)/, /مستشفيات|عيادات|مراكز|مواد|صيدليات/],
+];
+const TEMP_NAME = /مراجعة|غير مذكور|تدقيق|مؤقت|؟|\?/;
+const AZAR_OLD = /(?<![\d٠-٩])(18|8|١٨|٨)\s*[-–_]?\s*(آذار|أذار|اذار|إذار)/;
+function reviewIssues(r) {
+  const out = [];
+  const n = r.name || '';
+  const cn = (A.cats.find((c) => c.id === r.category_id) || {}).name || '';
+  if (CAT_HINTS.some(([nm, ct]) => nm.test(n) && !ct.test(cn))) out.push('catmis');
+  const g = r.address && guessArea(r.address);
+  if (r.area && g && g !== r.area && !normalize(r.address).includes(normalize(r.area))) out.push('areamis');
+  if (!r.area && g) out.push('areasug');
+  if (TEMP_NAME.test(n)) out.push('tempname');
+  if (AZAR_OLD.test(`${n} ${r.address || ''} ${r.description || ''}`)) out.push('azar');
+  if (!(r.phones || []).length) out.push('nophone');
+  if (oddPhone(r)) out.push('odd');
+  if (isLatinName(r)) out.push('latin');
+  return out;
+}
+const REVIEW_FLAGS = [['catmis', 'تصنيف لا يطابق الاسم'], ['areamis', 'الحي لا يطابق العنوان'], ['areasug', 'بلا حي والعنوان يذكره'], ['tempname', 'اسم مؤقت أو يحتاج مراجعة'], ['azar', 'آذار 8 أو 18'], ['nophone', 'بلا رقم'], ['odd', 'أرقام غير اعتيادية'], ['latin', 'اسم لاتيني فقط']];
 const phonesHtml = (r) => (r.phones || []).map((p) => `<bdi dir="ltr">${esc(formatPhone(p))}</bdi>`).join(' · ') || '<span style="color:var(--danger)">بلا رقم</span>';
 const st = (s, map = STATUS) => `<span class="st ${s}">${map[s] || s}</span>`;
 const fmtDate = (d) => new Date(d).toLocaleString('ar-SY-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' });
@@ -2230,6 +2261,8 @@ function filtered() {
     if (f.flag === 'verified' && !r.verified) return false;
     if (f.flag === 'odd' && !oddPhone(r)) return false;
     if (f.flag === 'latin' && !isLatinName(r)) return false;
+    if (f.flag === 'review' && !reviewIssues(r).length) return false;
+    if (['catmis', 'areamis', 'areasug', 'tempname', 'azar'].includes(f.flag) && !reviewIssues(r).includes(f.flag)) return false;
     return true;
   });
 }
@@ -2245,7 +2278,7 @@ function viewListings(el) {
       <select class="input" id="f-area"><option value="">كل الأحياء</option><option value="__none"${f.area === '__none' ? ' selected' : ''}>بلا حي</option>${A.areas.map((a) => `<option${f.area === a.name ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
       <select class="input" id="f-flag"><option value="">كل البيانات</option>
         <option value="nophone"${f.flag === 'nophone' ? ' selected' : ''}>بلا رقم</option><option value="noloc"${f.flag === 'noloc' ? ' selected' : ''}>بلا موقع</option>
-        <option value="noarea"${f.flag === 'noarea' ? ' selected' : ''}>بلا حي</option><option value="odd"${f.flag === 'odd' ? ' selected' : ''}>أرقام غير اعتيادية</option><option value="latin"${f.flag === 'latin' ? ' selected' : ''}>اسم لاتيني فقط</option>
+        <option value="noarea"${f.flag === 'noarea' ? ' selected' : ''}>بلا حي</option><option value="odd"${f.flag === 'odd' ? ' selected' : ''}>أرقام غير اعتيادية</option><option value="latin"${f.flag === 'latin' ? ' selected' : ''}>اسم لاتيني فقط</option><option value="review"${f.flag === 'review' ? ' selected' : ''}>كل ما يحتاج مراجعة</option>${REVIEW_FLAGS.slice(0, 5).map(([k, l]) => `<option value="${k}"${f.flag === k ? ' selected' : ''}>${l}</option>`).join('')}
         <option value="featured"${f.flag === 'featured' ? ' selected' : ''}>مميّز</option><option value="verified"${f.flag === 'verified' ? ' selected' : ''}>موثّق</option></select>
       <select class="input" id="f-sort"><option value="new">الأحدث</option><option value="updated"${f.sort === 'updated' ? ' selected' : ''}>آخر تعديل</option><option value="name"${f.sort === 'name' ? ' selected' : ''}>أبجدياً</option></select>
     </div>
@@ -2689,7 +2722,10 @@ function viewQuality(el) {
   const count = (fn) => live.filter(fn).length;
   const nGuess = count((r) => !r.area && r.address && guessArea(r.address));
   const group = (rs, title) => `<div class="dup-group"><b>${title}</b> <button class="btn btn-primary" type="button" data-mergegroup="${rs.map((r) => r.id).join(',')}" style="min-height:32px;padding:0 10px;margin-inline-start:8px">${I('merge', 'sm')}دمج المجموعة</button><button class="btn btn-soft" type="button" data-acceptgroup="${rs.map((r) => r.id).join(',')}" title="فروع مستقلة: لا تعرض هذه المجموعة ثانية" style="min-height:32px;padding:0 10px;margin-inline-start:6px">${I('check', 'sm')}قبول (فروع مستقلة)</button><div class="rows">${rs.map((r) => listingRow(r, { select: false, ops: `<button class="btn btn-soft" data-edit="${r.id}">${I('edit', 'sm')}تعديل</button><button class="btn btn-soft" data-merge="${r.id}">${I('merge', 'sm')}دمج</button>` })).join('')}</div></div>`;
-  el.innerHTML = `<div class="kpis">
+  const rv = new Map(); let rvAny = 0;
+  for (const r of live) { const is = reviewIssues(r); if (is.length) rvAny++; for (const k of is) rv.set(k, (rv.get(k) || 0) + 1); }
+  el.innerHTML = `<div class="panel" style="margin-top:0"><h2>${I('check')}بوابة المراجعة</h2><p class="muted" style="margin:0 0 10px">بطاقات فيها إشكاليات محتملة (تنبيهات آلية قد تُخطئ). افتح كل نوع وراجعه.</p><div class="kpis"><button class="kpi warn" data-flag="review"><small>كل ما يحتاج مراجعة</small><b>${fmtNum(rvAny)}</b></button>${REVIEW_FLAGS.map(([k, l]) => `<button class="kpi" data-flag="${k}"><small>${l}</small><b>${fmtNum(rv.get(k) || 0)}</b></button>`).join('')}</div></div>
+    <div class="kpis">
       <button class="kpi" data-flag="nophone"><small>بلا رقم</small><b>${fmtNum(count((r) => !(r.phones || []).length))}</b></button>
       <button class="kpi" data-flag="noloc"><small>بلا موقع</small><b>${fmtNum(count((r) => !r.lat && !r.map_url))}</b></button>
       <button class="kpi" data-flag="noarea"><small>بلا حي</small><b>${fmtNum(count((r) => !r.area))}</b></button>
