@@ -1254,6 +1254,12 @@ const adAddr = (l) => {
   const n = ` ${normalize(l)} `;
   return (A.areas || []).some((a) => { const k = normalize(a.name || ''); return k.length >= 4 && n.includes(` ${k} `); });
 };
+// سطر دعائي أو تحية لا يصلح اسماً ولا عنواناً («بسم الله نبدأ»، «عرض الثلاثية…»)
+const AD_PROMO = /^(بسم الله|السلام|بفضل|عرض|عروض|حصري|خصم|تخفيض|وصل|وصلنا|وصلت|جديد|اطلب|اطلبوا|للحجز|للطلب|للتواصل|التوصيل|توصيل|اهلا|أهلا|مرحبا|جودة|كل |رابط|لا تفوت)/;
+// «إسم المحل غود غيرل»: تصريح باسم النشاط، يُقتطع من سطر العنوان إن جاء فيه
+const AD_NAME_CLAUSE = /(?:^|\s)[اإأ]?سم\s*(?:ال)?(?:محل|نشاط|مؤسسة|مؤسسه|شركة|شركه|مركز|مطعم|مكتب|صالون|معرض)\s*[:：-]?\s*([^\n]*)/;
+// روابط مجموعات ومحادثات لا تُعدّ موقعاً للنشاط
+const AD_CHAT = /(chat\.whatsapp\.com|wa\.me|t\.me|telegram\.me|whatsapp\.com\/channel)/i;
 const AD_STOP = new Set(['خدمات', 'مركز', 'محل', 'محلات', 'شركه', 'شركة', 'مؤسسه', 'مؤسسة', 'حماه', 'حماة', 'سوريا', 'مواد', 'معدات', 'ادوات', 'لوازم', 'قطع', 'بيع', 'شراء', 'تجاره', 'اخرى', 'عام', 'عامه', 'جميع', 'انواع', 'شركات']);
 // كلمات تدل على اسم نشاط: السطر الذي فيها أولى بالاسم من سطر دعائي («حرق الأسعار»…)
 const AD_BIZ = /(محل|محلات|مؤسسة|شركة|مركز|ورشة|مطعم|صيدلية|معرض|مكتب|مكتبة|عيادة|الدكتور|د\.|مجمع|سوبر|ماركت|فرن|حلويات|مطبعة|كافيه|مقهى|صالون|استديو|ستوديو|معمل|مصنع|مخبز|بقالية|ملحمة|جزارة|مشفى|مستوصف|مخبر|نادي|روضة|معهد|فندق|تكسي|نقليات|كراج|مغسلة|مشغل|أبو |ابو |أم |ام )/;
@@ -1303,9 +1309,17 @@ function parseAd(raw, ocr = false) {
   const urls = [...new Set((txt.match(AD_URL) || []).map((u) => u.replace(/[).,،]+$/, '')))];
   const body = txt.replace(AD_URL, '\n');
   const phones = adPhones(body);
-  const lines = body.split(/\n+/).map((l) => l.replace(/[\p{Extended_Pictographic}️*_~#•·▪●|]+/gu, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const clean = (l) => l.replace(/[\p{Extended_Pictographic}️*_~#•·▪●|]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  const lines = body.split(/\n+/).map(clean).filter(Boolean);
   const hasNum = (l) => /\d[\d \-.]{6,}\d/.test(l);
-  const nameOk = (l) => l.length >= 3 && l.length <= 80 && !hasNum(l) && !AD_LABEL.test(l);
+  const nameOk = (l) => l.length >= 3 && l.length <= 80 && !hasNum(l) && !AD_LABEL.test(l) && !AD_PROMO.test(l);
+  // الاسم المصرَّح به، وسطر العنوان (📍 أولاً ثم «العنوان:») قبل تخمين الاسم حتى لا يُؤخذ منه («مقابل صيدلية العلياء»)
+  const nm = AD_NAME_CLAUSE.exec(body);
+  const stated = nm ? clean(nm[1]).replace(/[^\p{L}\p{N}\s&'.()-]+/gu, ' ').split(/\s+/).filter(Boolean).slice(0, 5).join(' ') : '';
+  const pin = body.split(/\n+/).find((l) => /[📍📌]/u.test(l));
+  const pinLine = pin ? clean(pin).replace(AD_NAME_CLAUSE, '').trim() : '';
+  const labLine = lines.find((l) => /^(العنوان|عنواننا)\s*[:：-]?/.test(l)) || '';
+  const addrLine = pinLine || labLine;
   let name = '';
   if (ocr) {
     const cl = lines.filter((l) => !hasNum(l)).map(ocrClean).filter((l) => l.length >= 3 && !AD_LABEL.test(l));
@@ -1314,16 +1328,22 @@ function parseAd(raw, ocr = false) {
     const rep = (l) => l.split(' ').some((w) => (freq.get(w) || 0) > 1);
     const short = cl.filter((l) => l.split(' ').length <= 6);
     name = adBizName(cl.join('\n')) || short.slice(0, 6).find(rep) || short[0] || '';
-  } else name = adBizName(lines.slice(0, 4).join('\n')) || adBizName(lines.join('\n')) || lines.find(nameOk) || '';
-  if (!name && lines.length) {
+  } else {
+    const nl = lines.filter((l) => l !== clean(pin || '') && l !== labLine && !AD_PROMO.test(l));
+    name = stated || adBizName(nl.slice(0, 4).join('\n')) || adBizName(nl.join('\n')) || (lines.length <= 2 ? lines.find(nameOk) : '') || '';
+  }
+  if (!name && lines.length && (ocr || lines.length <= 2)) {
     // نص في سطر واحد طويل: ما قبل أول رقم بلا التحية
     name = lines[0].split(/\d/)[0].replace(/^(السلام عليكم( ورحمة الله( وبركاته)?)?|مرحبا|يوجد|لدينا|نقدم)\s*/g, '').trim().split(/\s+/).slice(0, 6).join(' ');
   }
   name = name.replace(/[^\p{L}\p{N}\s&'.()-]+/gu, ' ').replace(/\s+/g, ' ').trim();
   if (name.length > 60) name = name.slice(0, 60).replace(/\s+\S*$/, '');
   let address = '';
-  const al = lines.find((l) => /^(العنوان|عنواننا)\s*[:：-]?/.test(l)) || lines.find((l) => l !== name && !hasNum(l) && adAddr(l) && l.length < 140);
-  if (al) address = al.replace(/^(العنوان|عنواننا)\s*[:：-]?\s*/, '').slice(0, 400);
+  const al = addrLine || lines.find((l) => l !== name && !hasNum(l) && !AD_PROMO.test(l) && adAddr(l) && l.length < 140);
+  if (al) {
+    address = al.replace(AD_NAME_CLAUSE, '').replace(/^(العنوان|عنواننا)\s*[:：-]?\s*/, '').replace(/^[📍📌\s]+/u, '')
+      .replace(/^حما[ةه]\s*[-–،,]?\s*/, '').replace(/\s*[-–]\s*(?=\p{L})/gu, '، ').trim().slice(0, 400);
+  }
   if (ocr) {
     // سطر العنوان وما قبله إن كان فيه «حماة» أو كلمة مكان (العنوان في الإعلانات يأتي على سطرين)
     const cl = lines.map((l) => ocrClean(l.replace(AD_GREET, ' ')));
@@ -1338,7 +1358,7 @@ function parseAd(raw, ocr = false) {
     } else address = '';
   }
   const map_url = urls.find((u) => AD_MAP.test(u)) || '';
-  const website = urls.find((u) => !AD_MAP.test(u)) || '';
+  const website = urls.find((u) => !AD_MAP.test(u) && !AD_CHAT.test(u)) || '';
   // أقرب تصنيف: كلمات كاملة (لا أجزاء كلمات)، واسم التصنيف أثقل من كلماته المفتاحية، والكلمات العامة («مواد»، «خدمات») لا تُحسب
   const tw = new Set(adWords(txt));
   const nw = new Set(adWords(name));
@@ -1469,13 +1489,13 @@ const adBoxHtml = () => `<div id="ad-box" class="adbox">
   <div class="adbox-h">${I('plus', 'sm')}<b>إضافة مرشح من إعلان</b></div>
   <div class="adrow"><textarea class="input" id="ad-txt" rows="6" aria-label="نص الإعلان" placeholder="الصق الإعلان هنا (الاسم والأرقام والعنوان)…"></textarea>
     <div class="adbtns"><label class="btn btn-soft adbtn" title="حمّل صورة إعلان" style="cursor:pointer">${I('upload', 'sm')}<span>صورة</span><input type="file" id="ad-img" accept="image/*" multiple hidden></label>
-    <button class="btn btn-primary adbtn" type="button" id="ad-go">${I('plus', 'sm')}<span>إضافة</span></button></div></div>
+    <button class="btn btn-primary adbtn" type="button" id="ad-go">${I('plus', 'sm')}<span>قراءة</span></button></div></div>
   <div id="ad-st" class="muted" style="font-size:13px"></div>
   <div id="ad-drafts" class="addrafts"></div>
   <div id="ad-out" class="adout"></div></div>`;
 /** مسودة صورة إعلان: الحقول مستخرجة من النص المقروء، ويصحّحها مجيد قبل الإضافة */
-function draftFields(text) {
-  const a = parseAd(text, true);
+function draftFields(text, ocr = true) {
+  const a = parseAd(text, ocr);
   return { name: a.name || '', phones: a.phones.join(' '), address: a.address || '', cat: a.category_id ? String(a.category_id) : '' };
 }
 function adBoxInit(root, redraw) {
@@ -1492,7 +1512,7 @@ function adBoxInit(root, redraw) {
   const okPh = (v) => adPhones(toLatinDigits(v || '')).length > 0;
   const drawDrafts = () => {
     dbox.innerHTML = adDrafts.map((d) => `<div class="draft" data-d="${d.id}">
-      <div class="draft-top"><img src="${d.url}" alt="صورة الإعلان" class="draft-img" data-zoom title="اضغط لتكبير الصورة"><div class="draft-hint"><b>📷 قُرئت الصورة</b><span>راجع الحقول وصحّحها من الصورة، ثم أضف.</span><small>اضغط الصورة لتكبيرها</small></div></div>
+      <div class="draft-top">${d.url ? `<img src="${d.url}" alt="صورة الإعلان" class="draft-img" data-zoom title="اضغط لتكبير الصورة"><div class="draft-hint"><b>📷 قُرئت الصورة</b><span>راجع الحقول وصحّحها من الصورة، ثم وافق على الترحيل.</span><small>اضغط الصورة لتكبيرها</small></div>` : `<div class="draft-hint"><b>📝 قُرئ النص</b><span>هذا ما استخرجه البرنامج؛ صحّحه إن لزم ثم وافق على الترحيل.</span></div>`}</div>
       <div class="draft-form">
         <label class="field"><span>الاسم</span><input class="input" data-f="name" value="${esc(d.f.name)}" placeholder="اسم المحل أو النشاط"></label>
         <label class="field"><span>الرقم ${okPh(d.f.phones) ? '' : '<em class="need">لم يُقرأ، اكتبه من الصورة</em>'}</span><input class="input${okPh(d.f.phones) ? '' : ' bad'}" data-f="phones" dir="ltr" inputmode="tel" value="${esc(d.f.phones)}" placeholder="09xxxxxxxx"></label>
@@ -1500,33 +1520,38 @@ function adBoxInit(root, redraw) {
         <label class="field"><span>التصنيف</span><select class="input" data-f="cat">${catOpts(d.f.cat)}</select></label>
       </div>
       <details class="draft-raw"><summary>النص المقروء من الصورة</summary><div>${esc(d.text)}</div></details>
-      <div class="draft-btns"><button class="btn btn-primary" type="button" data-dadd>${I('plus', 'sm')}<span>إضافة إلى المرشحين</span></button><button class="btn btn-ghost" type="button" data-ddel>تجاهل</button></div></div>`).join('');
+      <div class="draft-btns"><button class="btn btn-primary" type="button" data-dadd>${I('plus', 'sm')}<span>موافق — رحّل إلى المرشحين</span></button><button class="btn btn-ghost" type="button" data-ddel>تجاهل</button></div></div>`).join('');
     dbox.querySelectorAll('.draft').forEach((n) => {
       const d = adDrafts.find((x) => x.id === +n.dataset.d);
       n.querySelectorAll('[data-f]').forEach((inp) => inp.addEventListener('input', () => {
         d.f[inp.dataset.f] = inp.value;
         if (inp.dataset.f === 'phones') inp.classList.toggle('bad', !okPh(inp.value));
       }));
-      $('[data-zoom]', n).onclick = () => n.classList.toggle('big');
-      $('[data-ddel]', n).onclick = () => { URL.revokeObjectURL(d.url); adDrafts = adDrafts.filter((x) => x !== d); drawDrafts(); };
+      const z = $('[data-zoom]', n); if (z) z.onclick = () => n.classList.toggle('big');
+      $('[data-ddel]', n).onclick = () => { if (d.url) URL.revokeObjectURL(d.url); adDrafts = adDrafts.filter((x) => x !== d); drawDrafts(); };
       $('[data-dadd]', n).onclick = async (e) => {
         const phones = adPhones(toLatinDigits(d.f.phones || ''));
         if (!phones.length) { toast('اكتب الرقم من الصورة أولاً', true); $('[data-f="phones"]', n).focus(); return; }
         const btn = e.currentTarget;
         btn.disabled = true;
         const over = { name: d.f.name.trim(), phones, address: d.f.address.trim(), category_id: d.f.cat ? +d.f.cat : null };
-        if (await run(d.text, 'صورة', over)) { URL.revokeObjectURL(d.url); adDrafts = adDrafts.filter((x) => x !== d); done(); } else { btn.disabled = false; }
+        if (await run(d.text, d.url ? 'صورة' : 'نص', over)) { if (d.url) URL.revokeObjectURL(d.url); adDrafts = adDrafts.filter((x) => x !== d); done(); } else { btn.disabled = false; }
       };
     });
   };
   drawDrafts();
-  $('#ad-go', root).onclick = async (e) => {
+  // النص الملصوق يُقرأ فوراً إلى مسودة تنتظر «موافق — رحّل إلى المرشحين» (لا إضافة تلقائية)
+  const readText = () => {
     const v = txt.value.trim();
     if (!v) { toast('الصق نص الإعلان أولاً', true); return; }
-    e.target.disabled = true;
-    const ok = await run(v, 'نص');
-    if (ok) { txt.value = ''; done(); } else e.target.disabled = false;
+    adDrafts.push({ id: ++draftSeq, url: '', text: v, f: draftFields(v, false) });
+    txt.value = '';
+    drawDrafts();
+    const last = dbox.lastElementChild;
+    if (last) last.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
+  $('#ad-go', root).onclick = readText;
+  txt.addEventListener('paste', () => setTimeout(() => { if (txt.value.trim().length >= 20) readText(); }, 50));
   $('#ad-img', root).onchange = async (e) => {
     const files = [...e.target.files];
     e.target.value = '';
