@@ -295,7 +295,7 @@ const catHue = (c) => (c ? (c.o * 4.7 + c.i * 31) % 360 : 170);
 const catOf = (it) => state.catById.get(it.c);
 
 // نطاق القائمة: المدينة (البحث العادي) | نواحي حماة | الكل (الأقرب إليّ)
-const scopeOf = (mode) => (mode === 'rural' ? 'rural' : mode === 'search' ? 'city' : 'all');
+const scopeOf = (mode) => (mode === 'rural' ? 'rural' : mode === 'search' || mode === 'near' ? 'city' : 'all');   // «الأقرب» للمدينة وحدها حالياً (مجيد 15/12)
 const catCountsOf = (mode) => (mode === 'rural' ? state.ruralCounts : mode === 'search' ? state.counts : state.allCounts);
 const areaCountsOf = (mode) => (mode === 'rural' ? state.ruralAreaCounts : mode === 'search' ? state.areaCounts : state.allAreaCounts);
 const catHref = (id, rural) => `/?${rural ? 'v=rural&' : ''}c=${id}`;
@@ -592,7 +592,7 @@ function renderCats() {
 
 // أزرار «الأقرب إليك» في الرئيسية: ما له أنشطة في الدليل فقط، ثم «كل الأماكن»
 function nearHtml() {
-  const ks = NEAR_KINDS.filter((nk) => state.items.some((it) => nearHas(nk, it)));
+  const ks = NEAR_KINDS.filter((nk) => state.city.some((it) => nearHas(nk, it)));
   if (!ks.length) return '';
   return `<section class="section">${sectionHead('📍 الأقرب إليك الآن', 'للحالات الطارئة · يعمل حتى دون إنترنت')}<div class="near-grid">${ks.map((nk) => `<a class="near-tile" href="/?v=near&amp;e=${nk.k}" data-near="${nk.k}"><span class="em" aria-hidden="true">${nk.ic}</span><small>أقرب</small><b>${nk.n}</b></a>`).join('')}<a class="near-tile" href="/?v=near" data-near=""><span class="em" aria-hidden="true">📍</span><small>كل</small><b>الأماكن</b></a></div></section>`;
 }
