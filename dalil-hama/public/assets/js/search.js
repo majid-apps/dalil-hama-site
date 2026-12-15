@@ -7,6 +7,9 @@ const PREFIXES = ['وال', 'بال', 'فال', 'كال', 'لل', 'ال'];
 const PLACE = new Set(['سوق', 'شارع', 'دوار', 'ساحه', 'طريق', 'جسر', 'باب', 'مدخل']);
 
 // كلمات يتغيّر معناها لو حُذفت تاؤها المربوطة: «جامعة» ليست «جامع» (مسجد)، و«مكتبة» ليست «مكتب»، و«مدرسة» ليست «مدرس» (معلّم)
+// كلمات نسب وكنية شائعة جداً («أبو»): لا تكفي وحدها في البحث التقريبي ولا تُحسب كلمة اسمية
+const WEAK = new Set(['ابو', 'ابي', 'ابن', 'ام', 'بنت', 'اخو', 'عبد', 'محل', 'متجر']);
+
 const KEEP_TA = new Set(['جامعه', 'مكتبه', 'مدرسه']);
 
 /** تجذيع خفيف: إزالة «ال» وأدوات الجر الملتصقة وبعض اللواحق الشائعة */
@@ -177,10 +180,13 @@ export class SearchIndex {
     // الحي يُستعمل شرطاً مع التصنيف فقط («صيدلية الحاضر»)؛ كلمة اسمية معه («كلية الشريعة») تعني بحثاً بالاسم وحده
     const useArea = areaHits.every((s, i) => s.size || catHits[i].size);
     const placeQuery = qn.includes(' ') && PLACE.has(terms[0]);
+    // opt: كلمات اختيارية (كلمة تدل على تصنيف) تُتجاهل إن لم تطابق؛ تُستعمل في المحاولة الثانية فقط
+    const run = (opt) => {
     const scored = [];
     for (const it of pool) {
       let total = 0;
       let ok = true;
+      let hit = 0;
       // الاسم يبدأ بالعبارة كاملة («جامعة حماة»): مقصود بعينه
       const fullName = it._nn === qn || (qn.includes(' ') && it._nn.startsWith(qn + ' '));
       // «سوق الحدادين»… بالعبارة كاملة في العنوان: بحث عن مكان لا عن تصنيف
@@ -200,10 +206,11 @@ export class SearchIndex {
         // كلمة تدل على تصنيف لا تكفيها مطابقة العنوان («مقابل صيدلية...» ليس صيدلية)
         if (!sc && phrase) sc = 3;
         else if (!sc && !catHits[i].size && s.length >= 2 && it._ext.some((x) => x.startsWith(s))) sc = 3;
-        if (!sc) { ok = false; break; }
+        if (!sc) { if (opt && opt[i]) continue; ok = false; break; }
         total += sc;
+        if (!opt || !opt[i]) hit++;
       }
-      if (!ok) continue;
+      if (!ok || (opt && !hit)) continue;
       if (it._tok[0] === origStems[0]) total += 3;
       if (fullName) total += 8;
       if (it._hasPhone) total += 2;
@@ -212,8 +219,19 @@ export class SearchIndex {
       total += it._pop;
       scored.push([total, it]);
     }
+    return scored;
+    };
+    let scored = run(null);
+    // لا تطابق كامل: «بقالية أبو عبيدة» والاسم المسجّل «محل أبو عبيدة»؛ نكتفي بكلمات الاسم (كلمة التصنيف اختيارية وتزيد الترتيب)
+    // فتظهر الأنشطة التي فيها «أبو عبيدة» وحدها، لا كل ما فيه «أبو» أو من تصنيف البقاليات
+    let relaxed = false;
+    const opt = catHits.map((c) => c.size > 0);
+    if (!scored.length && stems.length > 1 && opt.some(Boolean) && !opt.every(Boolean)) {
+      scored = run(opt);
+      relaxed = scored.length > 0;
+    }
 
-    let fuzzy = false;
+    let fuzzy = relaxed;
     const fuzzyCat = [];
     if (!scored.length && noFuzzy) return { results: [], cats: [], areas: [], fuzzy: false, terms: origStems };
     if (!scored.length) {
@@ -225,7 +243,7 @@ export class SearchIndex {
           : new Set());
       });
       // كلمة «اسمية» = لا تدل على تصنيف ولا حيّ («الشفاء» في «صيدلية الشفاء»): إن وُجدت فلا يكفي أن يكون النشاط من التصنيف نفسه
-      const nameTerm = origStems.map((s, i) => s.length >= 3 && !catHits[i].size && !fuzzyCat[i].size && !areaHits[i].size);
+      const nameTerm = origStems.map((s, i) => s.length >= 3 && !WEAK.has(s) && !catHits[i].size && !fuzzyCat[i].size && !areaHits[i].size);
       const needName = nameTerm.some(Boolean);
       for (const it of pool) {
         let total = 0;
@@ -244,6 +262,8 @@ export class SearchIndex {
     }
 
     scored.sort((a, b) => b[0] - a[0] || a[1].n.localeCompare(b[1].n, 'ar'));
+    // التقريبي: يُحذف الذيل الضعيف (أقل من نصف درجة الأول) ويبقى الأقرب فقط
+    if (fuzzy && scored.length > 1) { const cut = scored[0][0] * 0.5; scored = scored.filter((x) => x[0] >= cut); }
     if (fuzzy && scored.length > 40) scored.length = 40;
     const cats = [...new Set([...catHits, ...fuzzyCat, ...kwHits].flatMap((s) => [...s]))].slice(0, 4);
     // الأحياء التي تطابقها كل كلمات البحث («الحاضر»، «حي الحاضر») فقط، لا «سوق» وحدها
