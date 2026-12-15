@@ -547,3 +547,15 @@ select.input { appearance: none; -webkit-appearance: none; background-image: url
 .open-st.on { color: #1e8e3e; }
 .open-st.off { color: #c8102e; }
 .qa.rec[aria-pressed="true"] { background: var(--wa-soft); border-color: var(--wa); }
+
+/* «الأقرب إليك» للحالات الطارئة (v1.26.0): أزرار الرئيسية وشريط الاختيار في «القريب» */
+.near-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.near-tile { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 12px 4px 10px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-1); transition: transform .15s var(--ease), border-color .2s; }
+.near-tile:hover { border-color: var(--line-2); }
+.near-tile:active { transform: scale(.97); }
+.near-tile .em { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 23px; background: var(--brand-soft); margin-bottom: 4px; }
+.near-tile small { color: var(--muted); font-size: 11.5px; line-height: 1.2; }
+.near-tile b { font-size: 13.5px; line-height: 1.3; }
+@media (min-width: 560px) { .near-grid { grid-template-columns: repeat(8, 1fr); } }
+.near-chips { margin-top: 0; margin-bottom: 12px; }
+.near-chips .pill { white-space: nowrap; }

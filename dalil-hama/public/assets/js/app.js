@@ -59,6 +59,21 @@ const QUICK = [
   [15, 'موبايلات'], [21, 'حلاقة وتجميل'], [22, 'صيانة سيارات'], [39, 'معاهد'],
   [95, 'بطاريات كسر وخردة'],
 ];
+// «الأقرب إليك» للحالات الطارئة (v1.26.0، طلب مجيد 15/12): زر لكل حاجة في الرئيسية وفي «القريب»، الرابط /?v=near&e=المفتاح.
+// يعمل دون إنترنت بعد أول فتح: البيانات محفوظة في الجوال وGPS لا يحتاج شبكة. النشاط يدخل إن كان تصنيفه في cats،
+// أو طابق اسمه re (في التصنيفات reCats إن وُجدت): المخابز مختلطة بالحلويات، ومحطات الوقود والغاز بعضها في تصنيفات أخرى.
+const NEAR_KINDS = [
+  { k: 'mosque', ic: '🕌', n: 'جامع', cats: [40] },
+  { k: 'pharmacy', ic: '💊', n: 'صيدلية', cats: [4] },
+  { k: 'hospital', ic: '🏥', n: 'مشفى', cats: [1] },
+  { k: 'doctor', ic: '🩺', n: 'طبيب', cats: [2, 102] },
+  { k: 'fuel', ic: '⛽', n: 'كازية', cats: [24], re: /كازي[ةه]|محط[ةه]\s+(?:لل)?(?:وقود|محروقات|بنزين|مازوت)/ },
+  { k: 'gas', ic: '🔥', n: 'معتمد غاز', cats: [111], re: /(?:معتمد|مركز|موزع|توزيع|وكيل)\s+(?:ال)?غاز(?:\s|$)|غاز\s+منزلي|جر[ةه]\s+غاز|اسطوانات?\s+غاز/ },
+  { k: 'bread', ic: '🍞', n: 'فرن خبز', cats: [], re: /(?:^|[\s(\-—–،,])(?:ال)?(?:فرن|افران|أفران|مخبز|مخابز|خبز)(?=$|[\s)\-—–،,])/, reCats: [9, 7, 10, 20] },
+];
+const nearKind = (k) => NEAR_KINDS.find((x) => x.k === k) || null;
+const NEAR_NOT = { bread: /دونات|donut|مخبز\s+حلويات/i };   // مخابز الحلويات ليست أفران خبز
+const nearHas = (nk, it) => (nk.cats.includes(it.c) || !!(nk.re && (!nk.reCats || nk.reCats.includes(it.c)) && nk.re.test(it.n))) && !(NEAR_NOT[nk.k] && NEAR_NOT[nk.k].test(it.n));
 const REPORT_KINDS = [
   ['wrong_number', 'رقم خاطئ'], ['wrong_info', 'معلومات ناقصة أو خاطئة'], ['closed', 'مغلق نهائياً'],
   ['removal', 'طلب حذف'], ['abuse', 'إزعاج أو احتيال'], ['other', 'أخرى'],
@@ -197,7 +212,7 @@ function params() {
   const g = (k) => u.searchParams.get(k) || '';
   return {
     q: g('q'), c: Number(g('c')) || null, a: g('a'), v: g('v'), s: g('s'), m: g('m') === '1',
-    l: Number(g('l')) || null, hash: routerHash(u.hash),
+    e: nearKind(g('e')) ? g('e') : '', l: Number(g('l')) || null, hash: routerHash(u.hash),
   };
 }
 
@@ -213,6 +228,7 @@ function urlFor(p) {
   if (p.c) u.searchParams.set('c', p.c);
   if (p.a) u.searchParams.set('a', p.a);
   if (p.v) u.searchParams.set('v', p.v);
+  if (p.e) u.searchParams.set('e', p.e);
   if (p.s) u.searchParams.set('s', p.s);
   if (p.m) u.searchParams.set('m', '1');
   if (p.l) u.searchParams.set('l', p.l);
@@ -222,7 +238,7 @@ function urlFor(p) {
 /** تغيير الحالة في الرابط ثم إعادة الرسم. push = إضافة خطوة للرجوع. */
 function go(changes, { push = true, keep = false } = {}) {
   const cur = params();
-  const base = keep ? cur : { q: '', c: null, a: '', v: '', s: '', m: false, l: null, hash: '' };
+  const base = keep ? cur : { q: '', c: null, a: '', v: '', e: '', s: '', m: false, l: null, hash: '' };
   const next = { ...base, ...changes };
   const url = urlFor(next);
   if (url === location.pathname + location.search + location.hash) return sync();
@@ -240,7 +256,7 @@ function closeSheet() {
 
 function sync() {
   const p = params();
-  const key = JSON.stringify([p.q, p.c, p.a, p.v, p.s, p.m, state.loaded, !!state.geo]);
+  const key = JSON.stringify([p.q, p.c, p.a, p.v, p.e, p.s, p.m, state.loaded, !!state.geo]);
   if (key !== state.viewKey) {
     state.viewKey = key;
     render(p);
@@ -529,14 +545,13 @@ function renderHome() {
   let h = '';
   if (emergency.length) h += sosHtml(emergency);
   h += dutyHtml();
+  h += nearHtml();
   if (state.hasRural) h += ruralCard();
   if (recent.length) h += `<section class="section">${sectionHead('شاهدتها مؤخراً')}<div class="rail">${recent.map((it) => card(it)).join('')}</div></section>`;
   h += `<section class="section">${sectionHead('تصفّح حسب التصنيف', 'اختر ما تحتاجه وابدأ الاتصال مباشرة', `<a class="more-link" href="/?v=cats" data-nav="cats">الكل ${I('chev', 'sm')}</a>`)}
     <div class="cat-grid">${cats.slice(0, 12).map(catTile).join('')}</div></section>`;
   if (featured.length >= 3) h += `<section class="section">${sectionHead('مميّزون في حماة', 'أنشطة موثّقة ننصح بها')}<div class="rail">${featured.map((it) => card(it)).join('')}</div></section>`;
   if (popular.length >= 3) h += `<section class="section">${sectionHead('الأكثر تواصلاً', 'الأرقام التي يتصل بها الناس أكثر هذه الفترة')}<div class="rail">${popular.map((it) => card(it)).join('')}</div></section>`;
-  h += `<section class="section">${sectionHead('أقرب الخدمات إليك', 'حدّد موقعك لنرتب لك الأماكن حسب المسافة')}
-    <a class="btn btn-soft btn-lg btn-block" href="/?v=near" data-nav="near">${I('locate')}اعرض الأقرب إليّ الآن</a></section>`;
   if (areas.length) {
     h += `<section class="section">${sectionHead('تصفّح حسب الحي')}<div class="filters" style="flex-wrap:wrap;overflow:visible;margin:0;padding:0">${areas.slice(0, 18).map((a) => `<a class="pill" href="/?a=${encodeURIComponent(a.n)}">${esc(a.n)} <small style="opacity:.6">${fmtNum(state.areaCounts.get(a.n))}</small></a>`).join('')}</div></section>`;
   }
@@ -574,6 +589,17 @@ function renderCats() {
     <section class="section">${sectionHead('الأحياء')}<input class="input" id="area-filter" type="search" inputmode="search" autocomplete="off" aria-label="ابحث في الأحياء" placeholder="ابحث في الأحياء… (مثلاً: الحاضر، القصور، 15 آذار)" style="margin-bottom:8px"><div class="filters" id="area-grid" style="flex-wrap:wrap;overflow:visible;margin:0;padding:0">${areas.map((a) => `<a class="pill" href="/?a=${encodeURIComponent(a.n)}">${esc(a.n)} <small style="opacity:.6">${fmtNum(state.areaCounts.get(a.n))}</small></a>`).join('')}</div></section>`;
 }
 
+// أزرار «الأقرب إليك» في الرئيسية: ما له أنشطة في الدليل فقط، ثم «كل الأماكن»
+function nearHtml() {
+  const ks = NEAR_KINDS.filter((nk) => state.items.some((it) => nearHas(nk, it)));
+  if (!ks.length) return '';
+  return `<section class="section">${sectionHead('📍 الأقرب إليك الآن', 'للحالات الطارئة · يعمل حتى دون إنترنت')}<div class="near-grid">${ks.map((nk) => `<a class="near-tile" href="/?v=near&amp;e=${nk.k}" data-near="${nk.k}"><span class="em" aria-hidden="true">${nk.ic}</span><small>أقرب</small><b>${nk.n}</b></a>`).join('')}<a class="near-tile" href="/?v=near" data-near=""><span class="em" aria-hidden="true">📍</span><small>كل</small><b>الأماكن</b></a></div></section>`;
+}
+// شريط الاختيار في شاشة «القريب»
+function nearChips(p) {
+  return `<div class="filters near-chips" role="group" aria-label="ماذا تحتاج؟">${[{ k: '', ic: '📍', n: 'الكل' }, ...NEAR_KINDS].map((nk) => `<a class="pill${p.e === nk.k ? ' on' : ''}" href="/?v=near${nk.k ? `&amp;e=${nk.k}` : ''}" data-near="${nk.k}"${p.e === nk.k ? ' aria-current="true"' : ''}>${nk.ic} ${nk.n}</a>`).join('')}</div>`;
+}
+
 function renderList(p, mode) {
   const view = $('#view');
   const rural = mode === 'rural';
@@ -590,8 +616,10 @@ function renderList(p, mode) {
     list = res.results;
     const pre = rural ? 'نواحي حماة · ' : '';
     if (mode === 'near') {
-      title = 'الأقرب إليك';
-      list = list.filter((it) => it.y);
+      const nk = nearKind(p.e);
+      title = nk ? `${nk.ic} أقرب ${nk.n} إليك` : 'الأقرب إليك';
+      // نوع محدد: كل أنشطته، وما ليس له موقع في آخر القائمة بلا مسافة (معتمدو الغاز مثلاً أرقام بلا مواقع)
+      list = nk ? list.filter((it) => nearHas(nk, it)) : list.filter((it) => it.y);
     } else if (p.q) {
       title = `${pre}نتائج «${esc(p.q)}»`;
     } else if (p.c) {
@@ -628,7 +656,7 @@ function renderList(p, mode) {
     .map((a) => `<option value="${esc(a.n)}"${p.a === a.n ? ' selected' : ''}>${esc(a.n)}</option>`).join('');
   const filters = `<div class="filters" role="group" aria-label="تصفية">
       ${mode !== 'favs' ? `<button class="pill${p.m ? ' on' : ''}" type="button" data-act="toggle-map" aria-pressed="${p.m}">${I(p.m ? 'list' : 'map', 'sm')}${p.m ? 'القائمة' : 'الخريطة'}</button>` : ''}
-      <select class="pill" data-filter="c" aria-label="التصنيف"><option value="">كل التصنيفات</option>${catOpts}</select>
+      ${mode === 'near' && p.e ? '' : `<select class="pill" data-filter="c" aria-label="التصنيف"><option value="">كل التصنيفات</option>${catOpts}</select>`}
       ${mode !== 'favs' ? `<select class="pill" data-filter="a" aria-label="${rural ? 'البلدة' : 'الحي'}"><option value="">${rural ? 'كل البلدات' : 'كل الأحياء'}</option>${areaOpts}</select>` : ''}
       ${mode === 'search' || rural ? `<select class="pill" data-filter="s" aria-label="الترتيب">
         <option value="">${p.q ? 'الأنسب' : 'الأبرز'}</option><option value="near"${p.s === 'near' ? ' selected' : ''}>الأقرب</option>
@@ -642,6 +670,14 @@ function renderList(p, mode) {
   } else if (mode === 'near' || (sort === 'near' && state.geo)) {
     extra = `<div class="geo-bar"><span>${I('locate', 'sm')}المسافات من موقعك ${geoStale() ? 'السابق' : 'الحالي'}</span><button class="btn btn-soft" type="button" data-act="locate">${I('refresh', 'sm')}تحديث موقعي</button></div>`;
     if (geoStale() && !state.geoTried) { state.geoTried = true; locate(true); }
+  }
+  if (mode === 'near') {
+    const nk = nearKind(p.e);
+    // الصيدلية: المناوبة اليوم أولاً (ليلاً هي المفتوحة)؛ المشفى والطبيب: رقم الإسعاف فوق القائمة
+    if (nk && nk.k === 'pharmacy') extra = dutyHtml() + extra;
+    if (nk && (nk.k === 'hospital' || nk.k === 'doctor')) { const sos = emergencyFor('اسعاف'); if (sos.length) extra = sosHtml(sos, true) + extra; }
+    if (nk && !waitGeo && list.length && !list.some((it) => it.y)) extra += `<p class="notice">لا مواقع محددة بعد لـ«${nk.n}» في الدليل، فهذه أرقامهم دون ترتيب بالمسافة:</p>`;
+    extra = nearChips(p) + extra;
   }
   // اقتراحات: تصنيفات وأحياء تطابق كلمة البحث، وعدد النتائج في نواحي حماة إن وُجد
   const sug = [];
@@ -698,6 +734,10 @@ function renderList(p, mode) {
 }
 
 function emptyState(mode, p) {
+  if (mode === 'near') {
+    return `<div class="empty"><div class="big">📍</div><h3>لا نتائج${p.a ? ` في ${esc(p.a)}` : ''}</h3><p>لم نجد في الدليل ما يطابق اختيارك بعد. وإن كنت تعرف مكاناً قريباً فأضفه ليجده غيرك.</p>
+    <div class="row"><a class="btn btn-primary" href="#add">${I('plus', 'sm')}أضفه إلى الدليل</a><a class="btn btn-soft" href="/?v=near">كل الأماكن</a></div></div>`;
+  }
   if (mode === 'favs') {
     return `<div class="empty"><div class="big">🤍</div><h3>لا توجد مفضّلة بعد</h3><p>اضغط على القلب بجانب أي نشاط لتجده هنا بسرعة في المرة القادمة.</p><div class="row"><a class="btn btn-primary" href="/">تصفّح الدليل</a></div></div>`;
   }
@@ -859,6 +899,9 @@ function updateHead(p, rural) {
     desc = `أرقام وعناوين العيادات والصيدليات والمحلات والخدمات في حي ${p.a} بمدينة حماة.`;
   } else if (p.v === 'cats') {
     title = 'تصنيفات دليل حماة';
+  } else if (p.v === 'near') {
+    const nk = nearKind(p.e);
+    title = nk ? `أقرب ${nk.n} إليك — دليل حماة` : 'الأقرب إليك — دليل حماة';
   }
   pageTitle = title;
   if (!openSheetKey) document.title = title;
@@ -1432,7 +1475,7 @@ function locate(quiet = false) {
     if (!quiet || far) toast(far ? 'يبدو أنك خارج حماة، رتّبنا لك حسب الأقرب على أي حال' : 'تم تحديد موقعك ✓');
   }, (err) => {
     if (!quiet) toast(err.code === 1 ? 'يرجى السماح بالوصول إلى الموقع من إعدادات المتصفح' : 'تعذّر تحديد الموقع، حاول مجدداً');
-  }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 120000 });
+  }, { enableHighAccuracy: true, timeout: quiet ? 12000 : 30000, maximumAge: 120000 });
 }
 
 document.addEventListener('click', (e) => {
@@ -1450,6 +1493,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (actName === 'sos' || actName === 'web') return;
+  if (e.target.closest('[data-near]') && geoStale()) { state.geoTried = true; locate(); }
   if (actName === 'reload') { location.reload(); return; }
   if (actName === 'open' && !(e.ctrlKey || e.metaKey || e.shiftKey || e.button)) { e.preventDefault(); go({ l: id }, { keep: true }); return; }
   if (actName === 'fav') { e.preventDefault(); toggleFav(id, act); return; }
@@ -1556,6 +1600,7 @@ document.addEventListener('click', (e) => {
     const next = {
       q: sp.get('q') || '', c: Number(sp.get('c')) || null, a: sp.get('a') || '', v: sp.get('v') || '',
       s: sp.get('s') || '', m: sp.get('m') === '1', l: Number(sp.get('l')) || null, hash: routerHash(u.hash),
+      e: nearKind(sp.get('e')) ? sp.get('e') : '',
     };
     if (u.hash && !u.search && a.getAttribute('href').startsWith('#')) {
       go({ hash: routerHash(u.hash), l: null }, { keep: true, push: !history.state?.sheet });
