@@ -554,7 +554,7 @@ function deepLink() {
   if (v === 'rm') return { v, id: Number(q.get('l')) || null, phone: normalizePhone(q.get('p') || '') };
   // ‎#sig?l=ID&p=الرقم&k=ok|edit|rm: رابط رسالة واتساب التي يرسلها صاحب الرقم من رقمه (v1.14.0): تأكيد أن الطلب من صاحب الرقم
   if (v === 'sig') return { v, id: Number(q.get('l')) || null, phone: normalizePhone(q.get('p') || ''), kind: ['ok', 'edit', 'rm'].includes(q.get('k')) ? q.get('k') : null };
-  return { v, id: Number(arg) || null, preset: { name: (q.get('name') || '').slice(0, 160), phones: q.get('phone') ? [normalizePhone(q.get('phone'))] : [] } };
+  return { v, id: Number(arg) || null, preset: { name: (q.get('name') || '').slice(0, 160), phones: q.get('phone') ? [normalizePhone(q.get('phone'))] : [] }, quick: q.get('quick') === '1' };
 }
 
 function viewDiag(el) {
@@ -609,7 +609,7 @@ function route() {
       const t = A.byId.get(dl.id);
       if (!dl.phone || !t || !(t.phones || []).includes(dl.phone)) toast('هذا الرقم لم يعد في البطاقة (حُذف سابقاً أو عُدّل)', true);
       else phoneAction(dl.phone, 'delete', dl.id, () => route());
-    } else if (dl.v === 'new') editListing(null, dl.preset);
+    } else if (dl.v === 'new') { if (dl.quick && dl.preset.phones[0]) quickAddPhone(dl.preset.phones[0]); else editListing(null, dl.preset); }
     else if (A.byId.has(dl.id)) editListing(dl.id);
     else toast('لم أجد هذا النشاط في الإدارة (ربما حُذف)', true);
   }
@@ -2376,6 +2376,20 @@ function viewListings(el) {
 }
 
 // تعديل نشاط
+/** إضافة رقم مباشرة من نتيجة بحث فارغة (زر «إضافة الرقم مباشرة»): مرشح بلا اسم يُكمَل بعدها؛ والرقم الموجود يفتح بطاقته بدل أن يتكرر */
+async function quickAddPhone(phone) {
+  const dup = A.listings.find((x) => x.status !== 'rejected' && (x.phones || []).includes(phone));
+  if (dup) { toast(`الرقم موجود في «${dup.name}» (#${dup.id})`); editListing(dup.id); return; }
+  try {
+    const [row] = await rest('listings', { method: 'POST', headers: rep, body: { name: `نشاط جديد ${phone}`, category_id: null, phones: [phone], tags: [], status: 'pending', source: 'admin',
+      admin_note: `📝 ${new Date().toISOString().slice(0, 10)}: أُضيف الرقم مباشرة من البحث؛ الاسم والتصنيف يُكمَلان.` } });
+    upsertLocal(row);
+    refreshStats();
+    toast(`أُضيف الرقم مرشحاً #${row.id} ✓ أكمل الاسم والتصنيف`);
+    editListing(row.id);
+  } catch (er) { toast(errMsg(er), true); }
+}
+
 function editListing(id, preset = {}) {
   const r = id ? A.byId.get(id) : { name: '', category_id: null, phones: [], tags: [], status: 'pending', featured: false, verified: false, no_whatsapp: false, ...preset };
   if (!r) return;
