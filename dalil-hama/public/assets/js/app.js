@@ -1462,24 +1462,47 @@ function updateFavDot() {
 const GEO_MAX_AGE = 10 * 60 * 1000;
 const geoStale = () => !state.geo || Date.now() - (state.geo.at || 0) > GEO_MAX_AGE;
 
+// تحديد الموقع (v1.26.7، بلاغ مجيد 16/12: «أوافق فلا يفعله حتى أفعله يدوياً، ثم يطلب التفعيل من جديد»):
+// رفض الإذن (code 1) غير إغلاق «الموقع» في الجوال، والرسالة تفرّق بينهما؛ وما تعذّر بالدقة العالية (code 2/3) يُعاد بالشبكة والواي فاي قبل الاستسلام،
+// وإذن الموقع حين يتغيّر إلى «مسموح» أو تعود الصفحة من إعدادات الجوال يُعاد التحديد وحده بلا ضغط جديد.
+let geoBusy = false;
+function geoPerm() { try { return navigator.permissions && navigator.permissions.query ? navigator.permissions.query({ name: 'geolocation' }).then((ps) => ps.state).catch(() => '') : Promise.resolve(''); } catch { return Promise.resolve(''); } }
+function geoOk(pos, quiet) {
+  state.geo = { lat: pos.coords.latitude, lng: pos.coords.longitude, at: Date.now() };
+  store.set('dh:geo', state.geo);
+  const p = params();
+  const showsDistance = p.v === 'near' || p.s === 'near';
+  if (!quiet || (showsDistance && window.scrollY < 400)) {
+    state.viewKey = '';
+    sync();
+  }
+  const far = distance(state.geo.lat, state.geo.lng, 35.1318, 36.7578) > 40000;
+  if (!quiet || far) toast(far ? 'يبدو أنك خارج حماة، رتّبنا لك حسب الأقرب على أي حال' : 'تم تحديد موقعك ✓');
+}
 function locate(quiet = false) {
   if (!navigator.geolocation) { toast('المتصفح لا يدعم تحديد الموقع'); return; }
+  if (geoBusy) return;   // ضغطتان أو نداءان معاً لا يفتحان سؤال الإذن مرتين
+  geoBusy = true;
   if (!quiet) toast('جارٍ تحديد موقعك…');
-  navigator.geolocation.getCurrentPosition((pos) => {
-    state.geo = { lat: pos.coords.latitude, lng: pos.coords.longitude, at: Date.now() };
-    store.set('dh:geo', state.geo);
-    const p = params();
-    const showsDistance = p.v === 'near' || p.s === 'near';
-    if (!quiet || (showsDistance && window.scrollY < 400)) {
-      state.viewKey = '';
-      sync();
-    }
-    const far = distance(state.geo.lat, state.geo.lng, 35.1318, 36.7578) > 40000;
-    if (!quiet || far) toast(far ? 'يبدو أنك خارج حماة، رتّبنا لك حسب الأقرب على أي حال' : 'تم تحديد موقعك ✓');
-  }, (err) => {
-    if (!quiet) toast(err.code === 1 ? 'يرجى السماح بالوصول إلى الموقع من إعدادات المتصفح' : 'تعذّر تحديد الموقع، حاول مجدداً');
-  }, { enableHighAccuracy: true, timeout: quiet ? 12000 : 30000, maximumAge: 120000 });
+  const done = () => { geoBusy = false; };
+  const fail = (err) => {
+    done();
+    if (quiet) return;
+    if (err && err.code === 1) {
+      geoPerm().then((st) => toast(st === 'granted' ? 'الموقع مسموح للمتصفح لكن خدمة الموقع (GPS) مغلقة في الجوال: فعّلها من شريط الإشعارات ثم اضغط «تحديث موقعي»'
+        : st === 'denied' ? 'الموقع ممنوع لهذا الموقع: اضغط أيقونة القفل بجانب العنوان ← الأذونات ← الموقع ← السماح، ثم أعد المحاولة'
+        : 'لم يُسمح بالموقع. اضغط «تحديث موقعي» واختر «السماح»'));
+    } else toast('تعذّر تحديد موقعك. تأكد أن «الموقع» مفعّل في الجوال ثم اضغط «تحديث موقعي»');
+  };
+  navigator.geolocation.getCurrentPosition((pos) => { done(); geoOk(pos, quiet); }, (err) => {
+    if (err && err.code === 1) { fail(err); return; }
+    // دقة عالية تعذّرت أو انتهت مهلتها (داخل مبنى مثلاً): نحاول بالشبكة والواي فاي، وهي أسرع وتكفي لترتيب الأقرب
+    navigator.geolocation.getCurrentPosition((pos) => { done(); geoOk(pos, quiet); }, fail, { enableHighAccuracy: false, timeout: 20000, maximumAge: 600000 });
+  }, { enableHighAccuracy: true, timeout: quiet ? 8000 : 15000, maximumAge: 120000 });
 }
+// المستخدم سمح الآن أو عاد من إعدادات الجوال بعد تفعيل الموقع: نحدّد موقعه وحده بلا ضغطة ثانية
+try { if (navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name: 'geolocation' }).then((ps) => { ps.onchange = () => { if (ps.state === 'granted' && geoStale()) locate(true); }; }).catch(() => {}); } catch { /* لا يدعمه المتصفح */ }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && state.geoTried && geoStale() && (params().v === 'near' || params().s === 'near')) locate(true); });
 
 document.addEventListener('click', (e) => {
   const a = e.target.closest('a[href]');
