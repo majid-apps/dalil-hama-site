@@ -64,7 +64,7 @@ const QUICK = [
 // أو طابق اسمه re (في التصنيفات reCats إن وُجدت): المخابز مختلطة بالحلويات، ومحطات الوقود والغاز بعضها في تصنيفات أخرى.
 const NEAR_KINDS = [
   { k: 'mosque', ic: '🕌', n: 'جامع', cats: [40] },
-  { k: 'pharmacy', ic: '💊', n: 'صيدلية', cats: [4] },
+  { k: 'pharmacy', ic: '💊', n: 'صيدلية', cats: [4], tag: 'لائحة-المناوبة', loc: true },   // الصيدليات الواردة في لوائح المناوبة وحدها وبموقع سليم (قرار مجيد 16/12): وسم «لائحة-المناوبة» يضعه Claude من الإدارة
   { k: 'hospital', ic: '🏥', n: 'مشفى', cats: [1] },
   { k: 'lab', ic: '🧪', n: 'مختبر', cats: [5] },
   { k: 'doctor', ic: '🩺', n: 'طبيب', cats: [2, 102] },
@@ -74,7 +74,7 @@ const NEAR_KINDS = [
 ];
 const nearKind = (k) => NEAR_KINDS.find((x) => x.k === k) || null;
 const NEAR_NOT = { bread: /دونات|donut|مخبز\s+حلويات/i };   // مخابز الحلويات ليست أفران خبز
-const nearHas = (nk, it) => (nk.cats.includes(it.c) || !!(nk.re && (!nk.reCats || nk.reCats.includes(it.c)) && nk.re.test(it.n))) && !(NEAR_NOT[nk.k] && NEAR_NOT[nk.k].test(it.n));
+const nearHas = (nk, it) => (!nk.tag || (it.t || []).includes(nk.tag)) && (!nk.loc || !!it.y) && (nk.cats.includes(it.c) || !!(nk.re && (!nk.reCats || nk.reCats.includes(it.c)) && nk.re.test(it.n))) && !(NEAR_NOT[nk.k] && NEAR_NOT[nk.k].test(it.n));
 const REPORT_KINDS = [
   ['wrong_number', 'رقم خاطئ'], ['wrong_info', 'معلومات ناقصة أو خاطئة'], ['closed', 'مغلق نهائياً'],
   ['removal', 'طلب حذف'], ['abuse', 'إزعاج أو احتيال'], ['other', 'أخرى'],
