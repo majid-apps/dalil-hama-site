@@ -742,8 +742,10 @@ function emptyState(mode, p) {
   if (mode === 'favs') {
     return `<div class="empty"><div class="big">🤍</div><h3>لا توجد مفضّلة بعد</h3><p>اضغط على القلب بجانب أي نشاط لتجده هنا بسرعة في المرة القادمة.</p><div class="row"><a class="btn btn-primary" href="/">تصفّح الدليل</a></div></div>`;
   }
+  const qph = /^[\d\s+\-()٠-٩]{7,20}$/.test(p.q || '') ? normalizePhone(p.q) : '';   // البحث برقم: الإضافة المباشرة تحفظ الرقم نفسه لا تضعه اسماً
+  const adminHref = qph ? `/admin/#new?phone=${encodeURIComponent(qph)}&quick=1` : `/admin/#new?name=${encodeURIComponent((p.q || '').slice(0, 160))}`;
   return `<div class="empty"><div class="big">🔎</div><h3>لم نجد «${esc(p.q || '')}»</h3><p>جرّب كلمة أخرى أو تصنيفاً أعمّ. وإن كنت تعرف هذا النشاط، ساعد غيرك بإضافته للدليل.</p>
-    <div class="row"><a class="btn btn-primary" href="#add">${I('plus', 'sm')}أضفه إلى الدليل</a>${adminOn() ? `<a class="btn btn-gold" href="/admin/#new?name=${encodeURIComponent((p.q || '').slice(0, 160))}">${I('edit', 'sm')}إضافة مباشرة (إدارة)</a>` : ''}<a class="btn btn-soft" href="/">الرئيسية</a></div></div>`;
+    <div class="row"><a class="btn btn-primary" href="#add">${I('plus', 'sm')}أضفه إلى الدليل</a>${adminOn() ? `<a class="btn btn-gold" href="${adminHref}">${I('edit', 'sm')}${qph ? 'إضافة الرقم مباشرة' : 'إضافة مباشرة'} (إدارة)</a>` : ''}<a class="btn btn-soft" href="/">الرئيسية</a></div></div>`;
 }
 
 function appendPage() {
