@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>لجان الأحياء — دليل حماة</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a3a35">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/css/app.css?v=28">
+<style>
+  body { padding-bottom: 0; }
+  .lj { max-width: 720px; margin-inline: auto; padding: calc(96px + env(safe-area-inset-top)) 0 40px; }
+  .lj-box { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 18px 16px; margin-bottom: 14px; }
+  .lj-box h1 { margin: 0 0 6px; font-size: 22px; line-height: 1.5; }
+  .lj-box h2 { margin: 0 0 10px; font-size: 18px; }
+  .lj-box p { color: var(--ink-2); margin: 0 0 12px; line-height: 1.8; }
+  .lj-note { font-size: 13.5px; color: var(--muted); }
+  .lj-form { display: grid; gap: 12px; }
+  .lj-form label { display: grid; gap: 6px; font-weight: 700; font-size: 14.5px; }
+  .lj-form em { font-weight: 400; color: var(--muted); font-style: normal; }
+  .lj-form .input, .lj-box .input { width: 100%; font-weight: 400; }
+  .lj-acts { display: grid; gap: 10px; }
+  .lj-acts .btn { justify-content: center; }
+  .lj-err { color: #b42318; font-weight: 700; min-height: 1.4em; margin: 0; }
+  .lj-big { font-size: 46px; text-align: center; margin-bottom: 8px; }
+  .lj-center { text-align: center; }
+  .lj-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .lj-stat { background: var(--surface-2, rgba(127,127,127,.08)); border-radius: 14px; padding: 10px 6px; text-align: center; }
+  .lj-stat b { display: block; font-size: 22px; }
+  .lj-stat small { color: var(--muted); }
+  .lj-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .lj-tabs button { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 14px; }
+  .lj-tabs button.on { background: var(--primary, #0a3a35); color: #fff; border-color: transparent; }
+  .lj-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .lj-bar .full { grid-column: 1 / -1; }
+  .lj-row { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line); }
+  .lj-row input[type=checkbox] { width: 22px; height: 22px; margin-top: 3px; }
+  .lj-row b { display: block; overflow-wrap: anywhere; }
+  .lj-row small { color: var(--muted); display: block; line-height: 1.7; }
+  .lj-row .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
+  .lj-tag { display: inline-block; font-size: 12px; border-radius: 999px; padding: 1px 8px; background: rgba(127,127,127,.15); margin-inline-start: 6px; }
+  .lj-sel { position: sticky; bottom: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px; display: flex; gap: 8px; flex-wrap: wrap; box-shadow: 0 6px 20px rgba(0,0,0,.18); }
+  .lj-sel .btn { flex: 1 1 auto; justify-content: center; }
+  .lj-danger { background: var(--danger, #b42318); color: #fff; }
+  .lj-link { direction: ltr; unicode-bidi: isolate; word-break: break-all; background: rgba(127,127,127,.12); border-radius: 10px; padding: 8px 10px; font-size: 13px; }
+  textarea.input { min-height: 120px; }
+  .lj-prt { display: none; }
+  @media print {
+    .topbar, .lj-box:not(.lj-print), .lj-sel, .lj-tabs, .lj-bar { display: none !important; }
+    .lj { padding-top: 0; max-width: none; }
+    .lj-box.lj-print { border: 0; }
+    .lj-prt { display: block; }
+    .lj-row input { display: none; }
+    .lj-row { grid-template-columns: 1fr; }
+  }
+</style>
+<script src="/assets/js/theme.js?v=3"></script>
+<script type="module" src="/assets/js/lajna.js?v=1"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="دليل حماة — الرئيسية">
+      <span class="mark"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="/assets/img/icons.svg#noria"/></svg></span>
+      <span>دليل حماة<small>حماة بين يديك</small></span>
+    </a>
+  </div>
+</header>
+<main id="main" class="wrap lj"><div id="box"><div class="lj-box lj-center"><p>جارٍ التحميل…</p></div></div></main>
+<noscript><p style="padding:16px;text-align:center">يحتاج هذا القسم إلى تفعيل JavaScript في المتصفح.</p></noscript>
+</body>
+</html>
