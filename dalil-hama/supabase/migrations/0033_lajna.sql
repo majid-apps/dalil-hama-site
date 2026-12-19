@@ -4,6 +4,7 @@
 -- الخصوصية (الرقم الوطني حساس):
 --  • مخطط lajna مستقل لا يعرضه PostgREST، ولا سياسة قراءة لأحد: الزائر يرسل بدالة واحدة ولا يقرأ شيئاً.
 --  • القراءة لرئيس اللجنة وأعضائها فقط برمز في الرابط (يُخزَّن SHA-256 له كروابط أصحاب الأرقام).
+--  • التسجيل برابط سرّي (slug + reg_key) يوزّعه الرئيس وحده؛ لا قائمة عامة باللجان ولا زر في الدليل. تجديد السرّ يبطل الرابط القديم.
 --  • الجداول خارج نسخة الإدارة الكاملة، ولا بيانات هنا (المستودع عام): الأسماء تدخل من الصفحة أو الاستيراد.
 -- رابط الرئيس الأول يُولَّد على السيرفر بـ lajna.new_chair (انظر docs/HANDBOOK.md 7-ي).
 
@@ -15,6 +16,7 @@ create table if not exists lajna.committees (
   slug       text not null unique check (slug ~ '^[a-z0-9-]{2,40}$'),
   name       text not null,
   active     boolean not null default true,
+  reg_key    text not null default translate(encode(extensions.gen_random_bytes(9), 'base64'), '+/=', '-_'),  -- سرّ رابط التسجيل (12 حرفاً)
   created_at timestamptz not null default now()
 );
 
@@ -102,26 +104,20 @@ revoke all on function lajna.new_chair(text, text) from public;
 
 -- ───────────────────────── الزائر ─────────────────────────
 
--- اللجان الفعّالة (أسماؤها فقط)
-create or replace function public.lj_committees()
-returns jsonb language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_agg(jsonb_build_object('slug', slug, 'name', name) order by name), '[]'::jsonb)
-  from lajna.committees where active
-$$;
-
--- صفحة التسجيل: اسم اللجنة وهل التسجيل مفتوح
-create or replace function public.lj_info(p_slug text)
+-- صفحة التسجيل: اسم اللجنة وهل التسجيل مفتوح (لا تُعطى إلا لمن معه رمز الرابط الذي يوزّعه الرئيس)
+create or replace function public.lj_info(p_slug text, p_key text)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare c lajna.committees; k lajna.campaigns;
 begin
-  select * into c from lajna.committees where slug = p_slug and active;
+  if not private.allow('lajna_key', 60, interval '1 hour') then return jsonb_build_object('ok', false, 'error', 'rate'); end if;
+  select * into c from lajna.committees where slug = p_slug and active and reg_key = p_key;
   if not found then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
   select * into k from lajna.campaigns where committee_id = c.id and kind = 'mazout';
   return jsonb_build_object('ok', true, 'name', c.name, 'open', coalesce(k.open, false));
 end $$;
 
 -- تسجيل مستفيد: لا يعيد بيانات أحد (المكرر يُقال له «مسجَّل مسبقاً» فقط)
-create or replace function public.lj_register(p_slug text, p_name text, p_nid text, p_phone text,
+create or replace function public.lj_register(p_slug text, p_key text, p_name text, p_nid text, p_phone text,
                                               p_family int, p_bldg text, p_street text default '')
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
@@ -134,7 +130,7 @@ declare
 begin
   if not private.allow('lajna', 300, interval '1 hour') then return jsonb_build_object('ok', false, 'error', 'rate'); end if;
   select k2.* into k from lajna.campaigns k2 join lajna.committees c on c.id = k2.committee_id
-    where c.slug = p_slug and c.active and k2.kind = 'mazout';
+    where c.slug = p_slug and c.reg_key = p_key and c.active and k2.kind = 'mazout';
   if not found then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
   if not k.open then return jsonb_build_object('ok', false, 'error', 'closed'); end if;
   if char_length(nm) not between 5 and 80 or array_length(string_to_array(nm, ' '), 1) < 3 then
@@ -164,7 +160,7 @@ begin
   select * into c from lajna.committees where id = m.committee_id;
   select * into k from lajna.campaigns where committee_id = c.id and kind = 'mazout';
   return jsonb_build_object('ok', true, 'role', m.role, 'label', m.label, 'committee', c.name, 'slug', c.slug,
-    'open', k.open,
+    'open', k.open, 'reg_key', c.reg_key,
     'waiting',   (select count(*) from lajna.regs where campaign_id = k.id and status = 'waiting'),
     'batch',     (select count(*) from lajna.regs where campaign_id = k.id and status = 'batch'),
     'delivered', (select count(*) from lajna.regs where campaign_id = k.id and status = 'delivered'),
@@ -337,6 +333,17 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
+-- تجديد سرّ رابط التسجيل (إن تسرّب الرابط): يبطل القديم فوراً (الرئيس وحده)
+create or replace function public.lj_rotate_key(p_token text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare m lajna.members; nk text := translate(encode(extensions.gen_random_bytes(9), 'base64'), '+/=', '-_');
+begin
+  m := lajna.who(p_token);
+  if m.id is null or m.role <> 'chair' then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
+  update lajna.committees set reg_key = nk where id = m.committee_id;
+  return jsonb_build_object('ok', true, 'reg_key', nk);
+end $$;
+
 -- ───────────────────────── المنح ─────────────────────────
 -- المنح الافتراضي لكل دالة عام، فيُسحب صراحةً من الجميع ثم يُمنح للمقصود (كما في migration 0012)
 revoke all on function lajna.who(text) from public, anon, authenticated;
@@ -345,7 +352,7 @@ do $$
 declare f text;
 begin
   foreach f in array array[
-    'lj_committees()', 'lj_info(text)', 'lj_register(text,text,text,text,int,text,text)', 'lj_me(text)',
+    'lj_info(text,text)', 'lj_register(text,text,text,text,text,int,text,text)', 'lj_me(text)', 'lj_rotate_key(text)',
     'lj_list(text,text,text,int,text,int)', 'lj_batch_create(text,text,int,int,text)', 'lj_mark(text,bigint[],text)',
     'lj_reg_delete(text,bigint[])', 'lj_import(text,jsonb)', 'lj_campaign_open(text,boolean)', 'lj_members(text)',
     'lj_member_add(text,text,text)', 'lj_member_revoke(text,int)'] loop

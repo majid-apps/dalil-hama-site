@@ -28,22 +28,20 @@ const $ = (s, r = document) => r.querySelector(s);
 const hash = () => decodeURIComponent(location.hash.slice(1));
 
 // ───────────────────────── الصفحة الرئيسية ─────────────────────────
-async function home() {
-  box.innerHTML = '<div class="lj-box"><h1>🏘 لجان الأحياء</h1><p>اختاروا حيّكم للتسجيل على المازوت.</p><div id="lj-list" class="lj-acts"></div></div>';
-  let list = [];
-  try { list = await rpc('lj_committees'); } catch { /* يبقى فارغاً */ }
+// لا قائمة باللجان ولا تسجيل من هنا: التسجيل برابط سرّي يوزّعه رئيس لجنة الحي وحده.
+function home() {
   const saved = localStorage.getItem(SAVED);
-  $('#lj-list').innerHTML = (list.length
-    ? list.map((c) => `<a class="btn btn-primary btn-lg" href="#c=${esc(c.slug)}">${esc(c.name)} — تسجيل المازوت</a>`).join('')
-    : '<p class="lj-note">لا توجد لجان حالياً.</p>')
-    + (saved ? '<a class="btn btn-soft" href="#a=' + esc(saved) + '">🗂 لوحة اللجنة</a>' : '');
+  box.innerHTML = `<div class="lj-box lj-center"><div class="lj-big">🏘</div><h1>لجان الأحياء</h1>
+    <p>التسجيل على المازوت يتم عبر الرابط الذي ترسله لجنة حيّكم. إن لم يصلكم الرابط فتواصلوا مع رئيس اللجنة.</p>
+    ${saved ? `<a class="btn btn-soft" href="#a=${esc(saved)}">🗂 لوحة اللجنة</a>` : ''}</div>`;
 }
 
 // ───────────────────────── تسجيل الأهالي ─────────────────────────
-async function register(slug) {
+async function register(ref) {
+  const [slug, key] = ref.split('.');
   let info;
-  try { info = await rpc('lj_info', { p_slug: slug }); } catch { info = null; }
-  if (!info || !info.ok) { box.innerHTML = `<div class="lj-box lj-center"><div class="lj-big">⚠️</div><p>${info ? ERR.not_found : errText()}</p><a class="btn btn-soft" href="/lajna/">رجوع</a></div>`; return; }
+  try { info = await rpc('lj_info', { p_slug: slug || '', p_key: key || '' }); } catch { info = null; }
+  if (!info || !info.ok) { box.innerHTML = `<div class="lj-box lj-center"><div class="lj-big">⚠️</div><p>${info ? ERR.not_found : errText()}</p></div>`; return; }
   if (!info.open) { box.innerHTML = `<div class="lj-box lj-center"><div class="lj-big">⏸</div><h1>${esc(info.name)}</h1><p>${ERR.closed}</p></div>`; return; }
   box.innerHTML = `<div class="lj-box"><h1>تسجيل المازوت — ${esc(info.name)}</h1>
     <p>سجّلوا بياناتكم مرة واحدة، وتصل إلى لجنة الحي وحدها. التوزيع حسب ما تقرره اللجنة.</p>
@@ -71,7 +69,7 @@ async function register(slug) {
     if (!f.elements.bldg.value.trim()) { e.textContent = ERR.bldg; return; }
     btn.disabled = true;
     try {
-      const r = await rpc('lj_register', { p_slug: slug, p_name: f.elements.name.value.trim(), p_nid: v('nid'), p_phone: v('phone'), p_family: fam, p_bldg: f.elements.bldg.value.trim(), p_street: f.elements.street.value.trim() });
+      const r = await rpc('lj_register', { p_slug: slug, p_key: key, p_name: f.elements.name.value.trim(), p_nid: v('nid'), p_phone: v('phone'), p_family: fam, p_bldg: f.elements.bldg.value.trim(), p_street: f.elements.street.value.trim() });
       if (r && r.ok) { box.innerHTML = `<div class="lj-box lj-center"><div class="lj-big">✅</div><h1>تم التسجيل</h1><p>شكراً لكم. ستتواصل معكم لجنة ${esc(info.name)} عند التوزيع.</p></div>`; return; }
       e.textContent = errText(r && r.error);
     } catch { e.textContent = errText(); }
@@ -118,7 +116,7 @@ function rowHtml(r) {
 
 function drawList() {
   const m = S.me, chair = m.role === 'chair';
-  const url = `${location.origin}/lajna/#c=${m.slug}`;
+  const url = `${location.origin}/lajna/#c=${m.slug}.${m.reg_key}`;
   const tabs = [['waiting', `منتظرون (${fmtNum(m.waiting)})`], ['batch', `في دفعات (${fmtNum(m.batch)})`], ['delivered', `استلموا (${fmtNum(m.delivered)})`], ['all', 'الكل']];
   const batchOpt = m.batches.map((b) => `<option value="${b.id}"${S.batch === b.id ? ' selected' : ''}>${esc(b.title || 'دفعة ' + b.id)} — ${b.done}/${b.n}</option>`).join('');
   box.innerHTML = `<div class="lj-box lj-print"><h1>لجنة ${esc(m.committee)}</h1>
@@ -138,6 +136,7 @@ function drawList() {
       <button class="btn btn-soft" type="button" data-go="csv">⬇️ تنزيل القائمة المعروضة (CSV)</button>
       <button class="btn btn-soft" type="button" data-go="print">🖨 طباعة القائمة المعروضة</button>
       ${chair ? '<button class="btn btn-soft" type="button" data-go="members">👥 روابط الأعضاء</button>' : ''}
+      ${chair ? '<button class="btn btn-soft" type="button" data-go="rotate">🔄 تجديد رابط التسجيل (يبطل القديم)</button>' : ''}
       <button class="btn btn-soft" type="button" data-go="toggle">${m.open ? '⏸ إغلاق التسجيل' : '▶️ فتح التسجيل'}</button></div></div>
     <div class="lj-box"><h2>رابط التسجيل لأهل الحي</h2><p class="lj-link">${esc(url)}</p>
       <div class="lj-acts"><button class="btn btn-soft" type="button" data-go="copy">نسخ الرابط</button>
@@ -319,8 +318,12 @@ box.addEventListener('click', async (e) => {
     else if (g === 'back') loadList();
     else if (g === 'csv') exportCsv();
     else if (g === 'print') window.print();
-    else if (g === 'copy') { try { await navigator.clipboard.writeText(`${location.origin}/lajna/#c=${S.me.slug}`); t.textContent = 'تم النسخ ✓'; } catch { /* يدوياً */ } }
-    else if (g === 'toggle') {
+    else if (g === 'copy') { try { await navigator.clipboard.writeText(`${location.origin}/lajna/#c=${S.me.slug}.${S.me.reg_key}`); t.textContent = 'تم النسخ ✓'; } catch { /* يدوياً */ } }
+    else if (g === 'rotate') {
+      if (!confirm('تجديد رابط التسجيل؟ الرابط القديم يتوقف فوراً وعليكم إرسال الجديد للأهالي.')) return;
+      try { const r = await rpc('lj_rotate_key', { p_token: S.token }); if (!r.ok) toast(errText(r.error)); } catch { toast(errText()); }
+      loadList();
+    } else if (g === 'toggle') {
       if (!confirm(S.me.open ? 'إغلاق التسجيل؟ لن يستطيع الأهالي التسجيل حتى تفتحوه.' : 'فتح التسجيل؟')) return;
       try { await rpc('lj_campaign_open', { p_token: S.token, p_open: !S.me.open }); } catch { toast(errText()); }
       loadList();
