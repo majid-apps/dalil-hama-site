@@ -84,7 +84,7 @@ async function register(ref) {
   if (!info || !info.ok) { hero('رابط غير صالح', ''); box.innerHTML = `<div class="lj-box lj-center"><div class="lj-big">⚠️</div><p>${info ? ERR.not_found : errText()}</p></div>`; return; }
   if (!info.open) { hero(`لجنة ${info.name}`, 'التسجيل'); box.innerHTML = `<div class="lj-box lj-center"><div class="lj-big">⏸</div><h1>${esc(info.name)}</h1><p>${ERR.closed}</p></div>`; return; }
   hero(`لجنة ${info.name}`, 'تسجيل أهل الحي على المازوت');
-  box.innerHTML = `<div class="lj-box"><h2>بيانات رب الأسرة</h2>
+  box.innerHTML = `<details class="lj-fold"><summary>❓ كيف أسجّل وأتابع دوري؟</summary><div>${GUIDE.resident()}</div></details><div class="lj-box"><h2>بيانات رب الأسرة</h2>
     <div class="lj-trust"><span aria-hidden="true">🔒</span><span>سجّلوا بياناتكم مرة واحدة. تصل إلى لجنة الحي وحدها، وتُستعمل لتوزيع المازوت فقط.</span></div>
     <form class="lj-form" id="lj-f" novalidate autocomplete="off">
       <label>الاسم الثلاثي<input class="input" name="name" maxlength="80" required autocomplete="name"></label>
@@ -222,6 +222,7 @@ function drawList() {
       <button class="btn btn-soft" type="button" data-go="csv"><span class="ic">⬇️</span>تنزيل هذه الأسماء Excel (${fmtNum(S.rows.length)})</button>
       <button class="btn btn-soft" type="button" data-go="import"><span class="ic">📥</span>استيراد لائحة جاهزة</button>
       ${chair ? '<button class="btn btn-soft" type="button" data-go="members"><span class="ic">👥</span>روابط الأعضاء</button>' : ''}
+      <button class="btn btn-soft" type="button" data-go="help"><span class="ic">❓</span>دليل الاستخدام</button>
       <button class="btn btn-soft" type="button" data-go="toggle"><span class="ic">${m.open ? '⏸' : '▶️'}</span>${m.open ? 'إغلاق التسجيل' : 'فتح التسجيل'}</button>
       ${chair ? '<button class="btn btn-soft" type="button" data-go="rotate"><span class="ic">🔄</span>تجديد رابط التسجيل</button>' : ''}</div>
       <p class="lj-note" style="margin:12px 0 0">«هذه الأسماء» = ما يظهر في القائمة الآن حسب التبويب والدفعة والبحث. اختاروا دفعة لتخرج ورقة توزيعها بعنوانها وتاريخها وعمود توقيع.</p></div>
@@ -253,6 +254,61 @@ async function doBulk(what) {
     S.sel.clear();
     await loadList();
   } catch { toast(errText()); }
+}
+
+// ───────────────────────── أدلة الاستخدام ─────────────────────────
+const steps = (a) => `<ol class="lj-steps">${a.map((x) => `<li>${x}</li>`).join('')}</ol>`;
+const GUIDE = {
+  chair: () => `<p>أخي رئيس اللجنة، بين يديك أداة تجعل التسجيل والتوزيع <b>أسرع وأعدل وأوضح</b>، بلا دفاتر ضائعة ولا زحام ولا خلافات. وتجربتكم ستكون قدوة لأحياء المدينة كلها 🤍</p>` + steps([
+    '<b>احفظوا رابط الإدارة</b> على جوالكم ولا ترسلوه لأحد: من يملكه يرى الأسماء. (أعضاء اللجنة لهم روابط خاصة، انظروا الخطوة 8.)',
+    '<b>وزّعوا رابط التسجيل على أهل الحي:</b> في أسفل اللوحة «رابط التسجيل لأهل الحي»، واضغطوا «إرسال عبر واتساب» وانشروه في مجموعات الحي. يسجّل كل أب أسرة بياناته ويدخل «المنتظرين».',
+    '<b>عندكم لوائح جاهزة؟</b> زر «استيراد لائحة جاهزة»: الصقوا الأسماء من Excel أو اختاروا ملف CSV. المكرر بالرقم الوطني يُتجاهل.',
+    '<b>جاء المازوت؟ أنشئوا «دفعة توزيع جديدة»:</b> المصدر (صهريج أو كازية) والتاريخ والكمية، وكمية الأسرة ومكان الاستلام وموعده، وعدد الأسماء والترتيب (الأقدمية، الشارع، البناء، أو الأكبر أسرة). يُختار أول الأسماء من المنتظرين تلقائياً.',
+    '<b>أبلغوا أصحاب الدور:</b> في تبويب «في دفعات» اضغطوا «📲 أبلغه بدوره» بجانب كل اسم، فتفتح رسالة واتساب جاهزة بالكمية والمكان والموعد ورابطه الشخصي. اضغطوا «إرسال».',
+    '<b>يوم التوزيع:</b> اطبعوا «ورقة توزيع الدفعة» (عنوانها وتاريخها ومصدرها وعمود توقيع). يستلم المستفيد ويوقّع، ثم حدّدوا من استلم (✓) واضغطوا «استلموا».',
+    '<b>التأكيد:</b> يفتح المستفيد رابطه ويضغط «أؤكد الاستلام» فتظهر ✔ بجانب اسمه. ومن لم يؤكد اضغطوا له «📲 اطلب تأكيد الاستلام».',
+    '<b>روابط الأعضاء:</b> من «روابط الأعضاء» أنشئوا لكل عضو رابطاً باسمه وأرسلوه له (يظهر مرة واحدة). تلغون أي رابط متى شئتم.',
+  ]) + '<p class="lj-tip">💡 <b>نصائح:</b> إن تسرّب رابط التسجيل خارج الحي فاضغطوا «تجديد رابط التسجيل» فيتوقف القديم فوراً. اسم خاطئ أو مكرر؟ حدّدوه واضغطوا «حذف». انتهى التسجيل؟ «إغلاق التسجيل». وللأرشيف: «تنزيل هذه الأسماء Excel». ابدؤوا بتجربة ٣٠ إلى ٥٠ أسرة ثم وسّعوا.</p>',
+  member: () => `<p>أخي المشرف، شكراً لوقتك وجهدك مع لجنة الحي. دورك أن تجعل التوزيع <b>منظماً ومطمئناً</b> للناس، وهذا أجر عظيم 🌟</p>` + steps([
+    'افتح <b>رابطك الخاص</b> الذي أرسله لك رئيس اللجنة (لا ترسله لأحد: من يملكه يرى الأسماء).',
+    'تجد الأعداد في الأعلى: <b>منتظر</b> و<b>في دفعة</b> و<b>استلم</b>. وبالتبويبات تنتقل بين القوائم، وبالبحث تجد أي اسم بالاسم أو الرقم الوطني أو الهاتف أو البناء.',
+    'في تبويب <b>«في دفعات»</b> اضغط «📲 أبلغه بدوره» بجانب كل اسم، فتفتح رسالة واتساب جاهزة بالكمية والمكان والموعد. اضغط «إرسال».',
+    'يوم التوزيع اطبع <b>«ورقة توزيع الدفعة»</b>: المستفيد يوقّع أمام اسمه عند الاستلام.',
+    'بعد الاستلام <b>حدّد الأسماء (✓)</b> واضغط «✅ استلموا». وإن حدّدت اسماً بالخطأ فاضغط «↩️ إلى المنتظرين».',
+    'من أكّد استلامه بنفسه تظهر بجانبه <b>✔</b>؛ ومن لم يؤكد اضغط له «📲 اطلب تأكيد الاستلام».',
+  ]) + '<p class="lj-tip">🔒 تذكّر: الأسماء والأرقام الوطنية أمانة، لا تُصوَّر ولا تُرسَل خارج اللجنة. وللإضافة أو الحذف الكبير راجع رئيس اللجنة.</p>',
+  resident: () => `<p>أهلاً بكم 🌿 هذه الخدمة لتوزيع المازوت على أهل الحي <b>بعدل وتنظيم</b>، ولا يضيع فيها اسم أحد.</p>` + steps([
+    '<b>سجّلوا مرة واحدة:</b> الاسم الثلاثي، الرقم الوطني، رقم الهاتف، عدد أفراد الأسرة، رقم البناء والشقة (والشارع إن أردتم)، ثم «تسجيل».',
+    '<b>احفظوا رابطكم الشخصي</b> الذي يظهر بعد التسجيل (صوّروا الشاشة أو انسخوه). منه تتابعون دوركم.',
+    '<b>انتظروا دوركم:</b> أنتم في قائمة الانتظار، ولا حاجة لتسجيل ثانٍ. إن حاولتم تسجيل الرقم الوطني نفسه سيُقال لكم إنه مسجّل مسبقاً.',
+    '<b>يحين دوركم:</b> تصلكم رسالة من اللجنة على واتساب بالكمية والمكان والموعد، وتجدونها أيضاً في رابطكم.',
+    '<b>استلموا ووقّعوا</b> على القائمة الورقية عند اللجنة.',
+    '<b>أكّدوا الاستلام:</b> افتحوا رابطكم واضغطوا «أؤكد الاستلام». شكراً لتعاونكم 🤍',
+  ]) + '<p class="lj-tip">🔒 بياناتكم تصل إلى لجنة الحي وحدها وتُستعمل لتوزيع المازوت فقط. ضاع رابطكم؟ اكتبوا رقمكم الوطني في خانة «سجّلتم سابقاً؟» في صفحة التسجيل.</p>',
+};
+const RESIDENT_MSG = (committee) => `السلام عليكم 🌿
+أطلقت لجنة حي ${committee} *تسجيل المازوت إلكترونياً* لتوزيع منظم وعادل لا يضيع فيه اسم أحد.
+سجّلوا بياناتكم مرة واحدة (الاسم الثلاثي، الرقم الوطني، الهاتف، أفراد الأسرة، البناء والشقة) من الرابط:
+{الرابط}
+وحين يحين دوركم تصلكم رسالة بالكمية والمكان والموعد، وتؤكدون استلامكم من رابطكم الشخصي.
+بياناتكم تصل إلى لجنة الحي وحدها 🔒
+جزاكم الله خيراً على تعاونكم 🤍`;
+
+function helpView(tab) {
+  const m = S.me, chair = m.role === 'chair';
+  tab = tab || (chair ? 'chair' : 'member');
+  hero('دليل الاستخدام', `لجنة ${m.committee}`);
+  const tabs = chair ? [['chair', '👑 دليل الرئيس'], ['member', '👥 دليل المشرفين'], ['resident', '🏘 دليل الأهالي']] : [['member', '👥 دليل المشرف'], ['resident', '🏘 دليل الأهالي']];
+  const url = `${location.origin}/lajna/#c=${m.slug}.${m.reg_key}`;
+  const msg = RESIDENT_MSG(m.committee).replace('{الرابط}', url);
+  const extra = tab === 'resident' && chair
+    ? `<h2 style="margin-top:18px">رسالة جاهزة لأهل الحي</h2><div class="lj-msg">${esc(msg)}</div>
+       <div class="lj-acts" style="margin-top:10px"><a class="btn btn-wa" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">إرسال عبر واتساب</a></div>`
+    : tab === 'member' && chair
+      ? `<div class="lj-acts" style="margin-top:12px"><a class="btn btn-wa" href="https://wa.me/?text=${encodeURIComponent('دليل المشرف — لجنة ' + m.committee + ':\n\n' + [...GUIDE.member().matchAll(/<li>(.*?)<\/li>/g)].map((x, i) => `${i + 1}) ${x[1].replace(/<[^>]+>/g, '')}`).join('\n'))}" target="_blank" rel="noopener">📤 إرسال الدليل للمشرفين عبر واتساب</a></div>` : '';
+  box.innerHTML = `<div class="lj-box"><div class="lj-tabs">${tabs.map(([k, n]) => `<button type="button" data-help="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+    ${GUIDE[tab]()}${extra}
+    <div class="lj-acts" style="margin-top:14px"><button class="btn btn-soft" type="button" data-go="back">رجوع إلى اللوحة</button></div></div>`;
 }
 
 // ───────────────────────── الدفعة ─────────────────────────
@@ -399,6 +455,7 @@ box.addEventListener('click', async (e) => {
   const t = e.target.closest('button, a');
   if (!t) return;
   if (t.dataset.notify) { rpc('lj_notified', { p_token: S.token, p_ids: [Number(t.dataset.notify)] }).catch(() => {}); t.textContent = t.textContent.replace(/ ✓$/, '') + ' ✓'; return; }
+  if (t.dataset.help) { helpView(t.dataset.help); return; }
   if (t.dataset.tab) { S.tab = t.dataset.tab; S.sel.clear(); await loadList(); }
   else if (t.dataset.do) doBulk(t.dataset.do);
   else if (t.dataset.revoke) {
@@ -411,6 +468,7 @@ box.addEventListener('click', async (e) => {
     if (g === 'batch') batchForm();
     else if (g === 'import') importForm();
     else if (g === 'members') members();
+    else if (g === 'help') helpView();
     else if (g === 'back') loadList();
     else if (g === 'csv') exportCsv();
     else if (g === 'print') window.print();

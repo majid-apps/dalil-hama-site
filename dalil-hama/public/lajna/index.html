@@ -93,9 +93,22 @@
   .lj-link { direction: ltr; unicode-bidi: isolate; word-break: break-all; background: var(--surface-2); border: 1px dashed var(--line-2); border-radius: 14px; padding: 12px 14px; font-size: 13px; color: var(--ink-2); }
   textarea.input { min-height: 130px; padding-block: 12px; }
   .lj-prt, .lj-sig { display: none; }
+  /* ── أدلة الاستخدام ── */
+  .lj-steps { list-style: none; margin: 0 0 6px; padding: 0; counter-reset: st; display: grid; gap: 10px; }
+  .lj-steps li { counter-increment: st; position: relative; background: var(--surface-2); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px 14px 14px; padding-inline-start: 58px; line-height: 1.85; color: var(--ink-2); }
+  .lj-steps li::before { content: counter(st); position: absolute; inset-inline-start: 13px; top: 13px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; color: #241904; background: linear-gradient(135deg, var(--gold-2), var(--gold)); box-shadow: 0 6px 14px -8px var(--gold); }
+  .lj-steps b { color: var(--ink); }
+  .lj-tip { background: var(--gold-soft); border-radius: 16px; padding: 12px 14px; color: var(--ink-2); line-height: 1.8; font-size: 14px; margin: 10px 0 0; }
+  .lj-msg { white-space: pre-wrap; background: var(--wa-soft); border-radius: 16px; padding: 14px; line-height: 1.9; font-size: 14.5px; color: var(--ink); }
+  .lj-fold { border: 1px solid var(--line); border-radius: 18px; margin-bottom: 16px; background: var(--surface); box-shadow: var(--shadow-1); }
+  .lj-fold > summary { cursor: pointer; list-style: none; padding: 15px 18px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+  .lj-fold > summary::-webkit-details-marker { display: none; }
+  .lj-fold > summary::after { content: "⌄"; margin-inline-start: auto; color: var(--muted); transition: transform .2s; }
+  .lj-fold[open] > summary::after { transform: rotate(180deg); }
+  .lj-fold > div { padding: 0 14px 16px; }
   .lj-foot { text-align: center; color: var(--muted); font-size: 13px; padding: 4px 0 24px; }
   @media print {
-    .topbar, .lj-hero, .lj-box:not(.lj-print), .lj-sel, .lj-tabs, .lj-bar, .lj-av, .lj-foot { display: none !important; }
+    .lj-fold, .topbar, .lj-hero, .lj-box:not(.lj-print), .lj-sel, .lj-tabs, .lj-bar, .lj-av, .lj-foot { display: none !important; }
     .lj { margin: 0; max-width: none; }
     .lj-box.lj-print { border: 0; box-shadow: none; animation: none; padding: 0; }
     .lj-box.lj-print > h1, .lj-box.lj-print > .lj-note, .lj-stats, #lj-t { display: none !important; }
@@ -111,7 +124,7 @@
   }
 </style>
 <script src="/assets/js/theme.js?v=3"></script>
-<script type="module" src="/assets/js/lajna.js?v=5"></script>
+<script type="module" src="/assets/js/lajna.js?v=6"></script>
 </head>
 <body>
 <header class="topbar">
