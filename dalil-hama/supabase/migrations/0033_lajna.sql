@@ -362,3 +362,5 @@ begin
 end $$;
 
 -- ملاحظة: القيم الافتراضية لحدود المعدل قابلة للتعديل من private.rate_limits إن لزم (انظر 0020)
+
+notify pgrst, 'reload schema';
