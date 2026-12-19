@@ -21,6 +21,7 @@ const ERR = {
   count: 'عدد الأسماء بين 1 و1000.',
   empty: 'لا أسماء منتظرة لتُضاف إلى الدفعة.',
   rows: 'الملف كبير: 2000 سطر كحد أقصى في المرة.',
+  not_eligible: 'لا يمكن التأكيد: اسمكم ليس في دفعة توزيع بعد.',
   full: 'وصلتم الحد الأقصى من الروابط.',
 };
 const errText = (e) => ERR[e] || 'تعذّر الاتصال. تحقق من الإنترنت وحاول مجدداً.';
@@ -55,7 +56,30 @@ async function register(ref) {
       <p class="lj-err" id="lj-e" role="alert"></p>
       <button class="btn btn-primary btn-lg" type="submit">تسجيل</button>
     </form>
-    <p class="lj-note" style="margin-top:12px">بياناتكم تُستعمل لتوزيع المازوت فقط ولا تظهر لأحد خارج لجنة الحي.</p></div>`;
+    <p class="lj-note" style="margin-top:12px">بياناتكم تُستعمل لتوزيع المازوت فقط ولا تظهر لأحد خارج لجنة الحي.</p></div>
+    <div class="lj-box"><h2>🔎 سجّلتم سابقاً؟ استعلموا وأكّدوا الاستلام</h2>
+      <form class="lj-form" id="lj-c" novalidate><label>الرقم الوطني<input class="input" name="nid" inputmode="numeric" dir="ltr" maxlength="14"></label>
+      <button class="btn btn-soft" type="submit">استعلام</button></form><div id="lj-cr" style="margin-top:10px" aria-live="polite"></div></div>`;
+  const checkNid = () => toLatinDigits($('#lj-c').elements.nid.value).replace(/\D/g, '');
+  const showStatus = async () => {
+    const out = $('#lj-cr'), nid = checkNid();
+    if (nid.length !== 11) { out.innerHTML = `<p class="lj-err">${ERR.nid}</p>`; return; }
+    let r; try { r = await rpc('lj_status', { p_slug: slug, p_key: key, p_nid: nid }); } catch { r = null; }
+    if (!r || !r.ok) { out.innerHTML = `<p class="lj-err">${r ? errText(r.error) : errText()}</p>`; return; }
+    if (!r.found) { out.innerHTML = '<p>هذا الرقم الوطني غير مسجَّل. سجّلوا من النموذج أعلاه.</p>'; return; }
+    const b = r.batch, d = b ? new Date(b.day + 'T12:00:00').toLocaleDateString('ar-SY-u-nu-latn') : '';
+    const where = b ? `في الدفعة رقم ${fmtNum(b.id)} (${d}${b.source ? '، ' + esc(b.source) : ''})` : '';
+    out.innerHTML = `<p>أهلاً <b>${esc(r.first)}</b>، ` + (r.status === 'waiting' ? 'أنتم مسجَّلون وبانتظار دوركم في التوزيع. ستتواصل معكم اللجنة.'
+      : r.confirmed ? `✅ سجّلنا تأكيدكم لاستلام المازوت ${where}. شكراً لكم.`
+      : r.status === 'batch' ? `اسمكم ${where}. بعد أن تستلموا اضغطوا «أؤكد الاستلام».` : `سجّلت اللجنة استلامكم ${where}. هل استلمتم فعلاً؟`) + '</p>'
+      + (r.status !== 'waiting' && !r.confirmed ? '<button class="btn btn-primary btn-lg" type="button" id="lj-ok">✅ أؤكد الاستلام</button>' : '');
+    const ok = $('#lj-ok');
+    if (ok) ok.addEventListener('click', async () => {
+      ok.disabled = true;
+      try { const c = await rpc('lj_confirm', { p_slug: slug, p_key: key, p_nid: nid }); if (c.ok) showStatus(); else { out.innerHTML = `<p class="lj-err">${errText(c.error)}</p>`; } } catch { out.innerHTML = `<p class="lj-err">${errText()}</p>`; }
+    });
+  };
+  $('#lj-c').addEventListener('submit', (ev) => { ev.preventDefault(); showStatus(); });
   $('#lj-f').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const f = ev.target, e = $('#lj-e'), btn = f.querySelector('button');
@@ -111,7 +135,7 @@ async function loadList() {
 const toast = (t) => { const e = $('#lj-t'); if (e) { e.textContent = t; e.hidden = false; setTimeout(() => { e.hidden = true; }, 5000); } else alert(t); };
 
 function rowHtml(r) {
-  return `<label class="lj-row"><input type="checkbox" data-id="${r.id}"${S.sel.has(r.id) ? ' checked' : ''}><span><b>${esc(r.name)}<span class="lj-tag">${STAT[r.status]}</span></b>
+  return `<label class="lj-row"><input type="checkbox" data-id="${r.id}"${S.sel.has(r.id) ? ' checked' : ''}><span><b>${esc(r.name)}<span class="lj-tag">${STAT[r.status]}</span>${r.confirmed ? '<span class="lj-tag" style="background:#d1f2dc">✔ أكّد الاستلام</span>' : ''}</b>
     <small>🆔 <span class="ltr">${esc(r.nid)}</span> · 📞 <span class="ltr">${esc(r.phone)}</span><br>👪 ${fmtNum(r.family)} · 🏢 ${esc(r.bldg)}${r.street ? ` · ${esc(r.street)}` : ''}</small><span class="lj-sig">التوقيع: ____________</span></span></label>`;
 }
 
@@ -129,7 +153,7 @@ function drawList() {
   const batchOpt = m.batches.map((b) => `<option value="${b.id}"${S.batch === b.id ? ' selected' : ''}>${esc(bLabel(b))} — ${fmtNum(b.done)}/${fmtNum(b.n)}</option>`).join('');
   box.innerHTML = `<div class="lj-box lj-print"><h1>لجنة ${esc(m.committee)}</h1>
     <p class="lj-note">${chair ? 'رئيس اللجنة' : 'عضو'}${m.label ? ' — ' + esc(m.label) : ''} · التسجيل ${m.open ? 'مفتوح' : 'مغلق'}</p>
-    <div class="lj-stats"><div class="lj-stat"><b>${fmtNum(m.waiting)}</b><small>منتظر</small></div><div class="lj-stat"><b>${fmtNum(m.batch)}</b><small>في دفعة</small></div><div class="lj-stat"><b>${fmtNum(m.delivered)}</b><small>استلم</small></div></div>
+    <div class="lj-stats"><div class="lj-stat"><b>${fmtNum(m.waiting)}</b><small>منتظر</small></div><div class="lj-stat"><b>${fmtNum(m.batch)}</b><small>في دفعة</small></div><div class="lj-stat"><b>${fmtNum(m.delivered)}</b><small>استلم${m.confirmed ? ` · ✔ ${fmtNum(m.confirmed)} أكّدوا` : ''}</small></div></div>
     <div class="lj-tabs">${tabs.map(([k, n]) => `<button type="button" data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>
     <div class="lj-bar"><select class="input" id="lj-sort" aria-label="الترتيب">${[['time', 'الأقدمية (الأول فالأول)'], ['street', 'الشارع ثم البناء'], ['bldg', 'البناء ثم الشارع'], ['family', 'الأكبر أسرة أولاً']].map(([k, n]) => `<option value="${k}"${S.sort === k ? ' selected' : ''}>${n}</option>`).join('')}</select>
       <select class="input" id="lj-batch" aria-label="الدفعة"><option value="">كل الدفعات</option>${batchOpt}</select>
