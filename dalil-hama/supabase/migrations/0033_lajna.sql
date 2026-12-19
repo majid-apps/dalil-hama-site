@@ -106,7 +106,7 @@ revoke all on function lajna.new_chair(text, text) from public;
 
 -- صفحة التسجيل: اسم اللجنة وهل التسجيل مفتوح (لا تُعطى إلا لمن معه رمز الرابط الذي يوزّعه الرئيس)
 create or replace function public.lj_info(p_slug text, p_key text)
-returns jsonb language plpgsql stable security definer set search_path = public as $$
+returns jsonb language plpgsql security definer set search_path = public as $$
 declare c lajna.committees; k lajna.campaigns;
 begin
   if not private.allow('lajna_key', 60, interval '1 hour') then return jsonb_build_object('ok', false, 'error', 'rate'); end if;
