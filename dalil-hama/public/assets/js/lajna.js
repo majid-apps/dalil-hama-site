@@ -3,7 +3,7 @@
 //   /lajna/#c=slug     تسجيل أهل الحي على المازوت (الاسم الثلاثي، الرقم الوطني، الهاتف، الأفراد، البناء والشقة، الشارع)
 //   /lajna/#a=رمز      لوحة رئيس اللجنة أو العضو: القائمة والدفعات والاستيراد والأعضاء
 // الرمز بعد # فلا يصل إلى سجلات الخادم. الرقم الوطني لا يقرؤه إلا من معه رابط لجنة، ولا شيء منه في الدليل العام.
-import { rpc, esc, toLatinDigits, fmtNum } from './core.js';
+import { rpc, esc, toLatinDigits, fmtNum, waHref } from './core.js';
 
 const box = document.getElementById('box');
 const SAVED = 'dh:lj-a';
@@ -37,6 +37,37 @@ function home() {
     ${saved ? `<a class="btn btn-soft" href="#a=${esc(saved)}">🗂 لوحة اللجنة</a>` : ''}</div>`;
 }
 
+// نص حالة المستفيد (يُستعمل من الاستعلام بالرقم الوطني ومن الرابط الشخصي)
+function statusHtml(r) {
+  const b = r.batch;
+  const d = b ? new Date(b.day + 'T12:00:00').toLocaleDateString('ar-SY-u-nu-latn') : '';
+  const det = b ? `<div class="lj-box" style="margin:10px 0"><b>الدفعة رقم ${fmtNum(b.id)}</b> — ${d}${b.source ? ' · ' + esc(b.source) : ''}
+    ${b.qty ? `<br>🛢 الكمية: ${esc(b.qty)}` : ''}${b.place ? `<br>📍 المكان: ${esc(b.place)}` : ''}${b.when ? `<br>🕒 الموعد: ${esc(b.when)}` : ''}</div>` : '';
+  const hello = `<p>أهلاً <b>${esc(r.first)}</b>،</p>`;
+  if (r.status === 'waiting') return `${hello}<p>أنتم مسجَّلون وبانتظار دوركم في التوزيع. حين يحين دوركم تصلكم رسالة بالكمية والمكان والموعد، وتظهر هنا أيضاً.</p>`;
+  if (r.confirmed) return `${hello}<p>✅ سجّلنا تأكيدكم لاستلام المازوت. شكراً لكم.</p>${det}`;
+  if (r.status === 'batch') return `${hello}<p>🎉 <b>حان دوركم</b> لاستلام المازوت. راجعوا التفاصيل ثم:<br>1) استلموا حصتكم 2) وقّعوا على القائمة الورقية عند اللجنة 3) اضغطوا «أؤكد الاستلام».</p>${det}`;
+  return `${hello}<p>سجّلت اللجنة استلامكم. <b>هل استلمتم فعلاً؟</b> نرجو تأكيدكم بعد توقيعكم على القائمة الورقية.</p>${det}`;
+}
+const canConfirm = (r) => r.status !== 'waiting' && !r.confirmed;
+
+// الرابط الشخصي #r=slug.key.ref: حالة المستفيد وتأكيد الاستلام دون رقم وطني
+async function mine(ref) {
+  const [slug, key, rf] = ref.split('.');
+  const load = async () => {
+    let r; try { r = await rpc('lj_my', { p_slug: slug || '', p_key: key || '', p_ref: rf || '' }); } catch { r = null; }
+    if (!r || !r.ok) { box.innerHTML = `<div class="lj-box lj-center"><div class="lj-big">⚠️</div><p>${r ? errText(r.error) : errText()}</p></div>`; return; }
+    box.innerHTML = `<div class="lj-box"><h1>تسجيل المازوت</h1><div id="lj-my">${statusHtml(r)}</div>
+      ${canConfirm(r) ? '<button class="btn btn-primary btn-lg" type="button" id="lj-ok" style="width:100%">✅ أؤكد الاستلام</button>' : ''}</div>`;
+    const ok = $('#lj-ok');
+    if (ok) ok.addEventListener('click', async () => {
+      ok.disabled = true;
+      try { const c = await rpc('lj_my_confirm', { p_slug: slug, p_key: key, p_ref: rf }); if (c.ok) load(); else { ok.disabled = false; alert(errText(c.error)); } } catch { ok.disabled = false; alert(errText()); }
+    });
+  };
+  load();
+}
+
 // ───────────────────────── تسجيل الأهالي ─────────────────────────
 async function register(ref) {
   const [slug, key] = ref.split('.');
@@ -67,12 +98,7 @@ async function register(ref) {
     let r; try { r = await rpc('lj_status', { p_slug: slug, p_key: key, p_nid: nid }); } catch { r = null; }
     if (!r || !r.ok) { out.innerHTML = `<p class="lj-err">${r ? errText(r.error) : errText()}</p>`; return; }
     if (!r.found) { out.innerHTML = '<p>هذا الرقم الوطني غير مسجَّل. سجّلوا من النموذج أعلاه.</p>'; return; }
-    const b = r.batch, d = b ? new Date(b.day + 'T12:00:00').toLocaleDateString('ar-SY-u-nu-latn') : '';
-    const where = b ? `في الدفعة رقم ${fmtNum(b.id)} (${d}${b.source ? '، ' + esc(b.source) : ''})` : '';
-    out.innerHTML = `<p>أهلاً <b>${esc(r.first)}</b>، ` + (r.status === 'waiting' ? 'أنتم مسجَّلون وبانتظار دوركم في التوزيع. ستتواصل معكم اللجنة.'
-      : r.confirmed ? `✅ سجّلنا تأكيدكم لاستلام المازوت ${where}. شكراً لكم.`
-      : r.status === 'batch' ? `اسمكم ${where}. بعد أن تستلموا اضغطوا «أؤكد الاستلام».` : `سجّلت اللجنة استلامكم ${where}. هل استلمتم فعلاً؟`) + '</p>'
-      + (r.status !== 'waiting' && !r.confirmed ? '<button class="btn btn-primary btn-lg" type="button" id="lj-ok">✅ أؤكد الاستلام</button>' : '');
+    out.innerHTML = statusHtml(r) + (canConfirm(r) ? '<button class="btn btn-primary btn-lg" type="button" id="lj-ok">✅ أؤكد الاستلام</button>' : '');
     const ok = $('#lj-ok');
     if (ok) ok.addEventListener('click', async () => {
       ok.disabled = true;
@@ -94,7 +120,13 @@ async function register(ref) {
     btn.disabled = true;
     try {
       const r = await rpc('lj_register', { p_slug: slug, p_key: key, p_name: f.elements.name.value.trim(), p_nid: v('nid'), p_phone: v('phone'), p_family: fam, p_bldg: f.elements.bldg.value.trim(), p_street: f.elements.street.value.trim() });
-      if (r && r.ok) { box.innerHTML = `<div class="lj-box lj-center"><div class="lj-big">✅</div><h1>تم التسجيل</h1><p>شكراً لكم. ستتواصل معكم لجنة ${esc(info.name)} عند التوزيع.</p></div>`; return; }
+      if (r && r.ok) {
+        const mine = `${location.origin}/lajna/#r=${slug}.${key}.${r.ref}`;
+        box.innerHTML = `<div class="lj-box lj-center"><div class="lj-big">✅</div><h1>تم التسجيل</h1><p>شكراً لكم. أنتم الآن في قائمة الانتظار، وحين يحين دوركم تصلكم رسالة من لجنة ${esc(info.name)} بالكمية والمكان والموعد.</p>
+          <p><b>احفظوا هذا الرابط</b> لمتابعة دوركم وتأكيد الاستلام لاحقاً:</p><p class="lj-link">${esc(mine)}</p>
+          <div class="lj-acts"><a class="btn btn-primary" href="#r=${esc(`${slug}.${key}.${r.ref}`)}">متابعة حالتي</a></div></div>`;
+        return;
+      }
       e.textContent = errText(r && r.error);
     } catch { e.textContent = errText(); }
     btn.disabled = false;
@@ -134,9 +166,19 @@ async function loadList() {
 
 const toast = (t) => { const e = $('#lj-t'); if (e) { e.textContent = t; e.hidden = false; setTimeout(() => { e.hidden = true; }, 5000); } else alert(t); };
 
+const ICON_NOTE = { batch: '📲 أبلغه بدوره', delivered: '📲 اطلب تأكيد الاستلام' };
+function waMsg(r) {
+  const m = S.me, b = m.batches.find((x) => x.id === r.batch_id) || {};
+  const link = `${location.origin}/lajna/#r=${m.slug}.${m.reg_key}.${r.ref}`;
+  const first = r.name.split(' ')[0];
+  if (r.status === 'batch') {
+    return `السلام عليكم ${first}،\nحان دوركم لاستلام المازوت — لجنة ${m.committee}.\n${b.qty ? `🛢 الكمية: ${b.qty}\n` : ''}${b.place ? `📍 المكان: ${b.place}\n` : ''}${b.when ? `🕒 الموعد: ${b.when}\n` : ''}\nبعد الاستلام ووضع توقيعكم على القائمة الورقية، أكّدوا الاستلام من هذا الرابط:\n${link}`;
+  }
+  return `السلام عليكم ${first}،\nسجّلت لجنة ${m.committee} استلامكم للمازوت. نرجو تأكيد الاستلام من هذا الرابط:\n${link}`;
+}
 function rowHtml(r) {
   return `<label class="lj-row"><input type="checkbox" data-id="${r.id}"${S.sel.has(r.id) ? ' checked' : ''}><span><b>${esc(r.name)}<span class="lj-tag">${STAT[r.status]}</span>${r.confirmed ? '<span class="lj-tag" style="background:#d1f2dc">✔ أكّد الاستلام</span>' : ''}</b>
-    <small>🆔 <span class="ltr">${esc(r.nid)}</span> · 📞 <span class="ltr">${esc(r.phone)}</span><br>👪 ${fmtNum(r.family)} · 🏢 ${esc(r.bldg)}${r.street ? ` · ${esc(r.street)}` : ''}</small><span class="lj-sig">التوقيع: ____________</span></span></label>`;
+    <small>🆔 <span class="ltr">${esc(r.nid)}</span> · 📞 <span class="ltr">${esc(r.phone)}</span><br>👪 ${fmtNum(r.family)} · 🏢 ${esc(r.bldg)}${r.street ? ` · ${esc(r.street)}` : ''}</small>${ICON_NOTE[r.status] && !r.confirmed && r.phone ? `<a class="btn btn-soft lj-wa" data-notify="${r.id}" href="${waHref(r.phone, waMsg(r))}" target="_blank" rel="noopener">${ICON_NOTE[r.status]}${r.notified ? ' ✓' : ''}</a>` : ''}<span class="lj-sig">التوقيع: ____________</span></span></label>`;
 }
 
 function printHead(m) {
@@ -208,6 +250,9 @@ function batchForm() {
     <form class="lj-form" id="lj-b" novalidate>
       <label>اسم الدفعة <em>(اختياري)</em><input class="input" name="title" maxlength="80" placeholder="مثال: صهريج 20/12"></label>
       <label>المصدر<select class="input" name="source"><option>صهريج</option><option>كازية</option><option value="">أخرى</option></select></label>
+      <label>كمية الأسرة <em>(تظهر في رسالة المستفيد)</em><input class="input" name="qty" maxlength="100" placeholder="مثال: 100 لتر لكل أسرة"></label>
+      <label>مكان الاستلام<input class="input" name="place" maxlength="100" placeholder="مثال: ساحة الحي قرب الجامع"></label>
+      <label>موعد الاستلام<input class="input" name="when" maxlength="100" placeholder="مثال: الأحد 10 صباحاً حتى 2 ظهراً"></label>
       <label>التاريخ<input class="input" type="date" name="day" value="${new Date().toISOString().slice(0, 10)}"></label>
       <label>كمية المازوت باللتر <em>(اختياري)</em><input class="input" name="liters" inputmode="numeric" dir="ltr" maxlength="7"></label>
       <label>عدد الأسماء<input class="input" name="count" inputmode="numeric" dir="ltr" maxlength="4" required value="100"></label>
@@ -222,7 +267,7 @@ function batchForm() {
     const count = parseInt(toLatinDigits(f.elements.count.value), 10);
     const liters = parseInt(toLatinDigits(f.elements.liters.value), 10) || 0;
     try {
-      const r = await rpc('lj_batch_create', { p_token: S.token, p_title: f.elements.title.value.trim(), p_liters: liters, p_count: count, p_sort: f.elements.sort.value, p_source: f.elements.source.value, p_day: f.elements.day.value || null });
+      const r = await rpc('lj_batch_create', { p_token: S.token, p_title: f.elements.title.value.trim(), p_liters: liters, p_count: count, p_sort: f.elements.sort.value, p_source: f.elements.source.value, p_day: f.elements.day.value || null, p_place: f.elements.place.value.trim(), p_when: f.elements.when.value.trim(), p_qty: f.elements.qty.value.trim() });
       if (!r.ok) { e.textContent = errText(r.error); return; }
       S.tab = 'batch'; S.batch = r.batch; S.sort = f.elements.sort.value; S.sel.clear();
       await loadList();
@@ -338,6 +383,7 @@ function exportCsv() {
 box.addEventListener('click', async (e) => {
   const t = e.target.closest('button, a');
   if (!t) return;
+  if (t.dataset.notify) { rpc('lj_notified', { p_token: S.token, p_ids: [Number(t.dataset.notify)] }).catch(() => {}); t.textContent = t.textContent.replace(/ ✓$/, '') + ' ✓'; return; }
   if (t.dataset.tab) { S.tab = t.dataset.tab; S.sel.clear(); await loadList(); }
   else if (t.dataset.do) doBulk(t.dataset.do);
   else if (t.dataset.revoke) {
@@ -382,6 +428,7 @@ function route() {
   const h = hash();
   if (h.startsWith('a=')) admin(h.slice(2).trim());
   else if (h.startsWith('c=')) register(h.slice(2).trim());
+  else if (h.startsWith('r=')) mine(h.slice(2).trim());
   else home();
 }
 window.addEventListener('hashchange', route);

@@ -50,6 +50,7 @@
   textarea.input { min-height: 120px; }
   .lj-prt { display: none; }
   .lj-sig { display: none; }
+  .lj-wa { margin-top: 6px; font-size: 13.5px; padding: 6px 12px; }
   @media print {
     .topbar, .lj-box:not(.lj-print), .lj-sel, .lj-tabs, .lj-bar { display: none !important; }
     .lj { padding-top: 0; max-width: none; }
@@ -63,11 +64,12 @@
     .lj-row input { display: none; }
     .lj-row b::before { content: counter(n) '. '; }
     .lj-sig { display: block; margin-top: 6px; }
+    .lj-wa { display: none !important; }
     .lj-tag { display: none; }
   }
 </style>
 <script src="/assets/js/theme.js?v=3"></script>
-<script type="module" src="/assets/js/lajna.js?v=3"></script>
+<script type="module" src="/assets/js/lajna.js?v=4"></script>
 </head>
 <body>
 <header class="topbar">
