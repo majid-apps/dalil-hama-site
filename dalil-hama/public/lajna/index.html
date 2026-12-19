@@ -49,17 +49,25 @@
   .lj-link { direction: ltr; unicode-bidi: isolate; word-break: break-all; background: rgba(127,127,127,.12); border-radius: 10px; padding: 8px 10px; font-size: 13px; }
   textarea.input { min-height: 120px; }
   .lj-prt { display: none; }
+  .lj-sig { display: none; }
   @media print {
     .topbar, .lj-box:not(.lj-print), .lj-sel, .lj-tabs, .lj-bar { display: none !important; }
     .lj { padding-top: 0; max-width: none; }
     .lj-box.lj-print { border: 0; }
-    .lj-prt { display: block; }
+    .lj-box.lj-print > h1, .lj-box.lj-print > .lj-note, .lj-stats, #lj-t, .lj-box.lj-print > p.lj-note { display: none !important; }
+    #lj-rows + p { display: none; }
+    .lj-prt { display: block; margin-bottom: 8px; }
+    .lj-prt h2 { margin: 0 0 4px; }
+    #lj-rows { counter-reset: n; }
+    .lj-row { grid-template-columns: 1fr; counter-increment: n; page-break-inside: avoid; }
     .lj-row input { display: none; }
-    .lj-row { grid-template-columns: 1fr; }
+    .lj-row b::before { content: counter(n) '. '; }
+    .lj-sig { display: block; margin-top: 6px; }
+    .lj-tag { display: none; }
   }
 </style>
 <script src="/assets/js/theme.js?v=3"></script>
-<script type="module" src="/assets/js/lajna.js?v=1"></script>
+<script type="module" src="/assets/js/lajna.js?v=2"></script>
 </head>
 <body>
 <header class="topbar">

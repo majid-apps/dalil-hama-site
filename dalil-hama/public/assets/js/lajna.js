@@ -79,6 +79,7 @@ async function register(ref) {
 
 // ───────────────────────── لوحة اللجنة ─────────────────────────
 const S = { token: '', me: null, tab: 'waiting', sort: 'time', q: '', batch: null, rows: [], sel: new Set(), view: 'list' };
+const bLabel = (b) => `دفعة ${b.id}${b.source ? ' — ' + b.source : ''}${b.title ? ' — ' + b.title : ''}`;
 const STAT = { waiting: 'منتظر', batch: 'في دفعة', delivered: 'استلم' };
 
 async function admin(token) {
@@ -111,14 +112,21 @@ const toast = (t) => { const e = $('#lj-t'); if (e) { e.textContent = t; e.hidde
 
 function rowHtml(r) {
   return `<label class="lj-row"><input type="checkbox" data-id="${r.id}"${S.sel.has(r.id) ? ' checked' : ''}><span><b>${esc(r.name)}<span class="lj-tag">${STAT[r.status]}</span></b>
-    <small>🆔 <span class="ltr">${esc(r.nid)}</span> · 📞 <span class="ltr">${esc(r.phone)}</span><br>👪 ${fmtNum(r.family)} · 🏢 ${esc(r.bldg)}${r.street ? ` · ${esc(r.street)}` : ''}</small></span></label>`;
+    <small>🆔 <span class="ltr">${esc(r.nid)}</span> · 📞 <span class="ltr">${esc(r.phone)}</span><br>👪 ${fmtNum(r.family)} · 🏢 ${esc(r.bldg)}${r.street ? ` · ${esc(r.street)}` : ''}</small><span class="lj-sig">التوقيع: ____________</span></span></label>`;
+}
+
+function printHead(m) {
+  const b = S.batch && m.batches.find((x) => x.id === S.batch);
+  const d = (v) => new Date(v + 'T12:00:00').toLocaleDateString('ar-SY-u-nu-latn');
+  if (b) return `<h2>أسماء المستلمين — الدفعة رقم ${fmtNum(b.id)}</h2><p>لجنة ${esc(m.committee)} · التاريخ: ${d(b.day)}${b.source ? ' · المصدر: ' + esc(b.source) : ''}${b.title ? ' (' + esc(b.title) + ')' : ''}${b.liters ? ' · الكمية: ' + fmtNum(b.liters) + ' لتر' : ''} · عدد الأسماء: ${fmtNum(S.rows.length)}</p>`;
+  return `<h2>قائمة الأسماء — لجنة ${esc(m.committee)}</h2><p>التاريخ: ${new Date().toLocaleDateString('ar-SY-u-nu-latn')} · عدد الأسماء: ${fmtNum(S.rows.length)}</p>`;
 }
 
 function drawList() {
   const m = S.me, chair = m.role === 'chair';
   const url = `${location.origin}/lajna/#c=${m.slug}.${m.reg_key}`;
   const tabs = [['waiting', `منتظرون (${fmtNum(m.waiting)})`], ['batch', `في دفعات (${fmtNum(m.batch)})`], ['delivered', `استلموا (${fmtNum(m.delivered)})`], ['all', 'الكل']];
-  const batchOpt = m.batches.map((b) => `<option value="${b.id}"${S.batch === b.id ? ' selected' : ''}>${esc(b.title || 'دفعة ' + b.id)} — ${b.done}/${b.n}</option>`).join('');
+  const batchOpt = m.batches.map((b) => `<option value="${b.id}"${S.batch === b.id ? ' selected' : ''}>${esc(bLabel(b))} — ${fmtNum(b.done)}/${fmtNum(b.n)}</option>`).join('');
   box.innerHTML = `<div class="lj-box lj-print"><h1>لجنة ${esc(m.committee)}</h1>
     <p class="lj-note">${chair ? 'رئيس اللجنة' : 'عضو'}${m.label ? ' — ' + esc(m.label) : ''} · التسجيل ${m.open ? 'مفتوح' : 'مغلق'}</p>
     <div class="lj-stats"><div class="lj-stat"><b>${fmtNum(m.waiting)}</b><small>منتظر</small></div><div class="lj-stat"><b>${fmtNum(m.batch)}</b><small>في دفعة</small></div><div class="lj-stat"><b>${fmtNum(m.delivered)}</b><small>استلم</small></div></div>
@@ -126,15 +134,16 @@ function drawList() {
     <div class="lj-bar"><select class="input" id="lj-sort" aria-label="الترتيب">${[['time', 'الأقدمية (الأول فالأول)'], ['street', 'الشارع ثم البناء'], ['bldg', 'البناء ثم الشارع'], ['family', 'الأكبر أسرة أولاً']].map(([k, n]) => `<option value="${k}"${S.sort === k ? ' selected' : ''}>${n}</option>`).join('')}</select>
       <select class="input" id="lj-batch" aria-label="الدفعة"><option value="">كل الدفعات</option>${batchOpt}</select>
       <input class="input full" id="lj-q" type="search" placeholder="بحث بالاسم أو الرقم الوطني أو الهاتف أو البناء…" value="${esc(S.q)}"></div>
-    <p class="lj-prt">لجنة ${esc(m.committee)} — ${new Date().toLocaleDateString('ar-SY-u-nu-latn')}</p>
+    <div class="lj-prt">${printHead(m)}</div>
     <div id="lj-rows">${S.rows.length ? S.rows.map(rowHtml).join('') : '<p class="lj-note">لا توجد أسماء.</p>'}</div>
     <p class="lj-note" style="margin-top:10px">${fmtNum(S.rows.length)} اسماً معروضاً${S.rows.length >= 500 ? ' (الأول 500؛ استعملوا البحث)' : ''}</p>
     <div class="lj-sel" id="lj-sel"></div></div>
     <div class="lj-box"><h2>أدوات</h2><div class="lj-acts">
       <button class="btn btn-soft" type="button" data-go="batch">📦 دفعة توزيع جديدة</button>
       <button class="btn btn-soft" type="button" data-go="import">📥 استيراد لائحة جاهزة (Excel / CSV)</button>
-      <button class="btn btn-soft" type="button" data-go="csv">⬇️ تنزيل القائمة المعروضة (CSV)</button>
-      <button class="btn btn-soft" type="button" data-go="print">🖨 طباعة القائمة المعروضة</button>
+      <button class="btn btn-soft" type="button" data-go="print">${S.batch ? '🖨 طباعة ورقة توزيع الدفعة' : '🖨 طباعة هذه الأسماء'} (${fmtNum(S.rows.length)})</button>
+      <button class="btn btn-soft" type="button" data-go="csv">⬇️ تنزيل هذه الأسماء Excel (${fmtNum(S.rows.length)})</button>
+      <p class="lj-note" style="margin:0">«هذه الأسماء» = ما يظهر في القائمة الآن حسب التبويب والدفعة والبحث. اختاروا دفعة من القائمة لتخرج ورقة توزيعها بعنوانها وتاريخها وعمود توقيع.</p>
       ${chair ? '<button class="btn btn-soft" type="button" data-go="members">👥 روابط الأعضاء</button>' : ''}
       ${chair ? '<button class="btn btn-soft" type="button" data-go="rotate">🔄 تجديد رابط التسجيل (يبطل القديم)</button>' : ''}
       <button class="btn btn-soft" type="button" data-go="toggle">${m.open ? '⏸ إغلاق التسجيل' : '▶️ فتح التسجيل'}</button></div></div>
@@ -174,6 +183,8 @@ function batchForm() {
     <p>يُختار أول N اسماً من «المنتظرين» حسب الترتيب المطلوب، وينتقلون إلى هذه الدفعة.</p>
     <form class="lj-form" id="lj-b" novalidate>
       <label>اسم الدفعة <em>(اختياري)</em><input class="input" name="title" maxlength="80" placeholder="مثال: صهريج 20/12"></label>
+      <label>المصدر<select class="input" name="source"><option>صهريج</option><option>كازية</option><option value="">أخرى</option></select></label>
+      <label>التاريخ<input class="input" type="date" name="day" value="${new Date().toISOString().slice(0, 10)}"></label>
       <label>كمية المازوت باللتر <em>(اختياري)</em><input class="input" name="liters" inputmode="numeric" dir="ltr" maxlength="7"></label>
       <label>عدد الأسماء<input class="input" name="count" inputmode="numeric" dir="ltr" maxlength="4" required value="100"></label>
       <label>الترتيب<select class="input" name="sort">${[['time', 'الأقدمية (الأول فالأول)'], ['street', 'الشارع ثم البناء'], ['bldg', 'البناء ثم الشارع'], ['family', 'الأكبر أسرة أولاً']].map(([k, n]) => `<option value="${k}"${S.sort === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -187,7 +198,7 @@ function batchForm() {
     const count = parseInt(toLatinDigits(f.elements.count.value), 10);
     const liters = parseInt(toLatinDigits(f.elements.liters.value), 10) || 0;
     try {
-      const r = await rpc('lj_batch_create', { p_token: S.token, p_title: f.elements.title.value.trim(), p_liters: liters, p_count: count, p_sort: f.elements.sort.value });
+      const r = await rpc('lj_batch_create', { p_token: S.token, p_title: f.elements.title.value.trim(), p_liters: liters, p_count: count, p_sort: f.elements.sort.value, p_source: f.elements.source.value, p_day: f.elements.day.value || null });
       if (!r.ok) { e.textContent = errText(r.error); return; }
       S.tab = 'batch'; S.batch = r.batch; S.sort = f.elements.sort.value; S.sel.clear();
       await loadList();
