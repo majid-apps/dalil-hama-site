@@ -341,6 +341,26 @@ function dutyLink(url) {
   return null;
 }
 
+// معالم بلا بطاقة (طلب مجيد 20/12): أسماء محلات تظهر في الخرائط ولا بطاقة لها بعد، مع أقرب بطاقة مثبّتة إليها.
+// settings.landmarks (عامة) = { items: [[الاسم, رقم بطاقة القرب, وصف قصير]] }؛ عند البحث بالاسم: «غير مضاف بعد لكنه قريب من …» ثم بطاقة القرب نفسها.
+function nearNameHits(q, list) {
+  const lm = state.settings.landmarks;
+  if (!q || !lm || !Array.isArray(lm.items)) return [];
+  const qn = normalize(q);
+  if (qn.length < 3) return [];
+  const names = (list || []).map((it) => normalize(it.n));
+  return lm.items.filter(([n, id]) => {
+    const nn = normalize(n);
+    return state.byId.get(id) && (nn.includes(qn) || (qn.length >= 4 && qn.includes(nn))) && !names.some((x) => x.includes(nn));
+  }).slice(0, 4);
+}
+function nearNameHtml(hits) {
+  return hits.map(([n, id, t]) => {
+    const it = state.byId.get(id);
+    return `<section class="section"><p class="notice">📍 «${esc(n)}» غير مضاف بعد في الدليل، لكنه قريب من «${esc(it.n)}»${t ? ` — ${esc(t)}` : ''}. هذه بطاقة الأقرب إليه:</p>${card(it)}<p class="dim tiny"><a href="#add">أضف «${esc(n)}» إلى الدليل</a></p></section>`;
+  }).join('');
+}
+
 function dutyHtml() {
   const d = state.settings.duty;
   if (!d) return '';
@@ -711,6 +731,8 @@ function renderList(p, mode) {
   if (res.widened) extra += `<p class="notice">🌾 لا نتائج في المدينة؛ هذه من نواحي حماة:</p>`;
   const pharmacyView = p.c && /صيدلي/.test((state.catById.get(p.c) || {}).n || '');
   if (mode === 'search' && (pharmacyView || (p.q && /مناوب/.test(normalize(p.q))))) extra = dutyHtml() + extra;
+  const nameHits = mode === 'search' && p.q && !res.phone ? nearNameHits(p.q, list) : [];
+  if (nameHits.length) extra = nearNameHtml(nameHits) + extra;
   const sos = p.q ? emergencyFor(p.q) : [];
   if (sos.length) extra = sosHtml(sos, true) + extra;
 
@@ -724,7 +746,7 @@ function renderList(p, mode) {
   if (waitGeo) return;
   if (p.q && !res.phone) noteSearch(p.q, () => state.index.search(p.q).results.length);
   if (!list.length) {
-    ($('#list') || $('#map')).outerHTML = emptyState(mode, p);
+    ($('#list') || $('#map')).outerHTML = nameHits.length ? '' : emptyState(mode, p);
     return;
   }
   if (p.m && mode !== 'favs') renderMap(list);
