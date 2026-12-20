@@ -1644,6 +1644,7 @@ function viewPending(el, mode = 'req') {
       </div><div class="ops sub">
         <button class="btn btn-soft" data-edit="${r.id}">${I('edit', 'sm')}أكمل البيانات</button>
         <button class="btn btn-danger" data-reject="${r.id}">${I('x', 'sm')}استبعاد</button>
+        <button class="btn btn-danger" data-delrow="${r.id}">${I('trash', 'sm')}حذف نهائي</button>
       </div></div>` : `<div class="ops">
         <button class="btn btn-primary" data-approve="${r.id}">${I('check', 'sm')}${cand ? 'وافق — انشر' : 'قبول ونشر'}</button>
         ${mob ? `<a class="btn btn-wa" href="${waHref(mob, cand ? CONSENT_MSG(r, ownerLink(tok)) : `مرحباً، وصلنا طلب إضافة «${r.name}» إلى دليل حماة. نود التأكد من صحة البيانات قبل النشر 🌿`)}" target="_blank" rel="noopener"${cand && !isSent(r) ? ` data-wa-sent="${r.id}"` : ''}${cand ? ` data-owner="${r.id}" data-ph="${esc(mob)}" data-tok="${tok}"` : ''}>${I('wa', 'sm')}${cand ? 'رسالة الموافقة' : 'تحقق عبر واتساب'}</a>` : ''}
@@ -1656,6 +1657,7 @@ function viewPending(el, mode = 'req') {
         ${cand ? `<button class="btn btn-soft" data-later="${r.id}">${I('search', 'sm')}للبحث لاحقاً</button>` : ''}
         <button class="btn btn-soft" data-edit="${r.id}">${I('edit', 'sm')}تعديل</button>
         <button class="btn btn-danger" data-reject="${r.id}">${I('x', 'sm')}${cand ? 'استبعاد' : 'رفض'}</button>
+        <button class="btn btn-danger" data-delrow="${r.id}">${I('trash', 'sm')}حذف نهائي</button>
       </div></div>`}`;
     }).join('') || '<div class="empty"><p>لا شيء هنا.</p></div>')
       + (rows.length > lim ? `<button class="btn btn-soft btn-block mt" type="button" data-more>عرض المزيد (${fmtNum(rows.length - lim)} متبقٍ)</button>` : '');
