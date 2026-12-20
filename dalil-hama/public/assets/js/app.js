@@ -675,7 +675,8 @@ function renderList(p, mode) {
   if (mode === 'near') {
     const nk = nearKind(p.e);
     // الصيدلية: المناوبة اليوم أولاً (ليلاً هي المفتوحة)؛ المشفى والطبيب: رقم الإسعاف فوق القائمة
-    if (nk && nk.k === 'pharmacy') extra = dutyHtml() + extra;
+    // v1.27.3 (طلب مجيد 20/12): صندوق المناوبة لا يسبق النتائج؛ يُوضع بعد أول خمس صيدليات قريبة
+    state.dutyAfter = !!(nk && nk.k === 'pharmacy');
     if (nk && (nk.k === 'hospital' || nk.k === 'doctor')) { const sos = emergencyFor('اسعاف'); if (sos.length) extra = sosHtml(sos, true) + extra; }
     if (nk && !waitGeo && list.length && !list.some((it) => it.y)) extra += `<p class="notice">لا مواقع محددة بعد لـ«${nk.n}» في الدليل، فهذه أرقامهم دون ترتيب بالمسافة:</p>`;
     extra = nearChips(p) + extra;
@@ -729,6 +730,10 @@ function renderList(p, mode) {
   if (p.m && mode !== 'favs') renderMap(list);
   else {
     appendPage();
+    if (mode === 'near' && state.dutyAfter) {
+      const d = dutyHtml(), kids = $('#list').children;
+      if (d) { if (kids.length > 5) kids[4].insertAdjacentHTML('afterend', d); else $('#list').insertAdjacentHTML('beforeend', d); }
+    }
     io.disconnect();
     io.observe($('#sentinel'));
   }
