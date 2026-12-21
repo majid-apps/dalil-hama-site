@@ -1501,6 +1501,15 @@ function draftFields(text, ocr = true) {
   const a = parseAd(text, ocr);
   return { name: a.name || '', phones: a.phones.join(' '), address: a.address || '', cat: a.category_id ? String(a.category_id) : '' };
 }
+/** رقم الإعلان موجود منشوراً أو بين المرشحين: يُرفض عند القراءة قبل أي مسودة. يُرجع سطر الرفض أو null */
+function adKnown(text, ocr) {
+  const ph = parseAd(text, ocr).phones;
+  if (!ph.length) return null;
+  const rows = ph.map((p) => A.listings.find((x) => (x.phones || []).includes(p) && (x.status === 'approved' || (x.status === 'pending' && isCand(x)))));
+  if (rows.some((r) => !r)) return null;
+  const r = rows[0];
+  return `<a href="#edit/${r.id}" style="color:var(--brand)">${esc(r.name)} #${r.id}</a> ${r.status === 'approved' ? 'موجود منشوراً في الدليل' : 'موجود في المرشحين'}، لم تُنشأ له مسودة.`;
+}
 function adBoxInit(root, redraw) {
   const out = $('#ad-out', root);
   const txt = $('#ad-txt', root);
@@ -1547,6 +1556,8 @@ function adBoxInit(root, redraw) {
   const readText = () => {
     const v = txt.value.trim();
     if (!v) { toast('الصق نص الإعلان أولاً', true); return; }
+    const known = adKnown(v, false);
+    if (known) { txt.value = ''; add({ bad: true, html: known }); toast('الرقم موجود سابقاً', true); return; }
     adDrafts.push({ id: ++draftSeq, url: '', text: v, f: draftFields(v, false) });
     txt.value = '';
     drawDrafts();
@@ -1562,6 +1573,8 @@ function adBoxInit(root, redraw) {
       try {
         const t = await ocrImage(f, (s) => { $('#ad-st', root).textContent = s; });
         $('#ad-st', root).textContent = '';
+        const known = adKnown(t, true);
+        if (known) { add({ bad: true, html: known }); continue; }
         // حتى لو لم يُقرأ شيء تظهر المسودة بالصورة لتكتب الاسم والرقم منها بنفسك
         adDrafts.push({ id: ++draftSeq, url: URL.createObjectURL(f), text: t.trim(), f: draftFields(t) });
         drawDrafts();
