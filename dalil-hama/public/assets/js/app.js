@@ -1210,7 +1210,7 @@ function openItem(id) {
 function openSalawat() {
   const sh = showSheet('salawat', '<span class="sal-title">ﷺ المسبحة المليارية</span>', '<div id="sal-root"><p class="empty">…</p></div>', { label: 'المسبحة المليارية: الصلاة على خير البرية' });
   const mosques = state.items.filter((it) => it.c === 40).map((it) => ({ i: it.i, n: it.n, a: it.a || '', y: it.y, x: it.x }));
-  import('./salawat.js?v=2').then((m) => m.mountSalawat(sh.querySelector('#sal-root'), { mosques, geo: state.geo || null }))
+  import('./salawat.js?v=3').then((m) => m.mountSalawat(sh.querySelector('#sal-root'), { mosques, geo: state.geo || null }))
     .catch(() => { sh.querySelector('#sal-root').innerHTML = '<p class="empty">تعذّر فتح المسبحة الآن، أعد المحاولة.</p>'; });
 }
 

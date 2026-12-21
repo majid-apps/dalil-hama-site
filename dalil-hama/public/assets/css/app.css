@@ -583,28 +583,6 @@ select.input { appearance: none; -webkit-appearance: none; background-image: url
 .sal-row small { color: var(--muted, #5d6b66); font-weight: 500; }
 .sal-row.on { border-color: #16a263; background: #16a2631f; }
 .sal-err { min-height: 1.4em; margin: 6px 0; color: #c0392b; font-weight: 700; }
-.sal-go { width: 100%; padding: 14px; font: inherit; font-weight: 800; font-size: 17px; color: #fff; border: 1.5px solid #e2b65a; border-radius: 16px; cursor: pointer; background: linear-gradient(160deg, #16a263, #06603a); box-shadow: 0 10px 24px -12px #06603a; }
-.sal-go:disabled { opacity: .6; }
-.sal-count { text-align: center; }
-.sal-who { margin: 0 0 4px; }
-.sal-dua { margin: 6px 0 14px; font-weight: 800; font-size: 18px; color: #0f8f58; }
-.sal-tap { position: relative; width: 196px; height: 196px; margin: 4px auto 14px; display: grid; place-items: center; border-radius: 50%; border: 3px solid #e2b65a; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
-  background: radial-gradient(circle at 34% 26%, #6cf0ae 0, #17a766 36%, #06603a 74%, #04402a);
-  box-shadow: 0 0 0 8px rgba(34,197,120,.14), 0 0 46px 12px rgba(52,224,150,.55), inset 0 3px 0 rgba(255,255,255,.45); animation: sal-glow 3.2s ease-in-out infinite; }
-.sal-tap span { font-size: 92px; line-height: 1; color: #fff3cf; text-shadow: 0 0 18px rgba(255,236,170,.95), 0 2px 4px rgba(0,0,0,.4); }
-.sal-tap i { position: absolute; inset: -3px; border-radius: 50%; border: 3px solid rgba(255,243,207,.9); opacity: 0; pointer-events: none; }
-.sal-tap.hit { transform: scale(.955); transition: transform .08s; }
-.sal-tap.hit i { animation: sal-ring .5s ease-out; }
-@keyframes sal-ring { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(1.22); } }
-.sal-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 12px; }
-.sal-nums div { padding: 10px 4px; border-radius: 14px; background: #0f8f581a; }
-.sal-nums b { display: block; font-size: 20px; color: #0f8f58; }
-.sal-nums small { color: var(--muted, #5d6b66); font-size: 12px; }
-.sal-tot { margin: 4px 0; color: var(--muted, #5d6b66); }
-.sal-net { margin: 6px 0; padding: 8px; border-radius: 10px; background: #e2b65a2e; font-weight: 700; }
-.sal-board ol { list-style: none; margin: 8px 0 0; padding: 0; text-align: start; }
-.sal-board li { display: flex; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid var(--line-2); }
-.sal-board li.me { background: #16a2631f; border-radius: 10px; font-weight: 800; }
-.sal-rank { margin: 8px 0 0; font-weight: 700; }
-.sal-none { text-align: center; color: var(--muted, #5d6b66); }
-@media (prefers-reduced-motion: reduce) { .fajr-hero .btn-sal, .sal-tap { animation: none; } }
+.sal-go { display: block; text-align: center; text-decoration: none; width: 100%; box-sizing: border-box; padding: 14px; font: inherit; font-weight: 800; font-size: 17px; color: #fff; border: 1.5px solid #e2b65a; border-radius: 16px; cursor: pointer; background: linear-gradient(160deg, #16a263, #06603a); box-shadow: 0 10px 24px -12px #06603a; }
+.sal-go[aria-disabled="true"] { opacity: .5; }
+@media (prefers-reduced-motion: reduce) { .fajr-hero .btn-sal { animation: none; } }
