@@ -821,13 +821,17 @@ function olcRecover(short, ref = [35.1318, 36.7578]) {
 }
 const inHama = (lat, lng) => lat > 34.95 && lat < 35.35 && lng > 36.55 && lng < 37;
 
-/** يستخرج الإحداثيات والاسم من رابط خرائط أو عنوان فيه Plus Code */
+/** إحداثيات مكتوبة وحدها «35.146302,36.776140» (تُلصق من خرائط غوغل) → [lat, lng] أو null */
+const plainCoords = (t) => { const m = String(t || '').match(/^\s*(-?\d{1,3}\.\d{3,})[\s,،]+(-?\d{1,3}\.\d{3,})\s*$/); return m && inHama(+m[1], +m[2]) ? [+m[1], +m[2]] : null; };
+const coordsUrl = (la, ln) => `https://www.google.com/maps/search/?api=1&query=${la},${ln}`;
+
+/** يستخرج الإحداثيات والاسم من رابط خرائط أو عنوان فيه Plus Code أو إحداثيات مكتوبة */
 function parseMap(text) {
   const raw = String(text || '');
   let u;
   try { u = decodeURIComponent(raw.replace(/\+/g, ' ')); } catch { u = raw.replace(/\+/g, ' '); }
   const out = { lat: null, lng: null, name: '' };
-  const m1 = u.match(/@(-?\d+\.\d+),\s*(-?\d+\.\d+)/) || u.match(/[?&](?:q|query|ll|daddr|destination)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/) || u.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+  const m1 = u.match(/^\s*(-?\d{1,3}\.\d{3,})[\s,،]+(-?\d{1,3}\.\d{3,})\s*$/) || u.match(/@(-?\d+\.\d+),\s*(-?\d+\.\d+)/) || u.match(/[?&](?:q|query|ll|daddr|destination)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/) || u.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
   if (m1) { out.lat = +m1[1]; out.lng = +m1[2]; }
   if (out.lat === null) {
     const PCX = /\b([23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3})\b/i;
@@ -1627,6 +1631,7 @@ function viewPending(el, mode = 'req') {
         <dt>الأرقام</dt><dd>${phonesHtml(r)}</dd>
         ${r.area || r.address ? `<dt>العنوان</dt><dd>${esc([r.area, r.address].filter(Boolean).join('، '))}</dd>` : ''}
         ${safeUrl(r.map_url) ? `<dt>الخريطة</dt><dd><a href="${esc(safeUrl(r.map_url))}" target="_blank" rel="noopener" style="color:var(--brand)">فتح الرابط</a></dd>` : ''}
+        ${r.lat != null && r.lng != null ? `<dt>الإحداثيات</dt><dd dir="ltr" style="text-align:right"><bdi>${esc(r.lat)},${esc(r.lng)}</bdi></dd>` : ''}
         ${r.website ? `<dt>الموقع</dt><dd dir="ltr" style="text-align:right">${esc(r.website)}</dd>` : ''}
         ${r.description ? `<dt>النبذة</dt><dd>${esc(r.description)}</dd>` : ''}
         ${r.submitter_name || r.submitter_phone ? `<dt>المُرسِل</dt><dd>${esc(r.submitter_name || '')} ${r.submitter_phone ? `<bdi dir="ltr">${esc(r.submitter_phone)}</bdi>` : ''}</dd>` : ''}
@@ -2461,6 +2466,7 @@ function editListing(id, preset = {}) {
     if (m.lat === null) { toast('لم أجد إحداثيات في الرابط. الروابط المختصرة (goo.gl) لا تحتوي إحداثيات؛ افتحها وانسخ الرابط الكامل.', true); return; }
     fe.lat.value = m.lat.toFixed(6);
     fe.lng.value = m.lng.toFixed(6);
+    if (plainCoords(src)) fe.map_url.value = coordsUrl(fe.lat.value, fe.lng.value);
     if (!fe.name.value && m.name) fe.name.value = m.name;
     toast('تم استخراج الإحداثيات ✓');
   };
@@ -2507,6 +2513,8 @@ function editListing(id, preset = {}) {
       verified: fd.has('verified'),
       no_whatsapp: fd.has('no_whatsapp'),
     };
+    const pc = plainCoords(fd.get('map_url'));   // إحداثيات مكتوبة في خانة الرابط: تُحفظ كموقع ورابط خرائط
+    if (pc) { body.lat = pc[0]; body.lng = pc[1]; body.map_url = coordsUrl(pc[0], pc[1]); }
     if (body.name.length < 2) { err.textContent = 'الاسم مطلوب.'; err.hidden = false; return; }
     // تنبيه عند كل إضافة: رقم حماة القديم 033 يتحوّل تلقائياً إلى 013
     const conv033 = $$('.ph input', form).filter((i) => /^(00963|963|0)?33\d{7}$/.test(toLatinDigits(i.value).replace(/\D/g, '')));
