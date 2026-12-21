@@ -2413,8 +2413,8 @@ function editListing(id, preset = {}) {
       <label class="field"><span>الحي</span><input class="input sel-filter" type="search" autocomplete="off" placeholder="ابحث في الأحياء…" aria-label="ابحث في الأحياء" style="margin-bottom:6px"><select class="input" name="area"><option value="">—</option>${r.area && !A.areas.some((a) => a.name === r.area) ? `<option selected>${esc(r.area)}</option>` : ''}${A.areas.map((a) => `<option${r.area === a.name ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
       <label class="field full"><span>العنوان</span><input class="input" name="address" maxlength="400" value="${esc(r.address || '')}"></label>
       <div class="field full"><span>رابط الخريطة</span><div style="display:flex;gap:8px"><input class="input" name="map_url" dir="ltr" maxlength="1200" value="${esc(r.map_url || '')}" style="flex:1"><button class="btn btn-soft" type="button" id="parse-map">استخراج الإحداثيات</button></div></div>
-      <label class="field"><span>خط العرض</span><input class="input" name="lat" dir="ltr" inputmode="decimal" value="${r.lat ?? ''}"></label>
-      <label class="field"><span>خط الطول</span><input class="input" name="lng" dir="ltr" inputmode="decimal" value="${r.lng ?? ''}"></label>
+      <label class="field full"><span>الإحداثيات (الصق هنا: 35.142378,36.776854)</span><input class="input" name="coords" dir="ltr" inputmode="text" autocomplete="off" placeholder="35.142378,36.776854" value="${r.lat != null && r.lng != null ? `${r.lat},${r.lng}` : ''}"></label>
+      <input type="hidden" name="lat" value="${r.lat ?? ''}"><input type="hidden" name="lng" value="${r.lng ?? ''}">
       <label class="field"><span>الموقع الإلكتروني</span><input class="input" name="website" dir="ltr" maxlength="300" value="${esc(r.website || '')}"></label>
       <label class="field"><span>وسوم <em>(مفصولة بفاصلة: تخصص، خدمات…)</em></span><input class="input" name="tags" value="${esc((r.tags || []).join('، '))}"></label>
       <label class="field full"><span>نبذة تظهر للزوار</span><textarea class="input" name="description" maxlength="600">${esc(r.description || '')}</textarea></label>
@@ -2459,6 +2459,19 @@ function editListing(id, preset = {}) {
   };
   sh.querySelector('#add-phone').onclick = () => sh.querySelector('#phones').insertAdjacentHTML('beforeend', phoneInput(''));
   sh.querySelector('#phones').onclick = (e) => { const b = e.target.closest('[data-rm]'); if (b) b.closest('.ph').remove(); };
+  { // الإحداثيات حقل واحد «lat,lng»؛ اللصق في أي من الخانتين يحدّث الآخر والموقع فوراً
+    const fe = form.elements, pair = (t) => { const m = String(t || '').match(/(-?\d{1,3}\.\d{3,})[\s,،]+(-?\d{1,3}\.\d{3,})/); return m ? [m[1], m[2]] : null; };
+    const setLL = (la, ln) => { fe.lat.value = la; fe.lng.value = ln; };
+    fe.coords.addEventListener('input', () => {
+      const c = pair(fe.coords.value);
+      if (c) { setLL(c[0], c[1]); if (!fe.map_url.value || /query=-?\d/.test(fe.map_url.value) || plainCoords(fe.map_url.value)) fe.map_url.value = coordsUrl(c[0], c[1]); }
+      else if (!fe.coords.value.trim()) setLL('', '');
+    });
+    fe.map_url.addEventListener('input', () => {
+      const c = plainCoords(fe.map_url.value); if (!c) return;
+      setLL(c[0], c[1]); fe.coords.value = `${c[0]},${c[1]}`;
+    });
+  }
   sh.querySelector('#parse-map').onclick = () => {
     const fe = form.elements;
     const src = fe.map_url.value || fe.address.value;
@@ -2466,6 +2479,7 @@ function editListing(id, preset = {}) {
     if (m.lat === null) { toast('لم أجد إحداثيات في الرابط. الروابط المختصرة (goo.gl) لا تحتوي إحداثيات؛ افتحها وانسخ الرابط الكامل.', true); return; }
     fe.lat.value = m.lat.toFixed(6);
     fe.lng.value = m.lng.toFixed(6);
+    fe.coords.value = `${fe.lat.value},${fe.lng.value}`;
     if (plainCoords(src)) fe.map_url.value = coordsUrl(fe.lat.value, fe.lng.value);
     if (!fe.name.value && m.name) fe.name.value = m.name;
     toast('تم استخراج الإحداثيات ✓');
