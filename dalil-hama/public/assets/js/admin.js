@@ -3039,6 +3039,7 @@ const SITE_FILES = [
   'assets/js/config.js',
   'assets/js/core.js',
   'assets/js/owner.js',
+  'assets/js/salawat.js',
   'assets/js/search.js',
   'assets/js/theme.js',
   'assets/vendor/leaflet/LICENSE',
