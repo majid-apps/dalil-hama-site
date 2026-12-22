@@ -1144,6 +1144,27 @@ function ownerEditText(it, ph, fd) {
   return lines.join('\n');
 }
 
+// «جيران العنوان» (v1.27.13): من نص العنوان وحده لا من الدبابيس. تُحسب مرة واحدة عند فتح أول بطاقة، وتعمل دون إنترنت
+let nbFor = null; let nbFn = null;
+async function drawNeighbors(it) {
+  let g = [];
+  try {
+    const { buildNeighbors } = await import('./neighbors.js?v=1');
+    if (nbFor !== state.items) { nbFn = buildNeighbors(state.items, state.ruralNames, state.areas.map((a) => a.n)); nbFor = state.items; }
+    g = nbFn(it).slice(0, 3);
+  } catch { return; }
+  const box = $(`[data-nb="${it.i}"]`);
+  if (!box || !g.length) return;
+  const row = (x, mark) => { const c = catOf(x); return `<a class="nb" href="/?l=${x.i}"><span aria-hidden="true">${mark ? '📌' : c ? c.ic : '📍'}</span><span class="grow"><b>${esc(splitName(x.n)[0])}</b>${mark || !c ? '' : `<small>${esc(c.n)}</small>`}</span></a>`; };
+  box.className = 'block';
+  box.innerHTML = `<p class="block-title">جيرانه في العنوان</p>${g.map((x) => {
+    const t = x.self ? 'يذكرونه في عناوينهم' : x.mark ? `عند ${splitName(x.mark.n)[0]}` : x.road ? x.label : `عند ${x.label}`;
+    const l = x.items.slice(0, 40);
+    return `<details class="nb-g"><summary>${esc(t)}${x.items.length ? ` <span class="meta">(${fmtNum(x.items.length)})</span>` : ''}</summary>${x.mark ? row(x.mark, true) : ''}${l.map((y) => row(y)).join('')}${x.items.length > l.length ? `<a class="nb" href="/?q=${encodeURIComponent(x.mark ? splitName(x.mark.n)[0] : x.label)}">ابحث عن البقية</a>` : ''}</details>`;
+  }).join('')}`;
+  box.querySelector('details').open = g[0].items.length <= 6;
+}
+
 // تفاصيل النشاط
 function openItem(id) {
   const it = state.byId.get(id);
@@ -1193,6 +1214,7 @@ function openItem(id) {
       return u ? `<div class="block"><div class="info-row">${I('globe')}<div class="grow"><a class="lnk" href="${esc(u)}" target="_blank" rel="noopener" dir="ltr">${esc(w.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a></div></div></div>` : '';
     })()}
     ${it.e ? `<div class="block"><p class="block-title">نبذة</p><div class="info-row">${I('info')}<div class="grow">${linkify(it.e)}</div></div></div>` : ''}
+    ${ownerBox ? '' : `<div data-nb="${it.i}"></div>`}
     ${ownerBox ? `<div style="margin-top:14px">${ownerBox}</div>` : `<div class="detail-actions">
       <button class="qa" type="button" data-act="fav" aria-pressed="${state.favs.has(it.i)}">${I('heart')}المفضلة</button>
       <button class="qa rec" type="button" data-act="rec" aria-pressed="${state.recs.has(it.i)}">👍 أنصح به${it.r ? ` <small>(${fmtNum(it.r)})</small>` : ''}</button>
@@ -1205,6 +1227,7 @@ function openItem(id) {
     <div class="owner-note">${I('edit')}<span style="flex:1">هل هذا نشاطك؟ حدّث بياناته أو أضف رقماً.</span><button type="button" data-act="report" data-kind="wrong_info">طلب تعديل</button></div>`}
   </div>`;
   showSheet(`item:${id}`, cat ? `${cat.ic} ${esc(cat.n)}` : 'التفاصيل', body, { label: it.n });
+  if (!ownerBox) setTimeout(() => drawNeighbors(it), 60);
   state.recent = [id, ...state.recent.filter((x) => x !== id)].slice(0, 12);
   store.set('dh:recent', state.recent);
   if (!state.viewed.has(id)) { state.viewed.add(id); track(id, 'view'); }

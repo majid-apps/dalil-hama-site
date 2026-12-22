@@ -3051,6 +3051,7 @@ const SITE_FILES = [
   'assets/js/app.js',
   'assets/js/config.js',
   'assets/js/core.js',
+  'assets/js/neighbors.js',
   'assets/js/owner.js',
   'assets/js/salawat.js',
   'assets/js/search.js',

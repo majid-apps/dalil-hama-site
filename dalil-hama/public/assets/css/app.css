@@ -389,6 +389,13 @@ select.pill { appearance: none; -webkit-appearance: none; padding-inline-end: 34
 .info-row + .info-row { margin-top: 8px; }
 .info-row > .ico { color: var(--brand); margin-top: 2px; }
 .info-row .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.nb-g { border-radius: 16px; background: var(--surface-2); border: 1px solid var(--line); }
+.nb-g + .nb-g { margin-top: 8px; }
+.nb-g summary { padding: 12px; min-height: 44px; font-weight: 700; cursor: pointer; }
+.nb-g .meta { display: inline; font-weight: 400; }
+.nb { display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 8px 12px; border-top: 1px solid var(--line); color: inherit; }
+.nb .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.nb small { display: block; color: var(--muted); }
 .info-row a.lnk { color: var(--brand); font-weight: 700; }
 .detail-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 18px; }
 .qa { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px; border-radius: 16px; background: var(--surface-2); border: 1px solid var(--line); font-size: 13px; font-weight: 500; color: var(--ink-2); transition: background .2s; }

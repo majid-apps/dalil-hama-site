@@ -1,11 +1,12 @@
 // عامل الخدمة: يجعل الدليل يعمل بسرعة وحتى دون إنترنت بعد أول زيارة.
-const VERSION = 'dh-v171';
+const VERSION = 'dh-v172';
 const SHELL = [
   '/',
-  '/assets/css/app.css?v=34',
+  '/assets/css/app.css?v=35',
   '/assets/js/theme.js?v=3',
-  '/assets/js/app.js?v=87',
+  '/assets/js/app.js?v=88',
   '/assets/js/salawat.js?v=4',
+  '/assets/js/neighbors.js?v=1',
   '/assets/js/core.js',
   '/assets/js/search.js',
   '/assets/js/config.js',
