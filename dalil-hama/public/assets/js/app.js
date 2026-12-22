@@ -68,10 +68,13 @@ const NEAR_KINDS = [
   { k: 'hospital', ic: '🏥', n: 'مشفى', cats: [1] },
   { k: 'lab', ic: '🧪', n: 'مختبر', cats: [5] },
   { k: 'doctor', ic: '🩺', n: 'طبيب', cats: [2, 102] },
+  { k: 'dentist', ic: '🦷', n: 'طبيب أسنان', cats: [3] },
   { k: 'fuel', ic: '⛽', n: 'كازية', cats: [24], re: /كازي[ةه]|محط[ةه]\s+(?:لل)?(?:وقود|محروقات|بنزين|مازوت)/ },
   { k: 'gas', ic: '🔥', n: 'معتمد غاز', cats: [111], re: /(?:معتمد|مركز|موزع|توزيع|وكيل)\s+(?:ال)?غاز(?:\s|$)|غاز\s+منزلي|جر[ةه]\s+غاز|اسطوانات?\s+غاز/ },
   { k: 'bread', ic: '🍞', n: 'فرن خبز', cats: [], re: /(?:^|[\s(\-—–،,])(?:ال)?(?:فرن|افران|أفران|مخبز|مخابز|خبز)(?=$|[\s)\-—–،,])/, reCats: [9, 7, 10, 20] },
 ];
+// موقع مقدَّر من معلم في العنوان (وسم موقع-تقريبي): تُذكر كلمة «تقريباً» بجانب المسافة
+const distText = (it, d) => fmtDistance(d) + ((it.t || []).includes('موقع-تقريبي') ? ' تقريباً' : '');
 const nearKind = (k) => NEAR_KINDS.find((x) => x.k === k) || null;
 const NEAR_NOT = { bread: /دونات|donut|مخبز\s+حلويات/i };   // مخابز الحلويات ليست أفران خبز
 const nearHas = (nk, it) => (!nk.tag || (it.t || []).includes(nk.tag)) && (!nk.loc || !!it.y) && (nk.cats.includes(it.c) || !!(nk.re && (!nk.reCats || nk.reCats.includes(it.c)) && nk.re.test(it.n))) && !(NEAR_NOT[nk.k] && NEAR_NOT[nk.k].test(it.n));
@@ -469,7 +472,7 @@ function card(it, terms = []) {
         <div class="avatar" aria-hidden="true">${cat ? cat.ic : '📍'}</div>
         <div class="card-info">
           <h3 class="card-name">${highlight(title, terms)}${it.v ? `<span class="badge" title="موثّق">${I('verified')}</span>` : ''}</h3>${sub ? `<div class="card-sub">${highlight(sub, terms)}</div>` : ''}
-          <div class="meta">${(() => { const o = openStatus(it); return o ? `<span class="open-st ${o.open ? 'on' : 'off'}">${o.open ? '🟢' : '🔴'} ${esc(o.text)}</span>` : ''; })()}${cat ? `<span>${esc(cat.n)}</span>` : ''}${it.a ? `<span>${esc(it.a)}</span>` : ''}${d !== null ? `<span class="dist">${fmtDistance(d)}</span>` : ''}</div>
+          <div class="meta">${(() => { const o = openStatus(it); return o ? `<span class="open-st ${o.open ? 'on' : 'off'}">${o.open ? '🟢' : '🔴'} ${esc(o.text)}</span>` : ''; })()}${cat ? `<span>${esc(cat.n)}</span>` : ''}${it.a ? `<span>${esc(it.a)}</span>` : ''}${d !== null ? `<span class="dist">${distText(it, d)}</span>` : ''}</div>
           ${it.p && it.p.length ? `<div class="phones">${it.p.slice(0, 2).map((x) => `<bdi dir="ltr">${esc(formatPhone(x))}</bdi>`).join('<i aria-hidden="true">·</i>')}</div>` : ''}
           ${it.d ? `<div class="addr">${esc(it.d)}</div>` : ''}
           ${it.e && cat && cat.n === 'اليوم الوطني الطبي' ? `<div class="addr">🗓 ${esc(it.e)}</div>` : ''}
@@ -1179,7 +1182,7 @@ function openItem(id) {
     ${fj ? `<div class="block"><p class="block-title">حملة الفجر في هذا المسجد</p><div style="display:flex;gap:8px">${fj}</div></div>` : ''}
     ${it.d || it.a || map ? `<div class="block"><p class="block-title">العنوان والموقع</p>
       ${(() => { const o = openStatus(it); return o ? `<div class="info-row"><span aria-hidden="true">${o.open ? '🟢' : '🔴'}</span><div class="grow"><b>${esc(o.text)}</b>${o.range ? `<div class="meta"><span>ساعات العمل: ${esc(o.range)}</span></div>` : ''}</div></div>` : ''; })()}
-      <div class="info-row">${I('pin')}<div class="grow">${it.d ? linkify(it.d) : esc(it.a ? `${isRural ? 'نواحي حماة' : 'حماة'}، ${it.a}` : 'الموقع على الخريطة')}${d !== null ? `<div class="meta"><span class="dist">يبعد عنك ${fmtDistance(d)}</span></div>` : ''}${it.y && (it.t || []).includes('موقع-تقريبي') ? `<div class="meta"><span>📍 الموقع على الخريطة تقريبي (بجوار معلم قريب)</span></div>` : ''}${it.y && it.x ? `<div class="meta"><button type="button" data-act="copy" data-val="${it.y},${it.x}" data-msg="تم نسخ الإحداثيات" aria-label="نسخ الإحداثيات" style="background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;display:inline-flex;gap:6px;align-items:center"><bdi dir="ltr">${it.y},${it.x}</bdi>${I('copy', 'sm')}</button></div>` : ''}</div>
+      <div class="info-row">${I('pin')}<div class="grow">${it.d ? linkify(it.d) : esc(it.a ? `${isRural ? 'نواحي حماة' : 'حماة'}، ${it.a}` : 'الموقع على الخريطة')}${d !== null ? `<div class="meta"><span class="dist">يبعد عنك ${distText(it, d)}</span></div>` : ''}${it.y && (it.t || []).includes('موقع-تقريبي') ? `<div class="meta"><span>📍 الموقع على الخريطة تقريبي (بجوار معلم قريب)</span></div>` : ''}${it.y && it.x ? `<div class="meta"><button type="button" data-act="copy" data-val="${it.y},${it.x}" data-msg="تم نسخ الإحداثيات" aria-label="نسخ الإحداثيات" style="background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;display:inline-flex;gap:6px;align-items:center"><bdi dir="ltr">${it.y},${it.x}</bdi>${I('copy', 'sm')}</button></div>` : ''}</div>
       ${map ? `<a class="btn btn-soft" href="${esc(map)}" target="_blank" rel="noopener" data-act="map">${I('map', 'sm')}الخريطة</a>` : ''}</div></div>` : ''}
     ${(() => {
       const w = String(it.s || '').trim();
