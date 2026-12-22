@@ -331,7 +331,7 @@ function emergencyFor(q) {
 }
 
 // الصيدليات المناوبة: إعداد public «duty» من الإدارة { from, to, ids, note }؛ يظهر بين التاريخين بساعة الجهاز ويختفي وحده بعدهما
-const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const dayStr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 // رابط جدول المناوبة الرسمي: مجموعة واتساب أو صفحة فيسبوك فقط (نطاقات معروفة، https)
 function dutyLink(url) {
   const u = safeUrl(url);
@@ -363,10 +363,12 @@ function nearNameHtml(hits) {
   }).join('');
 }
 
+// ليلة المناوبة تمتد إلى 1 بعد منتصف الليل: بين 12 و1 تبقى قائمة اليوم السابق
+const dutyDay = () => { const d = new Date(); if (d.getHours() < 1) d.setDate(d.getDate() - 1); return dayStr(d); };
 function dutyHtml() {
   const d = state.settings.duty;
   if (!d) return '';
-  const t = todayStr();
+  const t = dutyDay();
   const inRange = !((d.from && t < d.from) || (d.to && t > d.to));
   // جدول الأيام d.days { 'YYYY-MM-DD': [ids] } يغلب المدى العام: كل يوم بصيدلياته تلقائياً
   const dayIds = d.days && Array.isArray(d.days[t]) ? d.days[t] : null;
