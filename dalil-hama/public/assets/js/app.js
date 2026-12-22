@@ -68,10 +68,13 @@ const NEAR_KINDS = [
   { k: 'hospital', ic: '🏥', n: 'مشفى', cats: [1] },
   { k: 'lab', ic: '🧪', n: 'مختبر', cats: [5] },
   { k: 'doctor', ic: '🩺', n: 'طبيب', cats: [2, 102] },
+  { k: 'dentist', ic: '🦷', n: 'طبيب أسنان', cats: [3] },
   { k: 'fuel', ic: '⛽', n: 'كازية', cats: [24], re: /كازي[ةه]|محط[ةه]\s+(?:لل)?(?:وقود|محروقات|بنزين|مازوت)/ },
   { k: 'gas', ic: '🔥', n: 'معتمد غاز', cats: [111], re: /(?:معتمد|مركز|موزع|توزيع|وكيل)\s+(?:ال)?غاز(?:\s|$)|غاز\s+منزلي|جر[ةه]\s+غاز|اسطوانات?\s+غاز/ },
   { k: 'bread', ic: '🍞', n: 'فرن خبز', cats: [], re: /(?:^|[\s(\-—–،,])(?:ال)?(?:فرن|افران|أفران|مخبز|مخابز|خبز)(?=$|[\s)\-—–،,])/, reCats: [9, 7, 10, 20] },
 ];
+// موقع مقدَّر من معلم في العنوان (وسم موقع-تقريبي): تُذكر كلمة «تقريباً» بجانب المسافة
+const distText = (it, d) => fmtDistance(d) + ((it.t || []).includes('موقع-تقريبي') ? ' تقريباً' : '');
 const nearKind = (k) => NEAR_KINDS.find((x) => x.k === k) || null;
 const NEAR_NOT = { bread: /دونات|donut|مخبز\s+حلويات/i };   // مخابز الحلويات ليست أفران خبز
 const nearHas = (nk, it) => (!nk.tag || (it.t || []).includes(nk.tag)) && (!nk.loc || !!it.y) && (nk.cats.includes(it.c) || !!(nk.re && (!nk.reCats || nk.reCats.includes(it.c)) && nk.re.test(it.n))) && !(NEAR_NOT[nk.k] && NEAR_NOT[nk.k].test(it.n));
@@ -469,7 +472,7 @@ function card(it, terms = []) {
         <div class="avatar" aria-hidden="true">${cat ? cat.ic : '📍'}</div>
         <div class="card-info">
           <h3 class="card-name">${highlight(title, terms)}${it.v ? `<span class="badge" title="موثّق">${I('verified')}</span>` : ''}</h3>${sub ? `<div class="card-sub">${highlight(sub, terms)}</div>` : ''}
-          <div class="meta">${(() => { const o = openStatus(it); return o ? `<span class="open-st ${o.open ? 'on' : 'off'}">${o.open ? '🟢' : '🔴'} ${esc(o.text)}</span>` : ''; })()}${cat ? `<span>${esc(cat.n)}</span>` : ''}${it.a ? `<span>${esc(it.a)}</span>` : ''}${d !== null ? `<span class="dist">${fmtDistance(d)}</span>` : ''}</div>
+          <div class="meta">${(() => { const o = openStatus(it); return o ? `<span class="open-st ${o.open ? 'on' : 'off'}">${o.open ? '🟢' : '🔴'} ${esc(o.text)}</span>` : ''; })()}${cat ? `<span>${esc(cat.n)}</span>` : ''}${it.a ? `<span>${esc(it.a)}</span>` : ''}${d !== null ? `<span class="dist">${distText(it, d)}</span>` : ''}</div>
           ${it.p && it.p.length ? `<div class="phones">${it.p.slice(0, 2).map((x) => `<bdi dir="ltr">${esc(formatPhone(x))}</bdi>`).join('<i aria-hidden="true">·</i>')}</div>` : ''}
           ${it.d ? `<div class="addr">${esc(it.d)}</div>` : ''}
           ${it.e && cat && cat.n === 'اليوم الوطني الطبي' ? `<div class="addr">🗓 ${esc(it.e)}</div>` : ''}
@@ -1141,6 +1144,27 @@ function ownerEditText(it, ph, fd) {
   return lines.join('\n');
 }
 
+// «جيران العنوان» (v1.27.13): من نص العنوان وحده لا من الدبابيس. تُحسب مرة واحدة عند فتح أول بطاقة، وتعمل دون إنترنت
+let nbFor = null; let nbFn = null;
+async function drawNeighbors(it) {
+  let g = [];
+  try {
+    const { buildNeighbors } = await import('./neighbors.js?v=1');
+    if (nbFor !== state.items) { nbFn = buildNeighbors(state.items, state.ruralNames, state.areas.map((a) => a.n)); nbFor = state.items; }
+    g = nbFn(it).slice(0, 3);
+  } catch { return; }
+  const box = $(`[data-nb="${it.i}"]`);
+  if (!box || !g.length) return;
+  const row = (x, mark) => { const c = catOf(x); return `<a class="nb" href="/?l=${x.i}"><span aria-hidden="true">${mark ? '📌' : c ? c.ic : '📍'}</span><span class="grow"><b>${esc(splitName(x.n)[0])}</b>${mark || !c ? '' : `<small>${esc(c.n)}</small>`}</span></a>`; };
+  box.className = 'block';
+  box.innerHTML = `<p class="block-title">جيرانه في العنوان</p>${g.map((x) => {
+    const t = x.self ? 'يذكرونه في عناوينهم' : x.mark ? `عند ${splitName(x.mark.n)[0]}` : x.road ? x.label : `عند ${x.label}`;
+    const l = x.items.slice(0, 40);
+    return `<details class="nb-g"><summary>${esc(t)}${x.items.length ? ` <span class="meta">(${fmtNum(x.items.length)})</span>` : ''}</summary>${x.mark ? row(x.mark, true) : ''}${l.map((y) => row(y)).join('')}${x.items.length > l.length ? `<a class="nb" href="/?q=${encodeURIComponent(x.mark ? splitName(x.mark.n)[0] : x.label)}">ابحث عن البقية</a>` : ''}</details>`;
+  }).join('')}`;
+  box.querySelector('details').open = g[0].items.length <= 6;
+}
+
 // تفاصيل النشاط
 function openItem(id) {
   const it = state.byId.get(id);
@@ -1170,7 +1194,7 @@ function openItem(id) {
     <div class="detail-hero" style="--hue:${catHue(cat)}">
       <div class="avatar" aria-hidden="true">${cat ? cat.ic : '📍'}</div>
       <div style="min-width:0"><h3>${esc(splitName(it.n)[0])}${it.v ? `<span class="badge" title="موثّق">${I('verified')}</span>` : ''}</h3>${splitName(it.n)[1] ? `<div class="detail-sub">${esc(splitName(it.n)[1])}</div>` : ''}
-        <div class="tags">${cat ? `<a class="tag brand" href="${catHref(cat.i, isRural)}" data-cat="${cat.i}">${esc(cat.n)}</a>` : ''}${it.a ? `<a class="tag" href="${areaHref(it.a)}">${I('pin', 'sm')}${esc(it.a)}</a>` : ''}${it.f ? `<span class="tag gold">${I('star', 'sm')}مميّز</span>` : ''}${(it.t || []).filter((t) => t !== 'موقع-تقريبي').map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>
+        <div class="tags">${cat ? `<a class="tag brand" href="${catHref(cat.i, isRural)}" data-cat="${cat.i}">${esc(cat.n)}</a>` : ''}${it.a ? `<a class="tag" href="${areaHref(it.a)}">${I('pin', 'sm')}${esc(it.a)}</a>` : ''}${it.f ? `<span class="tag gold">${I('star', 'sm')}مميّز</span>` : ''}${(it.t || []).filter((t) => !/^(موقع-تقريبي|موقع-مؤكد|مثبت)$/.test(t)).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>
       </div>
     </div>
     <div class="block"><p class="block-title">أرقام التواصل</p>
@@ -1179,7 +1203,7 @@ function openItem(id) {
     ${fj ? `<div class="block"><p class="block-title">حملة الفجر في هذا المسجد</p><div style="display:flex;gap:8px">${fj}</div></div>` : ''}
     ${it.d || it.a || map ? `<div class="block"><p class="block-title">العنوان والموقع</p>
       ${(() => { const o = openStatus(it); return o ? `<div class="info-row"><span aria-hidden="true">${o.open ? '🟢' : '🔴'}</span><div class="grow"><b>${esc(o.text)}</b>${o.range ? `<div class="meta"><span>ساعات العمل: ${esc(o.range)}</span></div>` : ''}</div></div>` : ''; })()}
-      <div class="info-row">${I('pin')}<div class="grow">${it.d ? linkify(it.d) : esc(it.a ? `${isRural ? 'نواحي حماة' : 'حماة'}، ${it.a}` : 'الموقع على الخريطة')}${d !== null ? `<div class="meta"><span class="dist">يبعد عنك ${fmtDistance(d)}</span></div>` : ''}${it.y && (it.t || []).includes('موقع-تقريبي') ? `<div class="meta"><span>📍 الموقع على الخريطة تقريبي (بجوار معلم قريب)</span></div>` : ''}${it.y && it.x ? `<div class="meta"><button type="button" data-act="copy" data-val="${it.y},${it.x}" data-msg="تم نسخ الإحداثيات" aria-label="نسخ الإحداثيات" style="background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;display:inline-flex;gap:6px;align-items:center"><bdi dir="ltr">${it.y},${it.x}</bdi>${I('copy', 'sm')}</button></div>` : ''}</div>
+      <div class="info-row">${I('pin')}<div class="grow">${it.d ? linkify(it.d) : esc(it.a ? `${isRural ? 'نواحي حماة' : 'حماة'}، ${it.a}` : 'الموقع على الخريطة')}${d !== null ? `<div class="meta"><span class="dist">يبعد عنك ${distText(it, d)}</span></div>` : ''}${it.y && (it.t || []).includes('موقع-تقريبي') ? `<div class="meta"><span>📍 الموقع على الخريطة تقريبي (بجوار معلم قريب)</span></div>` : ''}${it.y && it.x ? `<div class="meta"><button type="button" data-act="copy" data-val="${it.y},${it.x}" data-msg="تم نسخ الإحداثيات" aria-label="نسخ الإحداثيات" style="background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;display:inline-flex;gap:6px;align-items:center"><bdi dir="ltr">${it.y},${it.x}</bdi>${I('copy', 'sm')}</button></div>` : ''}</div>
       ${map ? `<a class="btn btn-soft" href="${esc(map)}" target="_blank" rel="noopener" data-act="map">${I('map', 'sm')}الخريطة</a>` : ''}</div></div>` : ''}
     ${(() => {
       const w = String(it.s || '').trim();
@@ -1190,6 +1214,7 @@ function openItem(id) {
       return u ? `<div class="block"><div class="info-row">${I('globe')}<div class="grow"><a class="lnk" href="${esc(u)}" target="_blank" rel="noopener" dir="ltr">${esc(w.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a></div></div></div>` : '';
     })()}
     ${it.e ? `<div class="block"><p class="block-title">نبذة</p><div class="info-row">${I('info')}<div class="grow">${linkify(it.e)}</div></div></div>` : ''}
+    ${ownerBox ? '' : `<div data-nb="${it.i}"></div>`}
     ${ownerBox ? `<div style="margin-top:14px">${ownerBox}</div>` : `<div class="detail-actions">
       <button class="qa" type="button" data-act="fav" aria-pressed="${state.favs.has(it.i)}">${I('heart')}المفضلة</button>
       <button class="qa rec" type="button" data-act="rec" aria-pressed="${state.recs.has(it.i)}">👍 أنصح به${it.r ? ` <small>(${fmtNum(it.r)})</small>` : ''}</button>
@@ -1202,6 +1227,7 @@ function openItem(id) {
     <div class="owner-note">${I('edit')}<span style="flex:1">هل هذا نشاطك؟ حدّث بياناته أو أضف رقماً.</span><button type="button" data-act="report" data-kind="wrong_info">طلب تعديل</button></div>`}
   </div>`;
   showSheet(`item:${id}`, cat ? `${cat.ic} ${esc(cat.n)}` : 'التفاصيل', body, { label: it.n });
+  if (!ownerBox) setTimeout(() => drawNeighbors(it), 60);
   state.recent = [id, ...state.recent.filter((x) => x !== id)].slice(0, 12);
   store.set('dh:recent', state.recent);
   if (!state.viewed.has(id)) { state.viewed.add(id); track(id, 'view'); }
