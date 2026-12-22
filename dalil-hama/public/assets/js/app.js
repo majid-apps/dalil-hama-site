@@ -107,6 +107,7 @@ function applyData(data) {
   state.settings = data.settings || {};
   state.items = data.items;
   state.byId = new Map(data.items.map((it) => [it.i, it]));
+  drawSalawatBtn();
   state.ruralNames = new Set(state.areas.filter((a) => a.r).map((a) => a.n));
   state.counts = new Map();
   state.areaCounts = new Map();
@@ -1207,10 +1208,32 @@ function openItem(id) {
 
 // إضافة نشاط
 /** «المسبحة المليارية» (الصلاة على النبي ﷺ): واجهة لمسبحة السيرفر الموجودة، تُحمَّل عند أول فتح فقط */
+const MASBAHA_URL = 'https://aposamir.github.io/ibn-awf-Tasbih/';
+/** الاختيار المحفوظ: {mid, n} مسجد، أو {skip: 1} تجاوز. يعيد رابط المسبحة أو '' إن لم يُختر شيء بعد */
+function salawatHref() {
+  const s = store.get('dh:salawat', null) || {};
+  const it = s.mid && state.byId ? state.byId.get(s.mid) : null;
+  const n = (it && it.n) || s.n || s.mname || '';
+  if (s.mid) return `${MASBAHA_URL}?m=${s.mid}${n ? `&n=${encodeURIComponent(n)}` : ''}`;
+  return s.skip ? `${MASBAHA_URL}?m=0` : '';
+}
+/** زر المليارية: يُسأل عن المسجد مرة واحدة فقط، وبعدها يفتح الزر المسبحة مباشرة، وتحته «تغيير» لمن أراد */
+function drawSalawatBtn() {
+  const btn = $('.btn-sal'); const ch = $('#sal-chg');
+  if (!btn || !ch) return;
+  const s = store.get('dh:salawat', null) || {};
+  const url = salawatHref();
+  btn.href = url || '#salawat';
+  if (url) { btn.target = '_blank'; btn.rel = 'noopener'; } else { btn.removeAttribute('target'); btn.removeAttribute('rel'); }
+  const it = s.mid && state.byId ? state.byId.get(s.mid) : null;
+  const n = (it && it.n) || s.n || s.mname || '';
+  ch.hidden = !url;
+  ch.innerHTML = s.mid ? `📿 المليارية: ${esc(n || 'مسجدك')} · <u>تغيير المسجد</u>` : '📿 المليارية بلا مسجد · <u>اختر مسجدك</u>';
+}
 function openSalawat() {
   const sh = showSheet('salawat', '<span class="sal-title">ﷺ المسبحة المليارية</span>', '<div id="sal-root"><p class="empty">…</p></div>', { label: 'المسبحة المليارية: الصلاة على خير البرية' });
   const mosques = state.items.filter((it) => it.c === 40).map((it) => ({ i: it.i, n: it.n, a: it.a || '', y: it.y, x: it.x }));
-  import('./salawat.js?v=3').then((m) => m.mountSalawat(sh.querySelector('#sal-root'), { mosques, geo: state.geo || null }))
+  import('./salawat.js?v=4').then((m) => m.mountSalawat(sh.querySelector('#sal-root'), { mosques, geo: state.geo || null, masbaha: MASBAHA_URL, onChange: drawSalawatBtn, onOpen: () => setTimeout(closeSheet, 400) }))
     .catch(() => { sh.querySelector('#sal-root').innerHTML = '<p class="empty">تعذّر فتح المسبحة الآن، أعد المحاولة.</p>'; });
 }
 
@@ -1799,6 +1822,7 @@ $('#year').textContent = new Intl.NumberFormat('ar-SY-u-nu-latn', { useGrouping:
 // ─────────────── البدء ───────────────
 
 history.replaceState({ idx: 0 }, '');
+drawSalawatBtn();   // قبل وصول البيانات: من اختار أمس يفتح المسبحة من أول ضغطة
 loadData();
 if (!ssGet('dh:visit')) { ssSet('dh:visit', '1'); track(null, 'visit'); }
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

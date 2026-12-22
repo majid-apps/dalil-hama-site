@@ -296,7 +296,7 @@ set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 set role authenticated;
 insert into tt.v select 'mo1', public.admin_tasbih_overview(null, 'zub');
 select tt.ok(j ->> 'mosque' = 'zub' and jsonb_array_length(j -> 'names') = 2 and j -> 'names' -> 0 ->> 'name' = 'علي'
-             and (j -> 'names' -> 0 ->> 'week')::bigint = 45 and jsonb_array_length(j -> 'mosques') = 3
+             and (j -> 'names' -> 0 ->> 'week')::bigint = 45 and jsonb_array_length(j -> 'mosques') = 4   -- ابن عوف والزبير ومسجد الدليل و«محبّو النبي»
              and (j -> 'weeks' -> 0 ->> 'sum')::bigint = 45, 'نظرة على الزبير') from tt.v where k = 'mo1';
 select tt.ok((public.admin_tasbih_overview() ->> 'mosque') = 'awf' and (public.admin_tasbih_overview() -> 'names') @> '[{"name":"علي"}]'
              and not (public.admin_tasbih_overview() -> 'names') @> '[{"name":"نشط"}]', 'الافتراضي ابن عوف');
@@ -318,7 +318,7 @@ do $$ begin perform public.admin_tasbih_delete('علي', false, 'zub'); raise ex
 select public.admin_tasbih_delete('علي الزبيري', true, 'zub');
 select tt.ok((select n from tt.counter) = (select c from m0) + 9 and exists (select 1 from tt.names where mosque = 'awf' and name = 'علي'), 'حذف اسم الزبير بخصمه من العدّاد العام، وابن عوف سليم');
 insert into tt.v select 'mo2', public.admin_tasbih_export();
-select tt.ok(jsonb_array_length(j -> 'mosques') = 3 and j #>> '{names,0,mosque}' is not null, 'التصدير فيه المساجد') from tt.v where k = 'mo2';
+select tt.ok(jsonb_array_length(j -> 'mosques') = 4 and j #>> '{names,0,mosque}' is not null, 'التصدير فيه المساجد') from tt.v where k = 'mo2';
 reset role;
 
 -- ───── حد المعدل ─────
@@ -356,6 +356,24 @@ select tt.ok((select n from tasbih.totals where mosque = 'd900006' and name = '�
 select tt.ok((select device from tasbih.names where mosque = 'd900006' and name = 'سعد') = 'devA'
              and (select n from tasbih.totals where mosque = 'd900006' and name = 'هدى') = 70, 'جوال الهدف يبقى، والاسم الجديد ينتقل');
 select tt.ok(not exists (select 1 from tasbih.mosques where id = 'd900099') and tasbih.mosque_of('d900099') = 'd900006', 'المسجد المكرر يصير بديلاً');
+
+-- ───── الضيف والتجاوز (0038) ─────
+delete from tasbih.hits;
+update private.rate_limits set max_hits = 120 where kind = 'tasbih_claim';
+alter sequence tasbih.guest_no restart;
+insert into tasbih.names (mosque, name) values ('awf', 'محب النبي 2');
+select tt.ok(public.tasbih_claim('dev_guest01', 'محب النبي #', 'gen') @> '{"ok": true, "name": "محب النبي 1", "mosque": "gen"}', 'أول من تجاوز اسمه: محب النبي 1');
+select tt.ok(public.tasbih_claim('dev_guest01', 'محب النبي #', 'gen') ->> 'name' = 'محب النبي 1', 'الجوال نفسه يستعيد رقمه');
+select tt.ok(public.tasbih_claim('dev_guest02', 'محب النبي #', 'zub') ->> 'name' = 'محب النبي 3', 'جوال آخر رقم جديد يتخطى الموجود في أي مسجد');
+select tt.ok(public.tasbih_claim('dev_guest02', 'محب النبي 1', 'gen') ->> 'error' = 'taken', 'رقم غيره محجوز');
+select tt.ok(public.tasbih_claim('dev_guest02', 'محب النبي 77', 'gen') ->> 'error' = 'name', 'لا يُكتب رقم باليد');
+select tt.ok(public.tasbih_claim('x', 'محب النبي #', 'gen') ->> 'error' = 'device', 'ضيف بلا جوال صالح يُرفض');
+select tt.ok(public.tasbih_sync('dev_guest01', 'محب النبي #', '[{"id":"g-0","n":3}]', false, 'gen') ->> 'claim' = 'true', 'قبل الترقيم تبقى عملياته عند الجوال');
+select tt.ok((public.tasbih_sync('dev_guest01', 'محب النبي 1', '[{"id":"g-1","n":33}]', true, 'gen') #>> '{me,week}')::bigint = 33, 'صلوات الضيف تُسجَّل باسمه');
+select tt.ok(public.tasbih_sync('dev_guest01', 'محب النبي 1', '[]', true, 'gen') -> 'board' = '[["محب النبي 1", 33]]', 'وقائمة «محبّو النبي» مستقلة');
+update private.rate_limits set max_hits = 1 where kind = 'tasbih_guest';
+select tt.ok(public.tasbih_claim('dev_guest03', 'محب النبي #', 'gen') ->> 'error' = 'rate', 'حدّ الأرقام الجديدة');
+select tt.ok(public.tasbih_claim('dev_guest01', 'محب النبي #', 'gen') ->> 'ok' = 'true', 'ولا يشمل من له رقم');
 
 select tt.ok((select count(*) from pg_proc p join pg_namespace s on s.oid = p.pronamespace
                where s.nspname = 'public' and p.proname like '%tasbih%' and has_function_privilege('anon', p.oid, 'execute')) = 2, 'anon ينفّذ دالتين فقط');

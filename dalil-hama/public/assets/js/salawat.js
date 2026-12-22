@@ -1,21 +1,23 @@
 // دليل حماة — زر «المليارية بالصلاة على خير البرية ﷺ»: يختار الزائر أقرب مسجد إليه ثم تُفتح المسبحة الموجودة
 // (https://aposamir.github.io/ibn-awf-Tasbih/) بالرابط ?m=رقم_المسجد&n=اسمه، فتُحسب صلاته في قائمة مسجده الأسبوعية
-// وفي العدّاد العام، وتطلب المسبحة اسمه بنفسها. لا شيء من المسبحة هنا ولا في القاعدة.
+// وفي العدّاد العام، وتطلب المسبحة اسمه بنفسها. تُعرض هذه النافذة مرة واحدة: الاختيار (أو التجاوز) يُحفظ فيفتح زر الرئيسية
+// المسبحة مباشرة، ولا تعود إلا من «تغيير المسجد» (مجيد 22/12). التجاوز ‎?m=0‎: مسجد الجهاز المعروف للمسبحة إن وُجد، وإلا «محبّو النبي ﷺ».
+// لا شيء من المسبحة هنا ولا في القاعدة.
 import { esc, store, distance, fmtDistance, normalize } from './core.js';
 
 const KEY = 'dh:salawat';
-const MASBAHA = 'https://aposamir.github.io/ibn-awf-Tasbih/';
-const href = (m) => `${MASBAHA}?m=${m.i}&n=${encodeURIComponent(m.n)}`;
 
-export function mountSalawat(root, { mosques = [], geo = null } = {}) {
-  const saved = store.get(KEY, {});
+export function mountSalawat(root, { mosques = [], geo = null, masbaha = '', onChange = () => {}, onOpen = () => {} } = {}) {
+  const href = (m) => `${masbaha}?m=${m.i}&n=${encodeURIComponent(m.n)}`;
+  const saved = store.get(KEY, null) || {};
   let picked = mosques.find((m) => m.i === saved.mid) || null;
   const nz = (t) => normalize(t).replace(/(^| )ابن( |$)/g, '$1بن$2');
   const list = mosques.map((m) => ({ ...m, k: nz(`${m.n} ${m.a || ''}`) }));
   let pos = geo;
 
   root.innerHTML = `<div class="sal-setup">
-    <p class="sal-lead">اختر مسجدك الأقرب إليك، فتُحسب صلاتك على النبي ﷺ في قائمة مسجدك هذا الأسبوع وفي عدّاد المسبحة المليارية. تطلب منك المسبحة اسمك عند فتحها.</p>
+    <p class="sal-lead">اختر مسجدك الأقرب إليك، فتُحسب صلاتك على النبي ﷺ في قائمة مسجدك هذا الأسبوع وفي عدّاد المسبحة المليارية. يُحفظ اختيارك فلا نسألك عنه مرة أخرى.</p>
+    <a class="sal-skip" id="sal-skip" href="${masbaha}?m=0" target="_blank" rel="noopener">تجاوز وافتح المسبحة مباشرة ←<small>بلا اختيار مسجد</small></a>
     <div class="sal-f">أقرب مسجد إليك<div class="sal-pick" id="sal-picked" hidden></div>
       <input id="sal-q" type="search" autocomplete="off" placeholder="ابحث باسم الجامع أو الحي…">
       <button class="sal-near" id="sal-near" type="button">📍 الأقرب إليّ</button>
@@ -45,10 +47,12 @@ export function mountSalawat(root, { mosques = [], geo = null } = {}) {
   $('#sal-q').addEventListener('input', draw);
   $('#sal-list').addEventListener('click', (e) => {
     const r = e.target.closest('[data-i]'); if (!r) return;
-    picked = mosques.find((x) => x.i === Number(r.dataset.i)); store.set(KEY, { mid: picked.i }); $('#sal-err').textContent = ''; drawPicked(); draw();
+    picked = mosques.find((x) => x.i === Number(r.dataset.i)); store.set(KEY, { mid: picked.i, n: picked.n }); onChange(); $('#sal-err').textContent = ''; drawPicked(); draw();
   });
-  $('#sal-picked').addEventListener('click', () => { picked = null; store.del(KEY); drawPicked(); draw(); $('#sal-q').focus(); });
-  $('#sal-go').addEventListener('click', (e) => { if (!picked) { e.preventDefault(); $('#sal-err').textContent = 'اختر مسجدك الأقرب من القائمة أولاً.'; } });
+  // ✕ وحده يبدأ التغيير (كان لمس اسم المسجد نفسه يمسح الاختيار)، والمحفوظ يبقى حتى يُختار غيره
+  $('#sal-picked').addEventListener('click', (e) => { if (!e.target.closest('button')) return; picked = null; drawPicked(); draw(); $('#sal-q').focus(); });
+  $('#sal-skip').addEventListener('click', () => { store.set(KEY, { skip: 1 }); onChange(); onOpen(); });
+  $('#sal-go').addEventListener('click', (e) => { if (!picked) { e.preventDefault(); $('#sal-err').textContent = 'اختر مسجدك الأقرب من القائمة أولاً.'; } else onOpen(); });
   $('#sal-near').addEventListener('click', () => {
     if (!navigator.geolocation) { $('#sal-err').textContent = 'متصفحك لا يدعم تحديد الموقع.'; return; }
     $('#sal-near').textContent = '… جارٍ التحديد';

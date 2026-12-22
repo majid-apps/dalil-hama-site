@@ -113,7 +113,7 @@ select tt.ok(tasbih.fb_key_ok(repeat('😀', 15)) and not tasbih.fb_key_ok(repea
 select public.tasbih_claim('dev_new0001', 'جديد');
 select public.tasbih_sync('dev_new0001', 'جديد', '[{"id":"a1","n":100},{"id":"a2","n":40,"m":1}]');
 select tt.ok(tt.todo('total') = 140 and tt.todo('week:' || wk || ':جديد') = 140 and tt.todo('wman:' || wk || ':جديد') = 40, 'tasbih_sync يسجّل الأسبوع واليدوي والعدّاد للدفع') from tt.k;
-select public.tasbih_claim('dev_emoji01', repeat('😀', 16));
+insert into tasbih.names (mosque, name, device) values ('awf', repeat('😀', 16), tasbih.device_hash('dev_emoji01'));   -- اسم قديم: tasbih_claim لا يقبله جديداً منذ 0032
 select public.tasbih_sync('dev_emoji01', repeat('😀', 16), '[{"id":"e1","n":2}]');
 select tt.ok(tt.todo('total') = 142 and not exists (select 1 from tasbih.fb_mirror where k like '%😀%'), 'اسم لا يقبله Firebase: العدّاد العام وحده');
 insert into tt.fb (path, n)

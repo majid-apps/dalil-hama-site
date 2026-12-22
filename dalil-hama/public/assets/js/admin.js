@@ -3375,6 +3375,7 @@ const tsMissing = (e) => e && e.status === 404 && e.body && e.body.code === 'PGR
 /** سبب الشك في اسم (أو '' إن بدا سليماً): لاتيني، أرقام، رموز، تكرار، قصير، كلمة من حرف */
 function tsSuspect(name) {
   const n = String(name || '').trim();
+  if (/^محب النبي \d+$/.test(n)) return '';   // من تجاوز كتابة اسمه (0038)
   if (/[A-Za-z]/.test(n)) return 'حروف لاتينية';
   if (/[0-9٠-٩]/.test(n)) return 'أرقام';
   if (/[^\u0621-\u064A\u064B-\u0652\u0640 ]/.test(n)) return 'رموز أو حروف غير عربية';
