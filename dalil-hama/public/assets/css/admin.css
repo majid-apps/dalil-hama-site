@@ -44,7 +44,7 @@ html, body { overflow-x: clip; }
 .bar h1 { margin: 0; font-family: var(--font-display); font-size: 22px; flex: 1; min-width: 0; }
 .bar .menu { display: grid; }
 @media (min-width: 1000px) { .bar .menu { display: none; } }
-.content { padding: 18px 16px 60px; max-width: 1280px; }
+.content { padding: 18px 16px calc(96px + env(safe-area-inset-bottom)); max-width: 1280px; }
 @media (min-width: 1000px) { .content { padding: 24px 28px 60px; } }
 
 /* بطاقات المؤشرات */
@@ -60,9 +60,8 @@ a.kpi:hover { border-color: var(--line-2); }
 .panel { margin-top: 16px; padding: 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-1); }
 .panel h2 { margin: 0 0 12px; font-size: 17px; display: flex; align-items: center; gap: 8px; }
 .panel h2 .ico { color: var(--brand); }
-.panel-grid { display: grid; gap: 16px; }
+.panel-grid { display: grid; gap: 16px; margin-top: 16px; }
 @media (min-width: 900px) { .panel-grid { grid-template-columns: 1fr 1fr; } .panel-grid .panel { margin-top: 0; } }
-.panel-grid { margin-top: 16px; }
 .chart { display: flex; align-items: flex-end; gap: 3px; height: 120px; padding-top: 8px; }
 .chart .col { flex: 1; display: flex; flex-direction: column-reverse; gap: 1px; height: 100%; position: relative; }
 .chart .seg { border-radius: 3px 3px 0 0; min-height: 0; }
@@ -83,9 +82,10 @@ a.kpi:hover { border-color: var(--line-2); }
 .seg-tabs { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--bg-2); gap: 2px; flex-wrap: wrap; }
 .seg-tabs button { padding: 7px 12px; border-radius: 10px; font-size: 14px; font-weight: 500; color: var(--ink-2); }
 .seg-tabs button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 700; box-shadow: var(--shadow-1); }
-.bulk { position: sticky; top: 70px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 10px; border-radius: 14px; background: var(--ink); color: var(--bg); }
+.bulk { position: sticky; top: 70px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; margin-bottom: 10px; border-radius: 14px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow-1); }
+.bulk > b { font-size: 14px; color: var(--ink-2); }
 .bulk .input { min-height: 38px; padding: 4px 10px; font-size: 14px; width: auto; background-color: var(--surface); color: var(--ink); }
-.bulk .btn { min-height: 38px; font-size: 14px; }
+.bulk .btn { min-height: 34px; padding: 0 10px; font-size: 13px; }
 
 .rows { display: grid; gap: 8px; }
 .row {
@@ -97,7 +97,7 @@ a.kpi:hover { border-color: var(--line-2); }
 .row .nm { font-weight: 700; font-size: 15.5px; overflow-wrap: anywhere; }
 .row .sub { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 13px; color: var(--muted); margin-top: 2px; }
 .row .sub bdi { color: var(--ink-2); }
-.row .ops { display: flex; gap: 6px; }
+.row .ops { display: flex; flex-wrap: wrap; gap: 6px; }
 .row .ops .btn { min-height: 38px; padding: 0 12px; font-size: 14px; border-radius: 11px; }
 .row .ops .icon-btn { width: 38px; height: 38px; border-radius: 11px; color: var(--ink-2); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
 @media (max-width: 640px) {
@@ -130,7 +130,6 @@ a.kpi:hover { border-color: var(--line-2); }
 .warnbox .ico { color: var(--gold); }
 
 /* نموذج التعديل */
-.sheet.wide { }
 @media (min-width: 700px) { .sheet.wide { width: min(760px, calc(100vw - 40px)); } }
 .form-grid { display: grid; gap: 14px; }
 @media (min-width: 640px) { .form-grid.two { grid-template-columns: 1fr 1fr; } .form-grid .full { grid-column: 1 / -1; } }
@@ -181,13 +180,11 @@ dialog.confirm p { margin: 0 0 18px; font-size: 16px; line-height: 1.7; }
 .tabbar a[aria-current="page"]::before { content: ""; position: absolute; top: 0; width: 28px; height: 3px; border-radius: 0 0 3px 3px; background: var(--brand); }
 .tabbar .n { position: absolute; top: 6px; inset-inline-start: calc(50% + 6px); min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; display: grid; place-items: center; font-size: 10px; font-weight: 700; background: var(--danger); color: #fff; }
 .tabbar .n.soft { background: var(--bg-2); color: var(--ink-2); }
-.content { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .toast { bottom: calc(80px + env(safe-area-inset-bottom)); }
-@media (min-width: 1000px) { .tabbar { display: none; } .content { padding-bottom: 60px; } .toast { bottom: 28px; } }
+@media (min-width: 1000px) { .tabbar { display: none; } .toast { bottom: 28px; } }
 .more-links { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 16px; }
 .more-links a { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); color: var(--ink-2); font-weight: 600; font-size: 14px; }
 @media (min-width: 700px) { .more-links { grid-template-columns: repeat(6, 1fr); } }
-.row .ops { flex-wrap: wrap; }
 .row .ops .icon-btn.danger { color: var(--danger); }
 .row .ops a.icon-btn { display: inline-grid; place-items: center; }
 
@@ -195,7 +192,7 @@ dialog.confirm p { margin: 0 0 18px; font-size: 16px; line-height: 1.7; }
 .tasks-panel { margin-bottom: 16px; }
 .tasks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 @media (min-width: 900px) { .tasks { grid-template-columns: repeat(4, 1fr); } }
-.task { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 14px; border-radius: 16px; background: var(--surface-2, var(--bg-2)); border: 1px solid var(--line); color: var(--ink-2); }
+.task { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 14px; border-radius: 16px; background: var(--surface-2); border: 1px solid var(--line); color: var(--ink-2); }
 .task .ico { grid-row: 1 / 3; width: 26px; height: 26px; color: var(--muted); }
 .task b { font-size: 26px; line-height: 1; font-family: var(--font-display); color: var(--muted); }
 .task span { font-weight: 700; font-size: 14px; display: grid; }
@@ -216,7 +213,7 @@ dialog.confirm p { margin: 0 0 18px; font-size: 16px; line-height: 1.7; }
 dialog.confirm p b .ico { vertical-align: -5px; color: var(--brand); }
 
 /* شاشة المرشحين: شريط إضافة من إعلان في صف واحد، وتبويبات في سطر واحد قابل للتمرير */
-.adbox { margin: 0 0 12px; padding: 10px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-1); display: grid; gap: 6px; }
+.adbox { margin: 0 0 12px; padding: 10px; border-radius: 16px; background: linear-gradient(180deg, var(--surface), color-mix(in srgb, var(--gold-soft) 55%, var(--surface))); border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--line)); box-shadow: var(--shadow-1); display: grid; gap: 6px; }
 .adbox:has(#ad-out:empty):has(#ad-st:empty) { gap: 0; }
 .adrow { display: grid; gap: 8px; }
 .adrow .input { width: 100%; min-width: 0; min-height: 132px; padding: 12px; font-size: 16px; line-height: 1.7; resize: vertical; border-radius: 12px; }
@@ -228,24 +225,18 @@ dialog.confirm p b .ico { vertical-align: -5px; color: var(--brand); }
 .vq-tx { flex: 1; min-width: 0; display: grid; }
 .vq-tx b { font-size: 15px; }
 .vq-tx small { font-size: 12.5px; color: var(--ink-2); }
-.vq-n { font-weight: 800; font-size: 15px; padding: 4px 10px; border-radius: 999px; background: var(--brand); color: #fff; flex: none; }
+.vq-n { font-weight: 800; font-size: 15px; padding: 4px 10px; border-radius: 999px; background: var(--brand); color: var(--brand-ink); flex: none; }
 .cand-q { width: 100%; min-height: 44px; padding: 8px 12px; border-radius: 12px; font-size: 15px; margin-bottom: 10px; }
 .adout { display: grid; gap: 4px; font-size: 13px; }
 .adout:not(:empty) { margin-top: 4px; padding-top: 8px; border-top: 1px dashed var(--line); }
 .ctabs .seg-tabs { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
 .ctabs .seg-tabs button { white-space: nowrap; padding: 7px 10px; font-size: 13px; }
 .ctabs { margin-bottom: 8px; }
-/* شريط التحديد الجماعي: فاتح هادئ بدل الشريط الأسود */
-.bulk { padding: 6px 10px; gap: 6px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow-1); }
-.bulk > b { font-size: 14px; color: var(--ink-2); }
-.bulk .btn { min-height: 34px; padding: 0 10px; font-size: 13px; }
-.bulk .btn-ghost { color: var(--ink-2) !important; }
 
 /* بطاقة المرشح/الطلب: صف رئيسي بزرّين عريضين، وصف ثانوي بأزرار صغيرة هادئة */
 .req .ops:not(.sub) .btn { flex: 1 1 140px; }
 .req .ops.sub { gap: 6px; margin-top: -2px; }
-.req .ops.sub .btn { flex: 1 1 auto; }
-.req .ops.sub .btn { min-height: 34px; padding: 0 10px; font-size: 13px; font-weight: 500; border-radius: 10px; background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-2); }
+.req .ops.sub .btn { flex: 1 1 auto; min-height: 34px; padding: 0 10px; font-size: 13px; font-weight: 500; border-radius: 10px; background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-2); }
 .req .ops.sub .btn .ico { width: 16px; height: 16px; }
 .req .ops.sub .btn-danger { color: var(--danger); }
 .req .kv { margin: 0; }
@@ -280,8 +271,7 @@ details.note[open] summary { display: none; }
 }
 .area-tbl .check { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }
 
-/* ───── v1.21: الواجهة الفاخرة (الحملة، الصندوق الموحّد، مسودات الصور) ───── */
-
+/* ───── مربعات البوابة ومسودات الإعلانات ───── */
 .hub-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
 .hub-tile { position: relative; display: grid; justify-items: center; align-content: start; gap: 2px; padding: 12px 4px 10px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); text-align: center; box-shadow: var(--shadow-1); transition: transform .15s, border-color .15s; }
 .hub-tile:active { transform: scale(.97); }
@@ -290,37 +280,31 @@ details.note[open] summary { display: none; }
 .hub-tile span { font-size: 12.5px; font-weight: 700; color: var(--ink-2); }
 .hub-tile small { font-size: 10.5px; line-height: 1.25; opacity: .85; }
 .hub-tile.has b { color: var(--gold); }
-.hub-tile.on { color: var(--brand-ink, #fff); background: linear-gradient(160deg, var(--brand), var(--brand-2)); border-color: transparent; box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--brand) 85%, transparent); }
-.hub-tile.on span, .hub-tile.on b, .hub-tile.on .ico { color: #fff; }
+.hub-tile.on { color: var(--brand-ink); background: linear-gradient(160deg, var(--brand), var(--brand-2)); border-color: transparent; box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--brand) 85%, transparent); }
+.hub-tile.on span, .hub-tile.on b { color: inherit; }
 .hub-tile.on::after { content: ""; position: absolute; bottom: -1px; width: 26px; height: 3px; border-radius: 3px 3px 0 0; background: var(--gold-2); }
 .hub-help { margin-top: 14px; padding: 10px 12px; border-radius: 14px; background: var(--gold-soft); font-size: 13px; }
 .hub-help summary { cursor: pointer; font-weight: 700; display: flex; align-items: center; gap: 6px; }
 .hub-help p { margin: 8px 0 0; line-height: 1.7; }
 
-.adbox { border-color: color-mix(in srgb, var(--gold) 45%, var(--line)); background: linear-gradient(180deg, var(--surface), color-mix(in srgb, var(--gold-soft) 55%, var(--surface))); }
 .adbox-h { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--gold); }
 .adbox-h b { color: var(--ink); }
 .addrafts { display: grid; gap: 10px; }
 .addrafts:empty { display: none; }
-.draft { display: grid; grid-template-columns: 84px 1fr; gap: 10px; padding: 10px; border-radius: 14px; background: var(--surface); border: 1px solid color-mix(in srgb, var(--gold) 55%, var(--line)); }
-.draft-img { width: 84px; height: 84px; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); background: var(--bg-2); }
+.draft { display: grid; gap: 10px; padding: 12px; border-radius: 16px; background: var(--surface); border: 1px solid color-mix(in srgb, var(--gold) 55%, var(--line)); }
 .draft textarea.input { font-size: 13px; min-height: 84px; padding: 8px 10px; border-radius: 10px; line-height: 1.55; }
 .draft-btns { display: flex; gap: 8px; }
 .draft-btns .btn-primary { flex: 1; min-height: 44px; }
-@media (max-width: 420px) { .draft { grid-template-columns: 1fr; } .draft-img { width: 100%; height: 130px; } }
 
 .tabbar a[data-tab="fajr"] { color: var(--gold); }
 .tabbar a[data-tab="fajr"][aria-current="page"]::before { background: var(--gold-2); }
-@keyframes fjpulse { 70% { box-shadow: 0 0 0 9px rgba(62, 207, 142, 0); } 100% { box-shadow: 0 0 0 0 rgba(62, 207, 142, 0); } }
 
-/* v1.21.2: لوحة الحملة بملء الشاشة بلا إطار ولا أزرار */
+/* لوحة الحملة بملء الشاشة بلا إطار ولا أزرار */
 .fj-full { height: calc(100dvh - 62px - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); background: #0b1020; }
-.fj-full[hidden] { display: none; }
 .fj-full iframe { display: block; width: 100%; height: 100%; border: 0; background: #0b1020; }
 @media (min-width: 1000px) { .fj-full { height: calc(100dvh - 62px - env(safe-area-inset-top)); } }
 
-/* v1.21.3: مسودة صورة الإعلان بحقول قابلة للتصحيح */
-.draft { display: grid; grid-template-columns: 1fr; gap: 10px; padding: 12px; border-radius: 16px; }
+/* مسودة صورة الإعلان بحقول قابلة للتصحيح */
 .draft-top { display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: center; }
 .draft-img { width: 96px; height: 96px; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); background: var(--bg-2); cursor: zoom-in; }
 .draft.big .draft-top { grid-template-columns: 1fr; }
@@ -338,4 +322,3 @@ details.note[open] summary { display: none; }
 .draft-raw { font-size: 12.5px; color: var(--muted); }
 .draft-raw summary { cursor: pointer; }
 .draft-raw div { white-space: pre-wrap; margin-top: 6px; padding: 8px; border-radius: 10px; background: var(--bg-2); max-height: 160px; overflow: auto; }
-@media (max-width: 420px) { .draft { grid-template-columns: 1fr; } .draft-img { width: 96px; height: 96px; } }

@@ -10,7 +10,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
-<link rel="stylesheet" href="/assets/css/app.css?v=35">
+<link rel="stylesheet" href="/assets/css/app.css?v=36">
 <style>
   body { padding-bottom: 0; }
   /* ── الواجهة العلوية ── */
@@ -27,7 +27,7 @@
   .lj-orn i:last-child { transform: scaleX(-1); }
   .lj-wave { position: absolute; inset: auto 0 -1px 0; height: 46px; color: var(--bg); }
   .lj-wave svg { width: 100%; height: 100%; display: block; }
-  .lj { max-width: 720px; margin: -56px auto 0; padding: 0 0 48px; position: relative; z-index: 2; }
+  .lj { max-width: 744px; margin: -56px auto 0; padding: 0 12px 48px; position: relative; z-index: 2; }
   /* ── البطاقات ── */
   .lj-box { background: var(--surface); border: 1px solid var(--line); border-radius: 24px; padding: 22px 18px; margin-bottom: 16px; box-shadow: var(--shadow-2); animation: lj-in .5s var(--ease) both; }
   @keyframes lj-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
@@ -36,18 +36,18 @@
   .lj-box h2 { margin: 0 0 14px; font-size: 17px; display: flex; align-items: center; gap: 9px; }
   .lj-box h2::before { content: ""; width: 4px; height: 20px; border-radius: 3px; background: linear-gradient(var(--gold-2), var(--gold)); }
   .lj-box p { color: var(--ink-2); margin: 0 0 12px; line-height: 1.85; }
-  .lj-note { font-size: 13.5px; color: var(--muted); }
+  p.lj-note { font-size: 13.5px; color: var(--muted); }
   .lj-center { text-align: center; }
   /* ── النماذج ── */
   .lj-form { display: grid; gap: 15px; }
   .lj-form label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 7px 8px; font-weight: 700; font-size: 14.5px; color: var(--ink); }
   .lj-form label > .input, .lj-form label > select, .lj-form label > textarea { flex: 1 0 100%; }
   .lj-form em { font-weight: 400; color: var(--muted); font-style: normal; }
-  .lj-form .input, .lj-box .input { width: 100%; font-weight: 400; min-height: 52px; border-radius: 15px; border: 1.5px solid var(--line-2); background: var(--surface-2); padding-inline: 16px; font-size: 16px; transition: border-color .2s, box-shadow .2s, background .2s; }
-  .lj-form .input:focus, .lj-box .input:focus { outline: none; border-color: var(--brand); background: var(--surface); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 18%, transparent); }
+  .lj-box .input { width: 100%; font-weight: 400; min-height: 52px; border-radius: 15px; border: 1.5px solid var(--line-2); background: var(--surface-2); padding-inline: 16px; font-size: 16px; transition: border-color .2s, box-shadow .2s, background .2s; }
+  .lj-box .input:focus { outline: none; border-color: var(--brand); background: var(--surface); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 18%, transparent); }
   .lj-acts { display: grid; gap: 10px; }
   .lj-acts .btn, .lj-form .btn { justify-content: center; min-height: 52px; border-radius: 16px; font-weight: 700; }
-  .lj-err { color: var(--danger); font-weight: 700; min-height: 1.4em; margin: 0 !important; }
+  p.lj-err { color: var(--danger); font-weight: 700; min-height: 1.4em; margin: 0 !important; }
   .lj-err:not(:empty) { background: var(--danger-soft); padding: 10px 14px; border-radius: 12px; }
   .lj-trust { display: flex; gap: 10px; align-items: flex-start; background: var(--gold-soft); border-radius: 14px; padding: 11px 14px; font-size: 13.5px; color: var(--ink-2); line-height: 1.7; margin: 0 0 14px; }
   .lj-check { width: 84px; height: 84px; margin: 4px auto 14px; border-radius: 50%; display: grid; place-items: center; font-size: 42px; color: #fff; background: linear-gradient(135deg, #2fbf68, #12773b); box-shadow: 0 14px 34px -10px rgba(26,158,80,.6); animation: lj-pop .55s var(--ease) both; }
@@ -109,22 +109,23 @@
   .lj-foot { text-align: center; color: var(--muted); font-size: 13px; padding: 4px 0 24px; }
   @media print {
     .lj-fold, .topbar, .lj-hero, .lj-box:not(.lj-print), .lj-sel, .lj-tabs, .lj-bar, .lj-av, .lj-foot { display: none !important; }
-    .lj { margin: 0; max-width: none; }
+    body { background: #fff; }
+    .lj { margin: 0; max-width: none; padding: 0; }
     .lj-box.lj-print { border: 0; box-shadow: none; animation: none; padding: 0; }
-    .lj-box.lj-print > h1, .lj-box.lj-print > .lj-note, .lj-stats, #lj-t { display: none !important; }
-    #lj-rows + p { display: none; }
+    .lj-print > .lj-note, .lj-stats, .toast { display: none !important; }
     .lj-prt { display: block; margin-bottom: 8px; }
     .lj-prt h2 { margin: 0 0 4px; }
     #lj-rows { counter-reset: n; }
-    .lj-row { grid-template-columns: 1fr; counter-increment: n; page-break-inside: avoid; }
+    .lj-row { grid-template-columns: 1fr; padding: 7px 4px; counter-increment: n; page-break-inside: avoid; }
+    .lj-row > span { display: grid; grid-template-columns: 1fr 58mm; }
     .lj-row input { display: none; }
     .lj-row b::before { content: counter(n) '. '; }
-    .lj-sig { display: block; margin-top: 6px; }
+    .lj-sig { display: block; grid-area: 1 / 2 / 3; align-self: end; }
     .lj-tag, .lj-wa { display: none !important; }
   }
 </style>
 <script src="/assets/js/theme.js?v=3"></script>
-<script type="module" src="/assets/js/lajna.js?v=7"></script>
+<script type="module" src="/assets/js/lajna.js?v=8"></script>
 </head>
 <body>
 <header class="topbar">
@@ -146,6 +147,7 @@
   <div class="lj-wave" aria-hidden="true"><svg viewBox="0 0 1440 46" preserveAspectRatio="none"><path fill="currentColor" d="M0 30c120-14 240-22 360-18s240 20 360 22 240-12 360-20 240-6 360 6v26H0Z"/></svg></div>
 </section>
 <main id="main" class="wrap lj"><div id="box"><div class="lj-box lj-center"><p>جارٍ التحميل…</p></div></div><p class="lj-foot">دليل حماة · حماة بين يديك</p></main>
+<div class="toast" id="lj-t" role="status"></div>
 <noscript><p style="padding:16px;text-align:center">يحتاج هذا القسم إلى تفعيل JavaScript في المتصفح.</p></noscript>
 </body>
 </html>

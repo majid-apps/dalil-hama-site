@@ -10,6 +10,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const SESSION_KEY = 'dh:admin-session';
 const PAGE = 60;
+const PEND_PAGE = 40;
 
 /** رقم قصير (رباعي) قبله مجيد: سطر يبدأ بـ«✅ رقم رباعي» في admin_note يُخرج البطاقة من «أرقام غير اعتيادية» ومن تنبيه الحفظ */
 const ODD_OK = '✅ رقم رباعي';
@@ -40,8 +41,8 @@ const auth = {
     if (!s || !this.session || s.refresh_token === this.session.refresh_token) store.del(SESSION_KEY);
     this.session = null;
   },
-  /** الدخول بكلمة المرور فقط: تعيد القاعدة معرّف الحساب المطابق (ولا تعيده إلا لكلمة صحيحة) ثم نطلب الجلسة */
-  async login(password) {
+  /** معرّف الحساب المطابق لكلمة المرور: لا تعيده القاعدة إلا لكلمة صحيحة */
+  async check(password) {
     let id;
     try {
       id = await request('/rest/v1/rpc/admin_login_hint', { method: 'POST', body: { p_password: password } });
@@ -50,6 +51,11 @@ const auth = {
       throw e;
     }
     if (!id) throw new ApiError('كلمة المرور غير صحيحة.', 400);
+    return id;
+  },
+  /** الدخول بكلمة المرور فقط، بلا بريد */
+  async login(password) {
+    const id = await this.check(password);
     const r = await request('/auth/v1/token?grant_type=password', { method: 'POST', body: { email: id, password } });
     this.save(r);
   },
@@ -111,7 +117,7 @@ const reportsQuery = () => `reports?select=*&or=(status.eq.open,created_at.gte.$
 // ─────────────── الحالة ───────────────
 
 const A = {
-  me: null, listings: [], byId: new Map(), cats: [], catById: new Map(), areas: [], settings: {}, stats: null, reports: [], excluded: [], exSet: new Set(), rev: 0, sorted: null, admins: [], inboxTab: 'cand', candTab: 'todo', candQ: '', candSel: new Set(), idxDirty: false, pendLimit: {},
+  me: null, listings: [], byId: new Map(), cats: [], catById: new Map(), areas: [], settings: {}, stats: null, reports: [], excluded: [], exSet: new Set(), rev: 0, sorted: null, inboxTab: 'cand', candTab: 'todo', candQ: '', candSel: new Set(), idxDirty: false, candLimit: PEND_PAGE,
   index: new SearchIndex(), f: { q: '', cat: '', status: 'approved', flag: '', area: '', sort: 'new' }, selected: new Set(), page: 0, reportTab: 'open',
 };
 
@@ -158,7 +164,7 @@ async function fetchPages(query) {
 }
 
 function compact(r) {
-  return { i: r.id, n: r.name, c: r.category_id, p: r.phones, a: r.area, d: r.address, e: [r.description, r.admin_note, r.submitter_name].filter(Boolean).join(' '), t: r.tags, k: 0, _row: r };
+  return { i: r.id, n: r.name, c: r.category_id, p: r.phones, a: r.area, d: r.address, t: r.tags, _row: r };
 }
 
 /** يحدّث الخريطة فقط؛ فهرس البحث (الثقيل على الجوال) يُبنى عند أول بحث فعلي في ensureIndex */
@@ -262,6 +268,18 @@ async function refreshStats() {
 
 // فهرس البحث يُعاد بناؤه عند أول بحث فقط، لا مع كل موافقة (كان يبطّئ الموافقة والضم)
 function ensureIndex() { if (A.idxDirty) buildIndex(); }
+/** بحث الإدارة: برقم البطاقة («#12» أو «12»)، ثم بالاسم أو الهاتف كما في الدليل، ثم بما ورد في العنوان وبالوسم كاملاً («مثبت») (قبل النتائج التقريبية) */
+function searchRows(query) {
+  ensureIndex();
+  const id = /^#?(\d{1,7})$/.exec(toLatinDigits(query).trim());
+  const card = id && A.byId.get(Number(id[1]));
+  const found = A.index.search(query);
+  const n = normalize(query);
+  const tag = query.trim();
+  const more = /\p{L}{3}/u.test(n) ? A.index.items.filter((c) => c._adr.includes(n) || (c.t || []).includes(tag)) : [];
+  const rows = (found.fuzzy ? [...more, ...found.results] : [...found.results, ...more]).map((c) => c._row);
+  return [...new Set(card ? [card, ...rows] : rows)];
+}
 function upsertMany(rows) {
   for (const row of rows) {
     const old = A.byId.get(row.id);
@@ -281,7 +299,6 @@ function removeMany(ids) {
   A.rev++;
   cache.later();
 }
-function removeLocal(id) { removeMany([id]); }
 
 // ─────────────── الدخول ───────────────
 
@@ -412,7 +429,7 @@ function renderLogin(msg = '') {
   const fp = bio.ready();
   $('#app').innerHTML = `<div class="login"><form class="login-card form" id="login-form">
       <div class="brand"><span class="mark"><svg viewBox="0 0 64 64"><use href="${ICONS}#noria"/></svg></span><span>دليل حماة<small>لوحة الإدارة</small></span></div>
-      <div><h1>تسجيل الدخول</h1><p>هذه الصفحة مخصصة لفريق إدارة الدليل.</p></div>
+      <div><h1>تسجيل الدخول</h1><p>هذه الصفحة لإدارة الدليل فقط.</p></div>
       ${fp ? `<button class="btn btn-primary btn-lg btn-block" type="button" id="bio-login">${FP()}الدخول بالبصمة</button><div class="login-or">أو بكلمة المرور</div>` : ''}
       <input type="text" name="username" value="مدير دليل حماة" autocomplete="username" hidden>
       <label class="field"><span>كلمة المرور</span>${pwInput(`name="password" autocomplete="current-password" ${fp ? '' : 'autofocus'} required`)}</label>
@@ -534,25 +551,23 @@ function renderShell() {
 
 function renderNavCounts() {
   const s = A.stats || {};
-  const cands = A.listings.filter(isCand).length;
-  const reqs = A.listings.filter((r) => isCand(r) && r.source === 'public' && !isSent(r)).length;   // مرشحون أرسلهم الزوار ولم يُراسَل أصحابهم
   // الشارة الحمراء = عدد المرشحين (كل بطاقة قيد المراجعة)؛ البلاغات تظهر داخل «الأرقام»
-  const reps = s.reports_open || 0, rq = cands;
-  $$('[data-count="cands"]').forEach((el) => { el.hidden = !rq; el.textContent = fmtNum(rq); el.classList.remove('soft'); });
-  $$('#tabbar a[data-tab="cands"]').forEach((a) => a.setAttribute('href', reqs ? '#cands?tab=todo' : reps ? '#cands?tab=rep' : '#cands'));
-  try { if (navigator.setAppBadge) { if (rq) navigator.setAppBadge(rq); else navigator.clearAppBadge(); } } catch { /* غير مدعوم */ }
+  const { cand, req, rep: reps } = hubCounts();
+  $$('[data-count="cands"]').forEach((el) => { el.hidden = !cand; el.textContent = fmtNum(cand); });
+  $$('#tabbar a[data-tab="cands"]').forEach((a) => a.setAttribute('href', req ? '#cands?tab=todo' : reps ? '#cands?tab=rep' : '#cands'));
+  try { if (navigator.setAppBadge) { if (cand) navigator.setAppBadge(cand); else navigator.clearAppBadge(); } } catch { /* غير مدعوم */ }
   postFajr();
   $$('[data-count="listings"]').forEach((el) => { el.hidden = !s.approved; el.textContent = fmtNum(s.approved || 0); el.classList.add('soft'); });
 }
 
-/** روابط سريعة من الدليل العام: ‎#edit/12 يفتح تعديل النشاط، و‎#new يفتح نشاطاً جديداً (مع ‎#new?name=…&phone=…) */
+/** روابط سريعة من الدليل العام: #edit/12 يفتح تعديل النشاط، و#new يفتح نشاطاً جديداً (مع #new?name=…&phone=…) */
 function deepLink() {
   const [head, query = ''] = location.hash.slice(1).split('?');
   const [v, arg] = head.split('/');
   if (v !== 'edit' && v !== 'new' && v !== 'rm' && v !== 'sig') return null;
   const q = new URLSearchParams(query);
   if (v === 'rm') return { v, id: Number(q.get('l')) || null, phone: normalizePhone(q.get('p') || '') };
-  // ‎#sig?l=ID&p=الرقم&k=ok|edit|rm: رابط رسالة واتساب التي يرسلها صاحب الرقم من رقمه (v1.14.0): تأكيد أن الطلب من صاحب الرقم
+  // #sig?l=ID&p=الرقم&k=ok|edit|rm: رابط رسالة واتساب التي يرسلها صاحب الرقم من رقمه (v1.14.0): تأكيد أن الطلب من صاحب الرقم
   if (v === 'sig') return { v, id: Number(q.get('l')) || null, phone: normalizePhone(q.get('p') || ''), kind: ['ok', 'edit', 'rm'].includes(q.get('k')) ? q.get('k') : null };
   return { v, id: Number(arg) || null, preset: { name: (q.get('name') || '').slice(0, 160), phones: q.get('phone') ? [normalizePhone(q.get('phone'))] : [] }, quick: q.get('quick') === '1' };
 }
@@ -627,7 +642,7 @@ async function start() {
     const [me] = await Promise.all([rpc('admin_me'), loadAll(cached && cached.listings)]);
     A.me = me;
     if (!A.me) { dropSession(); return renderLogin('هذا الحساب لا يملك صلاحية الإدارة.'); }
-    A.loaded = true; showFajr(onView('fajr'));   // لوحة الحملة تبدأ بعد اكتمال بيانات الدليل لا معها
+    showFajr(onView('fajr'));   // لوحة الحملة تبدأ بعد اكتمال بيانات الدليل لا معها
     cache.later();
   })();
   if (cached && cached.me) {
@@ -703,7 +718,7 @@ const fmtDate = (d) => new Date(d).toLocaleString('ar-SY-u-nu-latn', { dateStyle
 function rowOps(r) {
   const ph = (r.phones || [])[0];
   const wa = r.whatsapp || (ph && isMobile(ph) && !r.no_whatsapp ? ph : '');
-  const map = safeUrl(r.map_url) || (r.lat && r.lng ? `https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}` : '');
+  const map = safeUrl(mapOf(r));
   const ib = (href, ic, label, extra = '') => `<a class="icon-btn" href="${href}" aria-label="${label}" title="${label}" ${extra}>${I(ic, 'sm')}</a>`;
   // رسالة إشعار صاحب الرقم (الصيغة المعتمدة + رابط التعديل/الحذف/الإبلاغ) لأي بطاقة، لا للمرشحين وحدهم
   const mob = (r.phones || []).find(isMobile);
@@ -819,7 +834,8 @@ function olcRecover(short, ref = [35.1318, 36.7578]) {
   if (ref[1] + half < lng) lng -= resolution; else if (ref[1] - half > lng) lng += resolution;
   return [lat, lng];
 }
-const inHama = (lat, lng) => inHamaArea(lat, lng); // المدينة والريف: سلمية ومصياف والسقيلبية خارج حدود المدينة وكانت مواقعها تُرفض بصمت
+/** حماة وريفها (سلمية ومصياف والسقيلبية خارج حدود المدينة) */
+const inHama = (lat, lng) => lat >= 34.4 && lat <= 35.6 && lng >= 36.2 && lng <= 37.6;
 
 /** إحداثيات مكتوبة وحدها «35.146302,36.776140» (تُلصق من خرائط غوغل) → [lat, lng] أو null */
 const plainCoords = (t) => { const m = String(t || '').match(/^\s*(-?\d{1,3}\.\d{3,})[\s,،]+(-?\d{1,3}\.\d{3,})\s*$/); return m && inHama(+m[1], +m[2]) ? [+m[1], +m[2]] : null; };
@@ -872,16 +888,13 @@ function viewDash(el) {
     return `<div class="col" data-tip="${day.slice(5)}: ${v.view || 0} مشاهدة · ${v.call || 0} اتصال · ${v.whatsapp || 0} واتساب"><div class="seg" style="height:${h(v.call || 0)};background:var(--brand)"></div><div class="seg" style="height:${h(v.whatsapp || 0)};background:var(--wa)"></div><div class="seg" style="height:${h(v.view || 0)};background:var(--gold-2);opacity:.55"></div></div>`;
   }).join('');
   const chartV = list.map(([day, v]) => `<div class="col" data-tip="${day.slice(5)}: ${v.visit || 0} زيارة · ${v.search || 0} بحث"><div class="seg" style="height:${((v.visit || 0) / maxV) * 100}%;background:var(--brand)"></div></div>`).join('');
-  const pend = A.listings.filter((r) => r.status === 'pending');
-  const t = { todo: pend.filter((r) => isCand(r) && !isSent(r)).length, sent: pend.filter((r) => isCand(r) && isSent(r)).length,
-    req: pend.filter((r) => !isCand(r)).length, rep: A.reports.filter((r) => r.status === 'open').length,
-    sender: senderReports().length, edit: A.listings.filter(isEdit).length,
-    stale: pend.filter((r) => isCand(r) && isSent(r) && (sentDays(r) ?? 0) >= STALE_DAYS).length, verify: A.listings.filter(needVerify).length };
+  const t = { ...hubCounts(), sender: senderReports().length, edit: A.listings.filter(isEdit).length,
+    stale: A.listings.filter((r) => isCand(r) && isSent(r) && (sentDays(r) ?? 0) >= STALE_DAYS).length };
   const task = (href, n, label, hint, ic) => `<a class="task${n ? ' on' : ''}" href="${href}">${I(ic)}<b>${fmtNum(n)}</b><span>${label}<small>${hint}</small></span></a>`;
   el.innerHTML = `
     <div class="panel tasks-panel" style="margin-top:0"><h2>${I('check')}مهام اليوم</h2>
       ${backupAgeDays() === null || backupAgeDays() >= BACKUP_DAYS ? `<div class="warnbox" style="margin-bottom:10px">${I('alert', 'sm')}${backupAgeDays() === null ? 'لم تأخذ نسخة احتياطية من هذا الجهاز بعد.' : `مضى ${fmtNum(backupAgeDays())} يوماً على آخر نسخة احتياطية.`} <a href="#io" style="font-weight:700;color:var(--brand)">خذ نسخة كاملة الآن</a></div>` : ''}
-      ${t.todo + t.sent + t.req + t.rep + t.edit ? '' : '<p class="muted" style="margin:0 0 10px">لا شيء ينتظرك الآن 🎉</p>'}
+      ${t.todo + t.sent + t.rep + t.edit ? '' : '<p class="muted" style="margin:0 0 10px">لا شيء ينتظرك الآن 🎉</p>'}
       <div class="tasks">
         ${task('#cands?tab=todo', t.todo, 'مرشحون للمراسلة', 'أرسل لهم رسالة الموافقة', 'wa')}
         ${task('#cands?tab=sent', t.sent, 'بانتظار ردّهم', t.stale ? `منهم ${fmtNum(t.stale)} منذ أكثر من أسبوع: أعد مراسلتهم` : 'انشر من وافق منهم', 'clock')}
@@ -920,12 +933,11 @@ function viewDash(el) {
   el.querySelectorAll('[data-term]').forEach((b) => b.addEventListener('click', () => { A.f = { ...A.f, q: b.dataset.term, status: 'all' }; location.hash = 'listings'; }));
 }
 
-// ─────────────── طلبات الإضافة ───────────────
+// ─────────────── المرشحون ───────────────
 
-/** المرشح: رقم أضافته الإدارة أو استوردته للمراجعة (لم يطلب صاحبه الإضافة). الطلب: ما أرسله الزوار بأنفسهم. */
-// كل نشاط قيد المراجعة مرشح، ومنه ما أرسله الزوار (لا قسم منفصل للطلبات منذ v1.23.3)
+/** كل نشاط قيد المراجعة مرشح، ومنه ما أرسله الزوار (لا قسم منفصل للطلبات منذ v1.23.3) */
 const isCand = (r) => r.status === 'pending';
-const mapOf = (r) => r.map_url || (r.lat != null && r.lng != null ? `https://www.google.com/maps?q=${r.lat},${r.lng}` : '');
+const mapOf = (r) => r.map_url || (r.lat != null && r.lng != null ? coordsUrl(r.lat, r.lng) : '');
 const CONSENT_MSG = (r, link) => `السلام عليكم ورحمة الله وبركاته 🌿\nحصلنا على رقمكم باسم «${r.name}»\n${(r.phones || []).length ? `أرقامكم: ${r.phones.join('، ')}\n` : ''}${r.address ? `عنوانكم: ${r.address}\n` : ''}${mapOf(r) ? `موقعكم: ${mapOf(r)}\n` : ''}من تطبيق «دليل حماة بين يديك»،\nفإن كان هناك أي معلومة خاطئة فيمكنكم:\n${r.status === 'pending' ? '✅ الموافقة على نشرها\nأو ' : ''}✏️ تعديلها\nأو 🗑 حذفها\nأو 🚩 إبلاغنا\n${link ? `👈 ${link}` : `بالرد علينا، أو من الموقع: https://dalil-hama.majid.cfd`}\nشاكرين لكم تعاونكم وتفهمكم 🌿`;
 /** رابط شخصي لصاحب الرقم (migration 0012): رمز عشوائي 128 بت يوضع في الرسالة، ولا يُسجَّل في القاعدة إلا لحظة فتح واتساب */
 const ownerToken = () => b64u.enc(crypto.getRandomValues(new Uint8Array(16)));
@@ -937,6 +949,10 @@ function registerOwnerLink(id, phone, token) {
 
 const SENT = '📨';
 const isSent = (r) => (r.admin_note || '').includes(SENT);
+const withNote = (r, line) => ({ admin_note: `${r.admin_note ? `${r.admin_note}\n` : ''}${line}` });
+const withoutNote = (r, drop) => ({ admin_note: (r.admin_note || '').split('\n').filter((l) => !drop(l)).join('\n').trim() || null });
+const sentPatch = (r) => withNote(r, `${SENT} طُلبت الموافقة ${dayDam()}`);
+const unsentPatch = (r) => withoutNote(r, (l) => l.includes(SENT));
 /** أيام منذ آخر «طُلبت الموافقة YYYY-MM-DD» في الملاحظة (null إن لم يوجد تاريخ) */
 const sentDays = (r) => {
   const ds = [...(r.admin_note || '').matchAll(new RegExp(`${SENT}[^\\n]*?(\\d{4}-\\d{2}-\\d{2})`, 'g'))].map((m) => Date.parse(m[1])).filter(Number.isFinite);
@@ -947,13 +963,13 @@ const STALE_DAYS = 7;
 const LATER_TAG = 'قائمة-بحث';
 const LATER_NOTE = '🔎 قائمة البحث: ينقصه رقم أو عنوان أو موقع';
 const isLater = (r) => r.status === 'hidden' && (r.tags || []).includes(LATER_TAG);
-const laterPatch = (r) => ({ status: 'hidden', tags: [...new Set([...(r.tags || []), LATER_TAG])], admin_note: ((r.admin_note || '').includes('🔎 قائمة البحث') ? r.admin_note : `${r.admin_note ? `${r.admin_note}\n` : ''}${LATER_NOTE}`) });
-const unlaterPatch = (r) => ({ status: 'pending', tags: (r.tags || []).filter((t) => t !== LATER_TAG), admin_note: (r.admin_note || '').split('\n').filter((l) => !l.includes('🔎 قائمة البحث')).join('\n').trim() || null });
+const isLaterNote = (l) => l.includes('🔎 قائمة البحث');
+const laterPatch = (r) => ({ status: 'hidden', tags: [...new Set([...(r.tags || []), LATER_TAG])], ...(isLaterNote(r.admin_note || '') ? {} : withNote(r, LATER_NOTE)) });
+const unlaterPatch = (r) => ({ status: 'pending', tags: (r.tags || []).filter((t) => t !== LATER_TAG), ...withoutNote(r, isLaterNote) });
 // «تعديل»: بطاقة منشورة عُدّلت بياناتها (من قائمة أرسلها المدير) وتنتظر إشعار صاحبها؛ علامتها سطر يبدأ بـ«✏️ تعديل» في الملاحظة، ويُزال بـ«تمت المراجعة»
 const EDIT_MARK = '✏️ تعديل';
 const isEdit = (r) => r.status === 'approved' && (r.admin_note || '').split('\n').some((l) => l.startsWith(EDIT_MARK));
-const uneditPatch = (r) => ({ admin_note: (r.admin_note || '').split('\n').filter((l) => !l.startsWith(EDIT_MARK)).join('\n').trim() || null });
-const PEND_PAGE = 40;
+const uneditPatch = (r) => withoutNote(r, (l) => l.startsWith(EDIT_MARK));
 
 const APPROX_TAG = 'موقع-تقريبي';
 const DUP_TAG = 'مكرر';
@@ -972,7 +988,7 @@ const locOf = ({ lat, lng, map_url, tags }) => ({ lat, lng, map_url, tags });
 const ownerLoc = (r, g) => ({ lat: g.lat, lng: g.lng, map_url: coordsUrl(g.lat, g.lng), tags: (r.tags || []).filter((t) => t !== APPROX_TAG) });
 /** إخفاء بطاقة دُمجت بدل حذفها: يمكن الرجوع إليها، وأرقامها تبقى مكتوبة في ملاحظتها */
 const dropPatch = (r, keepId) => ({ status: 'hidden', phones: [], whatsapp: null, featured: false, tags: [...new Set([...(r.tags || []), DUP_TAG])],
-  admin_note: `${r.admin_note ? `${r.admin_note}\n` : ''}🔗 ${dayDam()} دُمجت في #${keepId}${(r.phones || []).length ? `؛ أرقامها كانت: ${r.phones.join('، ')}` : ''}` });
+  ...withNote(r, `🔗 ${dayDam()} دُمجت في #${keepId}${(r.phones || []).length ? `؛ أرقامها كانت: ${r.phones.join('، ')}` : ''}`) });
 /** ملاحظة البطاقة الباقية: تُضاف إليها ملاحظة المدموجة */
 const mergeNote = (keep, drops) => [keep.admin_note, ...drops.map((d) => `🔗 ${dayDam()} دُمجت فيها #${d.id} «${d.name}»${d.admin_note ? `:\n${d.admin_note}` : ''}`)].filter(Boolean).join('\n').slice(0, 6000);
 
@@ -1005,7 +1021,7 @@ function attachCand(candId, targetId, done) {
     <input class="input" id="a-q" autocomplete="off" value="${esc(c.name)}"><div class="pick-list" id="a-list"></div>`);
   const draw = () => {
     const q = sh.querySelector('#a-q').value.trim();
-    const res = (q ? (ensureIndex(), A.index).search(q).results.map((x) => x._row) : []).filter((x) => x.status === 'approved' && x.id !== c.id).slice(0, 12);
+    const res = (q ? searchRows(q) : []).filter((x) => x.status === 'approved' && x.id !== c.id).slice(0, 12);
     sh.querySelector('#a-list').innerHTML = res.map((x) => `<button type="button" data-t="${x.id}">${esc(x.name)} <small>#${x.id} · ${esc(catName(x.category_id))} · ${(x.phones || []).join(' / ') || 'بلا رقم'}</small></button>`).join('') || '<p class="muted">لا نتائج. جرّب جزءاً من الاسم.</p>';
   };
   sh.querySelector('#a-q').addEventListener('input', debounce(draw, 150));
@@ -1028,13 +1044,12 @@ function mobilesIn(text) {
 
 /** مراسلة المحدّدين بالتتابع: كل ضغطة تفتح واتساب للتالي وتسجّله «أُرسلت»، دون الرجوع للقائمة بين رسالة وأخرى */
 function messageQueue(rows, redraw) {
-  const queue = rows.filter((r) => r.status === 'pending' && !isSent(r) && (r.phones || []).some(isMobile));
+  const queue = rows.filter((r) => isCand(r) && !isSent(r) && (r.phones || []).some(isMobile));
   if (!queue.length) { toast('لا يوجد بين المحدّدين من لم يُراسَل وله رقم جوال', true); return; }
   let i = 0;
   const sh = openSheet('مراسلة جماعية', '<div id="mq"></div>');
   const mark = (r) => {
-    const note = `${r.admin_note ? `${r.admin_note}\n` : ''}${SENT} طُلبت الموافقة ${dayDam()}`;
-    rest(`listings?id=eq.${r.id}`, { method: 'PATCH', body: { admin_note: note }, headers: rep, keepalive: true })
+    rest(`listings?id=eq.${r.id}`, { method: 'PATCH', body: sentPatch(r), headers: rep, keepalive: true })
       .then(([row]) => { upsertLocal(row); A.candSel.delete(r.id); renderNavCounts(); }).catch((err) => toast(errMsg(err), true));
   };
   const show = () => {
@@ -1070,9 +1085,6 @@ const VERIFY_MSG = (r, ph) => {
 };
 /** سجلّ محلي بما فُتح له واتساب من «توثيق جماعي» {المعرّف: التاريخ}: يُكتب لحظة الضغط قبل أي طلب شبكة؛ لأن الجوال يجمّد الصفحة أو يغلقها عند الانتقال إلى واتساب فيضيع الطلب فتعود البطاقة وتُرسَل مرة ثانية ويبدأ العدّ من الصفر */
 const VQ_KEY = 'dh:vq-sent';
-const VQ_FIRST = [1, 6, 7];
-/** بطاقات تُوضع مباشرة بعد بطاقة الأساس بهذا الترتيب */
-const VQ_AFTER = { base: 1011235, ids: [1026, 1034] };
 const vqLoad = () => { try { return JSON.parse(localStorage.getItem(VQ_KEY)) || {}; } catch { return {}; } };
 const vqSave = (m) => { try { localStorage.setItem(VQ_KEY, JSON.stringify(m)); } catch { /* ignore */ } };
 const vqMarked = (r) => (r.admin_note || '').includes(VERIFY_MARK);
@@ -1105,8 +1117,7 @@ async function verifyQueue() {
         for (const x of rows) {
           const r = A.byId.get(x.id);
           if (isSent(x)) { if (r) r.admin_note = x.admin_note; continue; }
-          const note = `${x.admin_note ? `${x.admin_note}\n` : ''}${VERIFY_MARK} ${skip[x.id] || dayDam()}`;
-          const [row] = await rest(`listings?id=eq.${x.id}`, { method: 'PATCH', body: { admin_note: note }, headers: rep });
+          const [row] = await rest(`listings?id=eq.${x.id}`, { method: 'PATCH', body: withNote(x, `${VERIFY_MARK} ${skip[x.id]}`), headers: rep });
           upsertLocal(row);
         }
       }
@@ -1118,23 +1129,15 @@ async function verifyQueue() {
     const st = await rest('listing_stats?select=listing_id,views,calls,whatsapp&order=calls.desc,whatsapp.desc,views.desc&limit=1000');
     st.forEach((x, i) => rank.set(x.listing_id, i));
   } catch { /* بلا ترتيب: الأحدث أولاً */ }
-  // البداية بطلب مجيد (أهله أول من يُراسَل): البطاقات 1 و6 و7 بهذا الترتيب (6 تُعاد ولو سبق طلبها ما لم يُطلب اليوم)، ثم كل اسم فيه «شعيرة»، ثم البقية بترتيب التواصل
-  const today = dayDam();
-  const first = (r) => VQ_FIRST.indexOf(r.id);
-  const fam = (r) => /شعير[ةه]/.test(r.name || '') || VQ_AFTER.ids.includes(r.id) ? 0 : 1;
-  // بعد البطاقة الأساس مباشرة: نفس رتبتها ثم فاصل المعرّف الذي يلي معرّفها (الرتبة وحدها لا تكفي لأن بلا إحصاءات كلها 1e6)
-  const rk = (r) => (VQ_AFTER.ids.includes(r.id) ? rank.get(VQ_AFTER.base) : rank.get(r.id)) ?? 1e6;
-  const tie = (r) => { const k = VQ_AFTER.ids.indexOf(r.id); return k >= 0 ? -VQ_AFTER.base + 0.1 * (k + 1) : -r.id; };
-  const queue = A.listings.filter((r) => (first(r) >= 0 ? !local[r.id] : !skip[r.id]) && (needVerify(r) || (first(r) >= 0 && r.status === 'approved' && !r.verified && (r.phones || []).some(isMobile) && !(r.admin_note || '').includes(`${VERIFY_MARK} ${today}`))))
-    .sort((a, b) => (first(a) < 0 ? 99 : first(a)) - (first(b) < 0 ? 99 : first(b)) || fam(a) - fam(b) || rk(a) - rk(b) || tie(a) - tie(b));
+  const rk = (r) => rank.get(r.id) ?? 1e6;
+  const queue = A.listings.filter(needVerify).sort((a, b) => rk(a) - rk(b) || b.id - a.id);
   let i = 0;
   let done = 0;
   const total = () => A.listings.filter(vqMarked).length;
   const mark = (r) => {
     const day = dayDam();
     local[r.id] = day; vqSave(local); // أولاً وبلا انتظار
-    const note = `${r.admin_note ? `${r.admin_note}\n` : ''}${VERIFY_MARK} ${day}`;
-    rest(`listings?id=eq.${r.id}`, { method: 'PATCH', body: { admin_note: note }, headers: rep, keepalive: true })
+    rest(`listings?id=eq.${r.id}`, { method: 'PATCH', body: withNote(r, `${VERIFY_MARK} ${day}`), headers: rep, keepalive: true })
       .then(([row]) => { upsertLocal(row); delete local[r.id]; vqSave(local); renderNavCounts(); }).catch((err) => toast(errMsg(err), true));
   };
   const show = () => {
@@ -1194,7 +1197,7 @@ async function attachMany(cands) {
 
 function drawCandBulk(box, { curRows, redraw, el }) {
   const draw = () => {
-    if (A.candTab === 'edit') { box.innerHTML = ''; return; } // بطاقات منشورة: لا نشر ولا ضمّ جماعي لها
+    if (['edit', 'later'].includes(A.candTab)) { box.innerHTML = ''; return; } // بطاقات منشورة أو مخفية: لا نشر ولا ضمّ جماعي لها
     const n = A.candSel.size;
     const tabBtn = el.querySelector('[data-ctab="sel"]');
     if (tabBtn) tabBtn.textContent = `المحدّدون (${fmtNum(n)})`;
@@ -1210,7 +1213,7 @@ function drawCandBulk(box, { curRows, redraw, el }) {
   };
   el.onCandSel = draw;
   draw();
-  const sel = () => [...A.candSel].map((id) => A.byId.get(id)).filter((r) => r && r.status === 'pending');
+  const sel = () => [...A.candSel].map((id) => A.byId.get(id)).filter((r) => r && isCand(r));
   box.onclick = async (e) => {
     const b = e.target.closest('[data-b]');
     if (!b) return;
@@ -1254,10 +1257,10 @@ function drawCandBulk(box, { curRows, redraw, el }) {
         for (const r of rows) { const [row] = await rest(`listings?id=eq.${r.id}`, { method: 'PATCH', body: laterPatch(r), headers: rep }); upsertLocal(row); A.candSel.delete(r.id); }
         toast(`نُقل ${fmtNum(rows.length)} إلى قائمة البحث ✓`);
       } else if (act === 'merge') {
-        if (!(await confirmBox(`ضمّ ${fmtNum(rows.length)} مرشحاً كلٌّ إلى البطاقة المنشورة المذكورة في ملاحظته (#رقم)، ثم حذفهم؟ من لا بطاقة له يُترك.`, { ok: 'ضمّ الكل' }))) return;
+        if (!(await confirmBox(`ضمّ ${fmtNum(rows.length)} مرشحاً كلٌّ إلى البطاقة المنشورة المذكورة في ملاحظته (#رقم)، ثم إخفاؤهم؟ من لا بطاقة له يُترك.`, { ok: 'ضمّ الكل' }))) return;
         b.disabled = true;
         const r = await attachMany(rows);
-        rows.forEach((c) => { if (!A.byId.has(c.id)) A.candSel.delete(c.id); });
+        rows.forEach((c) => { if (!isCand(A.byId.get(c.id))) A.candSel.delete(c.id); });
         toast(`تم ضمّ ${fmtNum(r.merged)}${r.skipped ? ` — تُرك ${fmtNum(r.skipped)} بلا بطاقة مذكورة` : ''}${r.failed ? ` — فشل ${fmtNum(r.failed)}` : ''}`, !!r.failed);
       }
       refreshStats();
@@ -1285,8 +1288,7 @@ const AD_PROMO = /^(بسم الله|السلام|بفضل|عرض|عروض|حصر
 const AD_NAME_CLAUSE = /(?:^|\s)[اإأ]?سم\s*(?:ال)?(?:محل|نشاط|مؤسسة|مؤسسه|شركة|شركه|مركز|مطعم|مكتب|صالون|معرض)\s*[:：-]?\s*([^\n]*)/;
 // روابط مجموعات ومحادثات لا تُعدّ موقعاً للنشاط
 const AD_CHAT = /(chat\.whatsapp\.com|wa\.me|t\.me|telegram\.me|whatsapp\.com\/channel)/i;
-const AD_STOP = new Set(['خدمات', 'مركز', 'محل', 'محلات', 'شركه', 'شركة', 'مؤسسه', 'مؤسسة', 'حماه', 'حماة', 'سوريا', 'مواد', 'معدات', 'ادوات', 'لوازم', 'قطع', 'بيع', 'شراء', 'تجاره', 'اخرى', 'عام', 'عامه', 'جميع', 'انواع', 'شركات']);
-// كلمات تدل على اسم نشاط: السطر الذي فيها أولى بالاسم من سطر دعائي («حرق الأسعار»…)
+const AD_STOP = new Set(['خدمات', 'مركز', 'محل', 'محلات', 'شركه', 'شركات', 'موسسه', 'حماه', 'سوريا', 'مواد', 'معدات', 'ادوات', 'لوازم', 'قطع', 'بيع', 'شراء', 'تجاره', 'اخري', 'عام', 'عامه', 'جميع', 'انواع']); // بصيغة normalize
 /** كلمات النص بلا «و» و«ال» و«لل» و«بال» في أولها: «والجبس» و«للديكور» = «جبس» و«ديكور» */
 const adStem = (w) => {
   let x = w.length > 3 && w.startsWith('و') ? w.slice(1) : w;
@@ -1296,7 +1298,6 @@ const adStem = (w) => {
 };
 const adWords = (t) => normalize(t).split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(adStem);
 
-/** يستخرج من نص إعلان: الاسم (أول سطر مفيد)، الأرقام، العنوان، رابط الموقع/الخريطة، وأقرب تصنيف */
 /** أرقام سورية من نص (ملصوق أو مقروء من صورة): الأرقام المتجاورة بمسافات كثيرة منفصلة، والمكتوبة متلاصقة تُقسم،
  *  والمقلوبة من قراءة سطر عربي («7362 09534») تُجرَّب بترتيب معكوس */
 const PH_OK = /^0(9\d{8}|1\d{8})$/;
@@ -1327,7 +1328,8 @@ const BIDI = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 /** سطر من قراءة صورة: تبقى الكلمات العربية وحدها (القراءة تضيف رموزاً وحروفاً لاتينية من الزخارف) */
 const ocrClean = (l) => l.split(/\s+/).filter((t) => /[\u0621-\u064A]{2,}/.test(t)).join(' ').replace(/^[-–—:،.]+|[-–—:،.]+$/g, '').trim();
 const AD_GREET = /(اهلا|أهلا|أهلاً|اهلاً)\s*و?\s*سهلا?ً?|بجميع الزبائن الكرام|بأحلى الأسعار|بأحلي الاسعار/g;
-/** ocr: النص من قارئ الصور، فيُنظَّف من الرموز ويُفضَّل اسم يتكرر في الإعلان (يُكتب عادة أعلاه وأسفله) */
+/** يستخرج من نص إعلان: الاسم، الأرقام، العنوان، رابط الموقع/الخريطة، وأقرب تصنيف.
+ *  ocr: النص من قارئ الصور، فيُنظَّف من الرموز ويُفضَّل اسم يتكرر في الإعلان (يُكتب عادة أعلاه وأسفله) */
 function parseAd(raw, ocr = false) {
   const txt = toLatinDigits(String(raw || '')).replace(/\r/g, '').replace(BIDI, '');
   const urls = [...new Set((txt.match(AD_URL) || []).map((u) => u.replace(/[).,،]+$/, '')))];
@@ -1404,7 +1406,7 @@ async function addCandFromAd(raw, via, over) {
   if (!ad.phones.length) return { bad: true, html: 'لم أجد رقماً في النص. صحّح النص في الخانة (أو اكتب الرقم) ثم اضغط «إضافة».' };
   const blocked = ad.phones.filter((p) => A.exSet.has(p));
   const phones = ad.phones.filter((p) => !A.exSet.has(p));
-  if (!phones.length && ad.phones.length) return { bad: true, html: `«${esc(ad.name || ad.phones[0])}»: كل أرقامه في «الأرقام المستبعدة»، لم يُضف.` };
+  if (!phones.length) return { bad: true, html: `«${esc(ad.name || ad.phones[0])}»: كل أرقامه في «الأرقام المستبعدة»، لم يُضف.` };
   const hits = [...new Map(A.listings.filter((x) => (x.phones || []).some((p) => phones.includes(p))).map((x) => [x.id, x])).values()];
   const link = (x) => `<a href="#edit/${x.id}" style="color:var(--brand)">${esc(x.name)} #${x.id}</a>`;
   const pub = hits.find((x) => x.status === 'approved');
@@ -1431,10 +1433,9 @@ async function addCandFromAd(raw, via, over) {
   }
   if (hits.length) {
     const h = hits[0];
-    const from = isLater(h) ? 'قائمة البحث' : h.status === 'hidden' ? 'المخفية' : h.status === 'rejected' ? 'المرفوضة' : 'طلبات الانضمام';
+    const from = isLater(h) ? 'قائمة البحث' : h.status === 'hidden' ? 'المخفية' : 'المرفوضة';
     const base = isLater(h) ? unlaterPatch(h) : { status: 'pending', admin_note: h.admin_note || null };
-    const note = `${base.admin_note ? `${base.admin_note}\n` : ''}📥 نُقل من ${from} إلى المرشحين ${day}`;
-    const [row] = await rest(`listings?id=eq.${h.id}`, { method: 'PATCH', body: { ...base, ...fill(h), source: 'admin', admin_note: note }, headers: rep });
+    const [row] = await rest(`listings?id=eq.${h.id}`, { method: 'PATCH', body: { ...base, ...fill(h), source: 'admin', ...withNote(base, `📥 نُقل من ${from} إلى المرشحين ${day}`) }, headers: rep });
     upsertLocal(row);
     return { html: `${link(h)} نُقل من ${from} إلى المرشحين ✓` };
   }
@@ -1447,7 +1448,7 @@ async function addCandFromAd(raw, via, over) {
   };
   const [row] = await rest('listings', { method: 'POST', body, headers: rep });
   upsertLocal(row);
-  const miss = [!ad.name && 'الاسم', !phones.length && 'الرقم', !ad.address && 'العنوان'].filter(Boolean);
+  const miss = [!ad.name && 'الاسم', !ad.address && 'العنوان'].filter(Boolean);
   return { html: `أُضيف ${link(row)} (${esc(catName(row.category_id))}) كمرشح ✓${miss.length ? ` <span class="muted">· ينقصه: ${miss.join('، ')}</span>` : ''}` };
 }
 
@@ -1498,11 +1499,11 @@ async function ocrImage(file, onStatus) {
       return Promise.race([job, late]);
     };
     const t1 = await read(dark);
-    if (adPhones(toLatinDigits(t1).replace(BIDI, "")).length) return t1;
+    if (adPhones(toLatinDigits(t1).replace(BIDI, '')).length) return t1;
     pass = 2;
     const t2 = await read(!dark);
     // نُبقي القراءتين: الأرقام قد تأتي من إحداهما والاسم من الأخرى
-    return adPhones(toLatinDigits(t2).replace(BIDI, "")).length ? `${t2}\n${t1}` : `${t1}\n${t2}`;
+    return adPhones(toLatinDigits(t2).replace(BIDI, '')).length ? `${t2}\n${t1}` : `${t1}\n${t2}`;
   } finally { w.terminate(); }
 }
 
@@ -1526,7 +1527,7 @@ function draftFields(text, ocr = true) {
 function adKnown(text, ocr) {
   const ph = parseAd(text, ocr).phones;
   if (!ph.length) return null;
-  const rows = ph.map((p) => A.listings.find((x) => (x.phones || []).includes(p) && (x.status === 'approved' || (x.status === 'pending' && isCand(x)))));
+  const rows = ph.map((p) => A.listings.find((x) => (x.phones || []).includes(p) && (x.status === 'approved' || isCand(x))));
   if (rows.some((r) => !r)) return null;
   const r = rows[0];
   return `<a href="#edit/${r.id}" style="color:var(--brand)">${esc(r.name)} #${r.id}</a> ${r.status === 'approved' ? 'موجود منشوراً في الدليل' : 'موجود في المرشحين'}، لم تُنشأ له مسودة.`;
@@ -1537,7 +1538,7 @@ function adBoxInit(root, redraw) {
   const dbox = $('#ad-drafts', root);
   out.innerHTML = lastAdOut;
   const add = (line) => { lastAdOut = `<div${line.bad ? ' style="color:var(--danger)"' : ''}>${line.html}</div>${lastAdOut}`.slice(0, 6000); out.innerHTML = lastAdOut; };
-  const done = () => { refreshStats(); renderNavCounts(); redraw(); };
+  const done = () => { refreshStats(); redraw(); };
   const run = async (raw, via, over) => {
     try { const r = await addCandFromAd(raw, via, over); add(r); return !r.bad || /موجود/.test(r.html); } catch (err) { add({ bad: true, html: `لم يكتمل: ${esc(errMsg(err))}` }); return false; }
   };
@@ -1610,60 +1611,57 @@ function noteHtml(t) {
   if (s.length <= 140 && s.split('\n').length <= 3) return `<span style="white-space:pre-wrap">${esc(s)}</span>`;
   return `<details class="note"><summary>${esc(s.split('\n')[0].slice(0, 90))}…</summary><div style="white-space:pre-wrap">${esc(s)}</div></details>`;
 }
-function viewPending(el, mode = 'req') {
-  const cand = mode === 'cand';
-  const IMPD = '';
+
+function viewPending(el) {
   // ترتيب البوابة: 1) إضافة من إعلان (صندوق كبير) 2) توثيق جماعي 3) التبويبات والبحث 4) القائمة
-  const nv = cand ? A.listings.filter(needVerify).length : 0;
-  const VQB = nv ? `<button type="button" class="vq-bar" id="vq-go"><span class="vq-ic">${I('check', 'sm')}</span><span class="vq-tx"><b>توثيق جماعي</b><small>بطاقات منشورة غير موثّقة لم تُراسَل بعد</small></span><span class="vq-n">${fmtNum(nv)}</span></button>` : '';
-  const ADB = cand ? adBoxHtml() + VQB : '';
-  const bindVq = () => { const vg = $('#vq-go', el); if (vg) vg.onclick = verifyQueue; };
-  const all = A.listings.filter((r) => r.status === 'pending' && cand === isCand(r)).sort((a, b) => b.id - a.id);
-  const later = cand ? A.listings.filter(isLater).sort((a, b) => b.id - a.id) : [];
-  const edits = cand ? A.listings.filter(isEdit).sort((a, b) => b.id - a.id) : [];
+  const nv = A.listings.filter(needVerify).length;
+  const top = adBoxHtml() + (nv ? `<button type="button" class="vq-bar" id="vq-go"><span class="vq-ic">${I('check', 'sm')}</span><span class="vq-tx"><b>توثيق جماعي</b><small>بطاقات منشورة غير موثّقة لم تُراسَل بعد</small></span><span class="vq-n">${fmtNum(nv)}</span></button>` : '');
+  // إعادة الرسم بعد كل إجراء مع أعداد البوابة؛ ولا شيء إن انتقلتَ إلى شاشة أخرى قبل رد الخادم
+  const again = () => { renderNavCounts(); if (el.isConnected) viewCands($('#content')); };
+  const bindTop = () => { adBoxInit(el, again); const vg = $('#vq-go', el); if (vg) vg.onclick = verifyQueue; };
+  const newest = (fn) => A.listings.filter(fn).sort((a, b) => b.id - a.id);
+  const all = newest(isCand);
+  const later = newest(isLater);
+  const edits = newest(isEdit);
   if (!all.length && !later.length && !edits.length) {
-    el.innerHTML = cand
-      ? `<div class="empty"><div class="big">📋</div><h3>لا يوجد مرشحون</h3><p>الأرقام التي تستوردها «كمرشحين» تظهر هنا للتواصل مع أصحابها قبل النشر.</p></div>${ADB}${IMPD}`
-      : `<div class="empty"><div class="big">🎉</div><h3>لا توجد طلبات معلّقة</h3><p>كل طلبات الإضافة تمت مراجعتها.</p></div>`;
-    if (cand) { adBoxInit(el, () => viewPending(el, mode)); bindVq(); }
+    el.innerHTML = `<div class="empty"><div class="big">📋</div><h3>لا يوجد مرشحون</h3><p>الأرقام التي تستوردها «كمرشحين» تظهر هنا للتواصل مع أصحابها قبل النشر.</p></div>${top}`;
+    bindTop();
     return;
   }
-  const n = { todo: all.filter((r) => !isSent(r)).length, sent: all.filter(isSent).length, all: all.length, later: later.length, edit: edits.length };
-  el.innerHTML = `${cand ? `${ADB}${IMPD}<div class="ctabs"><div class="seg-tabs">${[['todo', 'لم يُراسَل'], ['sent', 'بانتظار الرد'], ['all', 'الكل'], ['later', 'قائمة البحث'], ['edit', 'تعديل'], ['sel', 'المحدّدون']]
-    .map(([k, l]) => `<button type="button" data-ctab="${k}" aria-pressed="${A.candTab === k}">${l} (${fmtNum(k === 'sel' ? A.candSel.size : n[k])})</button>`).join('')}</div>
-</div><input class="input cand-q" id="cand-q" type="search" placeholder="ابحث بالاسم أو جزء من الرقم…" value="${esc(A.candQ)}"><div id="cand-bulk"></div>` : ''}<div id="pend-list"></div>`;
-  if (cand) { adBoxInit(el, () => viewPending(el, mode)); bindVq(); }
-  if (cand) for (const id of [...A.candSel]) { const r = A.byId.get(id); if (!r || r.status !== 'pending') A.candSel.delete(id); }
+  for (const id of A.candSel) { const r = A.byId.get(id); if (!r || !isCand(r)) A.candSel.delete(id); }
+  const sent = all.filter(isSent).length;
+  const tabs = [['todo', 'لم يُراسَل', all.length - sent], ['sent', 'بانتظار الرد', sent], ['all', 'الكل', all.length], ['later', 'قائمة البحث', later.length], ['edit', 'تعديل', edits.length], ['sel', 'المحدّدون', A.candSel.size]];
+  el.innerHTML = `${top}<div class="ctabs"><div class="seg-tabs">${tabs.map(([k, l, n]) => `<button type="button" data-ctab="${k}" aria-pressed="${A.candTab === k}">${l} (${fmtNum(n)})</button>`).join('')}</div></div>
+    <input class="input cand-q" id="cand-q" type="search" placeholder="ابحث بالاسم أو جزء من الرقم…" value="${esc(A.candQ)}"><div id="cand-bulk"></div><div id="pend-list"></div>`;
+  bindTop();
   // فهرس الأرقام المنشورة مرة واحدة بدل مسح كل الأنشطة لكل بطاقة
   const byPhone = new Map();
   for (const x of A.listings) if (x.status === 'approved') for (const p of x.phones || []) { if (!byPhone.has(p)) byPhone.set(p, []); byPhone.get(p).push(x); }
   const curRows = () => {
-    let rows = cand && A.candTab === 'later' ? later : cand && A.candTab === 'edit' ? edits : all;
-    if (cand) {
-      const q = normalize(A.candQ);
-      const qd = A.candQ.replace(/\D/g, '');
-      const inTab = (r) => (['later', 'edit', 'all'].includes(A.candTab) ? true : A.candTab === 'sel' ? A.candSel.has(r.id) : (A.candTab === 'sent') === isSent(r));
-      rows = rows.filter((r) => inTab(r) && (!q || normalize(r.name).includes(q) || (qd.length >= 3 && (r.phones || []).some((p) => p.includes(qd)))));
-    }
-    return rows;
+    const q = normalize(A.candQ);
+    const qd = A.candQ.replace(/\D/g, '');
+    const rows = { later, edit: edits, all, sel: all.filter((r) => A.candSel.has(r.id)) }[A.candTab] || all.filter((r) => (A.candTab === 'sent') === isSent(r));
+    return rows.filter((r) => !q || normalize(r.name).includes(q) || (qd.length >= 3 && (r.phones || []).some((p) => p.includes(qd))));
   };
   const draw = () => {
     const rows = curRows();
-    const lim = A.pendLimit[mode] || PEND_PAGE;
-    $('#pend-list', el).innerHTML = (rows.slice(0, lim).map((r) => {
+    $('#pend-list', el).innerHTML = (rows.slice(0, A.candLimit).map((r) => {
       const dupIds = [...new Set((r.phones || []).flatMap((p) => byPhone.get(p) || []))].filter((x) => x.id !== r.id);
       const mob = (r.phones || []).find(isMobile);
-      const tok = cand && mob ? ownerToken() : '';
+      const tok = mob ? ownerToken() : '';
+      const waBtn = (label, attr = '') => (mob ? `<a class="btn btn-wa" href="${waHref(mob, CONSENT_MSG(r, ownerLink(tok)))}" target="_blank" rel="noopener"${attr} data-owner="${r.id}" data-ph="${esc(mob)}" data-tok="${tok}">${I('wa', 'sm')}${label}</a>` : '');
+      const callBtn = (r.phones || []).length ? `<a class="btn btn-soft" href="${telHref(r.phones[0])}">${I('phone', 'sm')}اتصال</a>` : '';
+      const map = safeUrl(r.map_url);
       // بطاقات منشورة تذكرها الملاحظة (#رقم): الأرجح أن الرقم إضافي لها فيُضمّ إليها بضغطة
-      const targets = cand ? [...new Set([...(r.admin_note || '').matchAll(/#(\d+)/g)].map((m) => Number(m[1])))]
-        .map((id) => A.byId.get(id)).filter((x) => x && x.status === 'approved' && x.id !== r.id).slice(0, 2) : [];
+      const targets = [...new Set([...(r.admin_note || '').matchAll(/#(\d+)/g)].map((m) => Number(m[1])))]
+        .map((id) => A.byId.get(id)).filter((x) => x && x.status === 'approved' && x.id !== r.id).slice(0, 2);
       return `<div class="req" data-id="${r.id}">
-      <div class="req-head">${cand && !isEdit(r) ? `<input type="checkbox" data-csel="${r.id}" aria-label="تحديد"${A.candSel.has(r.id) ? ' checked' : ''} style="width:22px;height:22px;flex:none">` : ''}<span class="avatar" style="--hue:${catHue(r.category_id)}">${catIcon(r.category_id)}</span>
-        <div style="flex:1;min-width:0"><h3>${esc(r.name)}</h3><div class="muted" style="font-size:13px">${esc(catName(r.category_id))} · ${timeAgo(r.created_at)} · #${r.id}</div></div>${isEdit(r) ? '<span class="st hidden">تعديل</span>' : isLater(r) ? '<span class="st hidden">قائمة البحث</span>' : cand && isSent(r) ? '<span class="st hidden">بانتظار الرد</span>' : st(r.status)}</div>
+      <div class="req-head">${isCand(r) ? `<input type="checkbox" data-csel="${r.id}" aria-label="تحديد"${A.candSel.has(r.id) ? ' checked' : ''} style="width:22px;height:22px;flex:none">` : ''}<span class="avatar" style="--hue:${catHue(r.category_id)}">${catIcon(r.category_id)}</span>
+        <div style="flex:1;min-width:0"><h3>${esc(r.name)}</h3><div class="muted" style="font-size:13px">${esc(catName(r.category_id))} · ${timeAgo(r.created_at)} · #${r.id}</div></div>${isEdit(r) ? '<span class="st hidden">تعديل</span>' : isLater(r) ? '<span class="st hidden">قائمة البحث</span>' : isSent(r) ? '<span class="st hidden">بانتظار الرد</span>' : st(r.status)}</div>
       <dl class="kv">
         <dt>الأرقام</dt><dd>${phonesHtml(r)}</dd>
         ${r.area || r.address ? `<dt>العنوان</dt><dd>${esc([r.area, r.address].filter(Boolean).join('، '))}</dd>` : ''}
-        ${safeUrl(r.map_url) ? `<dt>الخريطة</dt><dd><a href="${esc(safeUrl(r.map_url))}" target="_blank" rel="noopener" style="color:var(--brand)">فتح الرابط</a></dd>` : ''}
+        ${map ? `<dt>الخريطة</dt><dd><a href="${esc(map)}" target="_blank" rel="noopener" style="color:var(--brand)">فتح الرابط</a></dd>` : ''}
         ${r.lat != null && r.lng != null ? `<dt>الإحداثيات</dt><dd dir="ltr" style="text-align:right"><bdi>${esc(r.lat)},${esc(r.lng)}</bdi></dd>` : ''}
         ${r.website ? `<dt>الموقع</dt><dd dir="ltr" style="text-align:right">${esc(r.website)}</dd>` : ''}
         ${r.description ? `<dt>النبذة</dt><dd>${esc(r.description)}</dd>` : ''}
@@ -1673,9 +1671,9 @@ function viewPending(el, mode = 'req') {
       ${dupIds.length ? `<div class="warnbox">${I('alert', 'sm')}الرقم موجود مسبقاً في: ${dupIds.map((d) => `<a href="#" data-edit="${d.id}" style="font-weight:700">${esc(d.name)}</a>`).join('، ')}</div>` : ''}
       ${isEdit(r) ? `<div class="ops">
         <button class="btn btn-primary" data-unedit="${r.id}">${I('check', 'sm')}تمت المراجعة</button>
-        ${mob ? `<a class="btn btn-wa" href="${waHref(mob, CONSENT_MSG(r, ownerLink(tok)))}" target="_blank" rel="noopener" data-owner="${r.id}" data-ph="${esc(mob)}" data-tok="${tok}">${I('wa', 'sm')}إشعار صاحبه</a>` : ''}
+        ${waBtn('إشعار صاحبه')}
       </div><div class="ops sub">
-        ${r.phones && r.phones[0] ? `<a class="btn btn-soft" href="${telHref(r.phones[0])}">${I('phone', 'sm')}اتصال</a>` : ''}
+        ${callBtn}
         <button class="btn btn-soft" data-edit="${r.id}">${I('edit', 'sm')}تعديل</button>
       </div></div>` : isLater(r) ? `<div class="ops">
         <button class="btn btn-primary" data-unlater="${r.id}">${I('check', 'sm')}إعادة للمراجعة</button>
@@ -1684,103 +1682,62 @@ function viewPending(el, mode = 'req') {
         <button class="btn btn-danger" data-reject="${r.id}">${I('x', 'sm')}استبعاد</button>
         <button class="btn btn-danger" data-delrow="${r.id}">${I('trash', 'sm')}حذف نهائي</button>
       </div></div>` : `<div class="ops">
-        <button class="btn btn-primary" data-approve="${r.id}">${I('check', 'sm')}${cand ? 'وافق — انشر' : 'قبول ونشر'}</button>
-        ${mob ? `<a class="btn btn-wa" href="${waHref(mob, cand ? CONSENT_MSG(r, ownerLink(tok)) : `مرحباً، وصلنا طلب إضافة «${r.name}» إلى دليل حماة. نود التأكد من صحة البيانات قبل النشر 🌿`)}" target="_blank" rel="noopener"${cand && !isSent(r) ? ` data-wa-sent="${r.id}"` : ''}${cand ? ` data-owner="${r.id}" data-ph="${esc(mob)}" data-tok="${tok}"` : ''}>${I('wa', 'sm')}${cand ? 'رسالة الموافقة' : 'تحقق عبر واتساب'}</a>` : ''}
+        <button class="btn btn-primary" data-approve="${r.id}">${I('check', 'sm')}وافق — انشر</button>
+        ${waBtn('رسالة الموافقة', isSent(r) ? '' : ` data-wa-sent="${r.id}"`)}
       </div><div class="ops sub">
-        ${r.phones && r.phones[0] ? `<a class="btn btn-soft" href="${telHref(r.phones[0])}">${I('phone', 'sm')}اتصال</a>` : ''}
-        ${cand && isSent(r) ? `<button class="btn btn-soft" data-sent="${r.id}">إلغاء «أُرسلت»</button>` : ''}
-        ${cand && !isSent(r) && !mob ? `<button class="btn btn-soft" data-sent="${r.id}">${SENT} تواصلتُ معه</button>` : ''}
-        ${targets.map((x) => `<button class="btn btn-soft" data-attach="${r.id}" data-to="${x.id}">${I('merge', 'sm')}ضمّ إلى «${esc(x.name.slice(0, 28))}»</button>`).join('')}
-        ${cand && !targets.length ? `<button class="btn btn-soft" data-attach="${r.id}">${I('merge', 'sm')}ضمّ لبطاقة</button>` : ''}
-        ${cand ? `<button class="btn btn-soft" data-later="${r.id}">${I('search', 'sm')}للبحث لاحقاً</button>` : ''}
+        ${callBtn}
+        ${isSent(r) ? `<button class="btn btn-soft" data-sent="${r.id}">إلغاء «أُرسلت»</button>` : mob ? '' : `<button class="btn btn-soft" data-sent="${r.id}">${SENT} تواصلتُ معه</button>`}
+        ${targets.map((x) => `<button class="btn btn-soft" data-attach="${r.id}" data-to="${x.id}">${I('merge', 'sm')}ضمّ إلى «${esc(x.name.slice(0, 28))}»</button>`).join('') || `<button class="btn btn-soft" data-attach="${r.id}">${I('merge', 'sm')}ضمّ لبطاقة</button>`}
+        <button class="btn btn-soft" data-later="${r.id}">${I('search', 'sm')}للبحث لاحقاً</button>
         <button class="btn btn-soft" data-edit="${r.id}">${I('edit', 'sm')}تعديل</button>
-        <button class="btn btn-danger" data-reject="${r.id}">${I('x', 'sm')}${cand ? 'استبعاد' : 'رفض'}</button>
+        <button class="btn btn-danger" data-reject="${r.id}">${I('x', 'sm')}استبعاد</button>
         <button class="btn btn-danger" data-delrow="${r.id}">${I('trash', 'sm')}حذف نهائي</button>
       </div></div>`}`;
     }).join('') || '<div class="empty"><p>لا شيء هنا.</p></div>')
-      + (rows.length > lim ? `<button class="btn btn-soft btn-block mt" type="button" data-more>عرض المزيد (${fmtNum(rows.length - lim)} متبقٍ)</button>` : '');
+      + (rows.length > A.candLimit ? `<button class="btn btn-soft btn-block mt" type="button" data-more>عرض المزيد (${fmtNum(rows.length - A.candLimit)} متبقٍ)</button>` : '');
   };
   draw();
-  if (cand) drawCandBulk($('#cand-bulk', el), { curRows, redraw: () => viewPending(el, mode), el });
+  drawCandBulk($('#cand-bulk', el), { curRows, redraw: again, el });
   const q = $('#cand-q', el);
-  if (q) q.addEventListener('input', debounce(() => { A.candQ = q.value; A.pendLimit[mode] = PEND_PAGE; draw(); }, 200));
-  // إعادة الرسم بعد كل إجراء مع تحديث العدّادات (وتبويبات «الطلبات والبلاغات» إن كنا داخلها)
-  const again = () => { renderNavCounts(); if (el.id === 'hub-box') viewCands($('#content')); else viewPending(el, mode); };
+  q.addEventListener('input', debounce(() => { A.candQ = q.value; A.candLimit = PEND_PAGE; draw(); el.onCandSel(); }, 200));
+  // تنفيذ فوري على الشاشة ثم الحفظ في الخلفية (يُعاد الوضع السابق عند الفشل)
+  const save = (r, body, msg) => {
+    upsertLocal({ ...r, ...body });
+    toast(msg);
+    again();
+    rest(`listings?id=eq.${r.id}`, { method: 'PATCH', body, headers: rep })
+      .then(([row]) => { upsertLocal(row); if (body.status) refreshStats(); })
+      .catch((err) => { upsertLocal(r); toast(`لم يُحفظ: ${errMsg(err)}`, true); again(); });
+  };
   el.onchange = (e) => {
     const cb = e.target.closest('[data-csel]');
     if (!cb) return;
     const id = Number(cb.dataset.csel);
     if (cb.checked) A.candSel.add(id); else A.candSel.delete(id);
-    if (el.onCandSel) el.onCandSel();
+    el.onCandSel();
   };
-  el.onclick = async (e) => {
-    const tab = e.target.closest('[data-ctab]');
-    if (tab) { A.candTab = tab.dataset.ctab; A.pendLimit[mode] = PEND_PAGE; viewPending(el, mode); return; }
-    if (e.target.closest('[data-more]')) { A.pendLimit[mode] = (A.pendLimit[mode] || PEND_PAGE) + PEND_PAGE; draw(); return; }
-    const at = e.target.closest('[data-attach]');
-    if (at) { attachCand(Number(at.dataset.attach), at.dataset.to ? Number(at.dataset.to) : null, again); return; }
-    const wa = e.target.closest('[data-wa-sent]');
-    if (wa) {
+  el.onclick = (e) => {
+    const b = e.target.closest('button, a');
+    if (!b) return;
+    const d = b.dataset;
+    if (d.ctab) { A.candTab = d.ctab; A.candLimit = PEND_PAGE; viewPending(el); return; }
+    if (d.more !== undefined) { A.candLimit += PEND_PAGE; draw(); return; }
+    if (d.attach) { attachCand(Number(d.attach), d.to ? Number(d.to) : null, again); return; }
+    const r = A.byId.get(Number(d.waSent || d.unedit || d.later || d.unlater || d.sent || d.approve || d.reject));
+    if (!r) return;
+    if (d.waSent) {
       // يفتح واتساب برسالة الموافقة، ويُسجَّل «أُرسلت» في الخلفية (التراجع من تبويب «بانتظار الرد»)
-      const r0 = A.byId.get(Number(wa.dataset.waSent));
-      if (!r0 || isSent(r0)) return;
-      const note = `${r0.admin_note ? `${r0.admin_note}\n` : ''}${SENT} طُلبت الموافقة ${dayDam()}`;
-      rest(`listings?id=eq.${r0.id}`, { method: 'PATCH', body: { admin_note: note }, headers: rep, keepalive: true })
+      if (isSent(r)) return;
+      rest(`listings?id=eq.${r.id}`, { method: 'PATCH', body: sentPatch(r), headers: rep, keepalive: true })
         .then(([row]) => { upsertLocal(row); toast('سُجّلت «أُرسلت» ✓ — التراجع من «بانتظار الرد»'); again(); })
         .catch((err) => toast(errMsg(err), true));
-      return;
-    }
-    const ue = e.target.closest('[data-unedit]');
-    if (ue) {
-      const r2 = A.byId.get(Number(ue.dataset.unedit));
-      if (!r2) return;
-      const body = uneditPatch(r2);
-      upsertLocal({ ...r2, ...body });
-      toast('خرجت من «تعديل» ✓');
-      again();
-      rest(`listings?id=eq.${r2.id}`, { method: 'PATCH', body, headers: rep })
-        .then(([row]) => upsertLocal(row))
-        .catch((err) => { upsertLocal(r2); toast(`لم يُحفظ: ${errMsg(err)}`, true); again(); });
-      return;
-    }
-    const lt = e.target.closest('[data-later],[data-unlater]');
-    if (lt) {
-      const r1 = A.byId.get(Number(lt.dataset.later || lt.dataset.unlater));
-      if (!r1) return;
-      const back = !!lt.dataset.unlater;
-      const body = back ? unlaterPatch(r1) : laterPatch(r1);
-      upsertLocal({ ...r1, ...body });
-      toast(back ? 'أُعيد إلى «لم يُراسَل» ✓' : 'نُقل إلى قائمة البحث ✓');
-      again();
-      rest(`listings?id=eq.${r1.id}`, { method: 'PATCH', body, headers: rep })
-        .then(([row]) => upsertLocal(row))
-        .catch((err) => { upsertLocal(r1); toast(`لم يُحفظ: ${errMsg(err)}`, true); again(); });
-      return;
-    }
-    const ms = e.target.closest('[data-sent]');
-    const ap = e.target.closest('[data-approve]');
-    const rj = e.target.closest('[data-reject]');
-    if (!ms && !ap && !rj) return;
-    const id = Number((ms || ap || rj).dataset.sent || (ms || ap || rj).dataset.approve || (ms || ap || rj).dataset.reject);
-    const r = A.byId.get(id);
-    if (!r) return;
-    if (rj && cand && (r.phones || []).length) { excludeListing(r, again); return; }
-    try {
-      let body;
-      if (ms) {
-        const note = r.admin_note || '';
-        body = { admin_note: (isSent(r) ? note.split('\n').filter((l) => !l.includes(SENT)).join('\n').trim()
-          : `${note ? `${note}\n` : ''}${SENT} طُلبت الموافقة ${dayDam()}`) || null };
-      } else body = { status: ap ? 'approved' : 'rejected' };
-      // تنفيذ فوري على الشاشة ثم المزامنة مع الخادم في الخلفية (يُعاد الوضع السابق عند الفشل)
-      const local = { ...r, ...body };
-      upsertLocal(local);
-      toast(ms ? (isSent(local) ? 'سُجّل التواصل ✓ — انتقل إلى «بانتظار الرد»' : 'أُلغيت علامة التواصل') : ap ? 'تم النشر ✓' : (cand ? 'تم الاستبعاد' : 'تم الرفض'));
-      again();
-      rest(`listings?id=eq.${id}`, { method: 'PATCH', body, headers: rep })
-        .then(([row]) => { upsertLocal(row); if (!ms) refreshStats(); })
-        .catch((err) => { upsertLocal(r); toast(`لم يُحفظ: ${errMsg(err)}`, true); again(); });
-    } catch (err) { toast(errMsg(err), true); }
+    } else if (d.unedit) save(r, uneditPatch(r), 'خرجت من «تعديل» ✓');
+    else if (d.unlater) save(r, unlaterPatch(r), 'أُعيد إلى «لم يُراسَل» ✓');
+    else if (d.later) save(r, laterPatch(r), 'نُقل إلى قائمة البحث ✓');
+    else if (d.sent) save(r, isSent(r) ? unsentPatch(r) : sentPatch(r), isSent(r) ? 'أُلغيت علامة التواصل' : 'سُجّل التواصل ✓ — انتقل إلى «بانتظار الرد»');
+    else if (d.approve) save(r, { status: 'approved' }, 'تم النشر ✓');
+    else if ((r.phones || []).length) excludeListing(r, again);
+    else save(r, { status: 'rejected' }, 'تم الاستبعاد');
   };
 }
 
@@ -1862,46 +1819,25 @@ function viewExcluded(el) {
         <div style="min-width:0"><div class="nm"><bdi dir="ltr">${esc(formatPhone(x.phone))}</bdi></div><div class="sub"><span>${esc(x.name || 'بلا بطاقة')}</span>${x.note ? `<span>${esc(x.note)}</span>` : ''}<span>${timeAgo(x.created_at)}</span></div></div>
         <div class="ops">${(x.removed_from || []).length ? `<button class="btn btn-primary" type="button" data-back="${esc(x.phone)}">${I('history', 'sm')}إعادة الرقم لبطاقته</button><button class="btn btn-soft" type="button" data-unex="${esc(x.phone)}">إعادة السماح فقط</button>` : `<button class="btn btn-soft" type="button" data-unex="${esc(x.phone)}">إعادة السماح</button>`}</div></div>`).join('') : '<div class="empty"><p>لا أرقام مستبعدة.</p></div>'}</div>`;
   const dl = $('#ex-dl', el);
-  if (dl) dl.onclick = () => {
-    const q = (v) => { const t = String(v ?? ''); return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-    const csv = '\ufeff' + ['الرقم,اسم البطاقة,ملاحظة,تاريخ الاستبعاد', ...A.excluded.map((x) => [x.phone, x.name, x.note, (x.created_at || '').slice(0, 10)].map(q).join(','))].join('\r\n');
-    download(`excluded-numbers-${dayDam()}.csv`, csv, 'text/csv;charset=utf-8');
-  };
-  // حذف بطاقة بالرقم: بحث بآخر الأرقام ثم «حذف نهائي» يستبعد الرقم ويرفض البطاقة (كما لو حذفها صاحبها)
+  if (dl) dl.onclick = () => saveCsv(`excluded-numbers-${dayDam()}.csv`, [['الرقم', 'اسم البطاقة', 'ملاحظة', 'تاريخ الاستبعاد'],
+    ...A.excluded.map((x) => [x.phone, x.name, x.note, (x.created_at || '').slice(0, 10)])]);
+  // حذف رقم بالبحث عن آخر أرقامه (كما لو حذفه صاحبه)
   const qdIn = $('#qd-q', el), qdOut = $('#qd-res', el);
-  const qdTail = (v) => String(v || '').replace(/\D/g, '').slice(-9);
   qdIn.addEventListener('input', () => {
-    const t = qdTail(qdIn.value);
-    const hits = t.length >= 6 ? A.listings.filter((r) => (r.phones || []).some((p) => qdTail(p).endsWith(t) || t.endsWith(qdTail(p)))).slice(0, 8) : [];
+    const t = phoneKey(toLatinDigits(qdIn.value));
+    const same = (p) => phoneKey(p).endsWith(t) || t.endsWith(phoneKey(p));
+    const hits = t.length >= 6 ? A.listings.filter((r) => (r.phones || []).some(same)).slice(0, 8) : [];
     qdOut.innerHTML = t.length < 6 ? '' : hits.length ? hits.map((r) => `<div class="row"><div style="min-width:0"><div class="nm">${esc(r.name)}</div><div class="sub"><span>${(r.phones || []).map((p) => `<bdi dir="ltr">${esc(formatPhone(p))}</bdi>`).join('، ')}</span>${r.status === 'rejected' ? '<span>محذوفة</span>' : ''}</div></div>
-      <div class="ops">${(r.phones || []).filter((p) => qdTail(p).endsWith(t) || t.endsWith(qdTail(p))).map((p) => `<button class="btn btn-danger" type="button" data-qd="${r.id}" data-ph="${esc(p)}">${I('trash', 'sm')}حذف هذا الرقم</button>`).join('')}</div></div>`).join('') : '<p class="muted">لا بطاقة بهذا الرقم. إن لم تكن موجودة فاستبعده من النموذج أدناه كي لا يُنشر.</p>';
+      <div class="ops">${(r.phones || []).filter(same).map((p) => `<button class="btn btn-danger" type="button" data-qd="${r.id}" data-ph="${esc(p)}">${I('trash', 'sm')}حذف هذا الرقم</button>`).join('')}</div></div>`).join('') : '<p class="muted">لا بطاقة بهذا الرقم. إن لم تكن موجودة فاستبعده من النموذج أدناه كي لا يُنشر.</p>';
   });
-  qdOut.addEventListener('click', async (e) => {
+  qdOut.addEventListener('click', (e) => {
     const b = e.target.closest('[data-qd]');
-    if (!b) return;
-    const r = A.listings.find((x) => x.id === Number(b.dataset.qd));
-    const ph = b.dataset.ph;
-    const left = r ? (r.phones || []).filter((x) => x !== ph).length : 0;
-    if (!r || !(await confirmBox(`حذف الرقم <b dir="ltr">${esc(formatPhone(ph))}</b> نهائياً من «${esc(r.name)}»؟ ${left ? `تبقى البطاقة (فيها ${fmtNum(left)} رقم آخر).` : 'لا رقم آخر فيها فتُحذف البطاقة.'} يمكنك التراجع من القائمة أدناه.`, { ok: 'حذف الرقم', danger: true }))) return;
-    b.disabled = true;
-    try {
-      const { done } = excludePhones([ph], r.name);
-      await done;
-      if (!left) {
-        const [row] = await rest(`listings?id=eq.${r.id}`, { method: 'PATCH', body: { status: 'rejected' }, headers: rep });
-        if (row) upsertLocal(row);
-      }
-      refreshStats();
-      toast(left ? 'حُذف الرقم وبقيت البطاقة ✓' : 'حُذف الرقم والبطاقة ✓');
-      renderNavCounts();
-      if ($('#ex-form', el)) viewExcluded(el);
-    } catch (err) { toast(`لم يكتمل الحذف: ${errMsg(err)}`, true); b.disabled = false; }
+    if (b) phoneAction(b.dataset.ph, 'delete', Number(b.dataset.qd), () => { if ($('#ex-form', el)) viewExcluded(el); });
   });
-  $('#ex-form', el).addEventListener('submit', async (e) => {
+  $('#ex-form', el).addEventListener('submit', (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
     const phones = String(fd.get('phones')).split(/[\n،,;]+/).map((t) => t.trim()).filter(Boolean);
-    const btn = e.target.querySelector('[type=submit]');
     try {
       const { count, done } = excludePhones(phones, String(fd.get('note') || '').trim() || null);
       toast(`استُبعد ${fmtNum(count)} رقم ✓`);
@@ -1909,7 +1845,7 @@ function viewExcluded(el) {
       viewExcluded(el);
       done.then(() => { if (el.isConnected && $('#ex-form', el)) viewExcluded(el); renderNavCounts(); })
         .catch((err) => { toast(`لم يُحفظ الاستبعاد: ${errMsg(err)}`, true); if (el.isConnected) viewExcluded(el); });
-    } catch (err) { toast(errMsg(err), true); btn.disabled = false; }
+    } catch (err) { toast(errMsg(err), true); }
   });
   el.onclick = async (e) => {
     const bk = e.target.closest('[data-back]');
@@ -1948,23 +1884,21 @@ function viewExcluded(el) {
   };
 }
 
-// ─────────────── المرشحون ───────────────
+// ─────────────── الأعداد ولوحة الحملة ───────────────
 
 function hashParam(k) { return new URLSearchParams(location.hash.split('?')[1] || '').get(k); }
 
-/** أعداد الصندوق الموحّد: المرشحون (للمراسلة / بانتظار الرد)، طلبات الانضمام، البلاغات المفتوحة */
+/** أعداد البوابة: المرشحون (cand = للمراسلة todo + بانتظار الرد sent)، ومنهم من أرسله الزوار ولم يُراسَل (req)، والبلاغات المفتوحة (rep) */
 function hubCounts() {
-  const pend = A.listings.filter((r) => r.status === 'pending');
-  const todo = pend.filter((r) => isCand(r) && !isSent(r)).length;
-  const sent = pend.filter((r) => isCand(r) && isSent(r)).length;
-  return { todo, sent, cand: todo + sent, req: pend.filter((r) => !isCand(r)).length, rep: A.reports.filter((r) => r.status === 'open').length };
+  const cands = A.listings.filter(isCand);
+  const todo = cands.filter((r) => !isSent(r));
+  return { cand: cands.length, todo: todo.length, sent: cands.length - todo.length, req: todo.filter((r) => r.source === 'public').length, rep: A.reports.filter((r) => r.status === 'open').length };
 }
 /** الشاشة الافتراضية (منذ 11/12 مجدداً): لوحة حملة «فرسان الفجر وحور السحر» (برنامج مستقل على majid.cfd) مضمّنة بملء الشاشة بلا أزرار.
  *  الإطار يُنشأ مرة واحدة ويبقى محمّلاً في الخلفية (فيعود إليه فوراً)، ونرسل له أعداد مهام الدليل ليعرضها بعد آخر المنتسبين. */
 const FAJR_ADMIN = 'https://majid.cfd/fajr/admin/';
 const FAJR_ORIGIN = 'https://majid.cfd';
-function hubCounts2() { const c = hubCounts(); return { t: 'dalil', todo: c.todo, sent: c.sent, req: c.req, rep: c.rep }; }
-function postFajr() { const f = $('#fj-if'); if (f && f.contentWindow) f.contentWindow.postMessage(hubCounts2(), FAJR_ORIGIN); }
+function postFajr() { const f = $('#fj-if'); if (f && f.contentWindow) f.contentWindow.postMessage({ t: 'dalil', ...hubCounts() }, FAJR_ORIGIN); }
 window.addEventListener('message', (e) => { if (e.origin === FAJR_ORIGIN && e.data && e.data.t === 'ready') postFajr(); });
 function showFajr(on) {
   const w = $('#fj-wrap');
@@ -1974,11 +1908,11 @@ function showFajr(on) {
 }
 function viewFajr(el) { el.innerHTML = ''; showFajr(true); }
 
-// ─────────────── الأرقام الواردة: بوابة واحدة (مرشحون، طلبات انضمام، بلاغات، استيراد) ───────────────
+// ─────────────── الأرقام الواردة: بوابة واحدة (مرشحون، بلاغات، استيراد) ───────────────
 
 function viewCands(el) {
   let tp = hashParam('tab');
-  if (tp === 'req') tp = 'todo';   // الطلبات صارت مرشحين
+  if (tp === 'req') tp = 'todo';   // رابط «طلبات انضمام» في لوحة الحملة: الطلبات صارت مرشحين
   if (['cand', 'rep', 'imp'].includes(tp)) { A.inboxTab = tp; history.replaceState(null, '', '#cands'); }
   else if (['todo', 'sent', 'all', 'later', 'edit'].includes(tp)) { A.inboxTab = 'cand'; A.candTab = tp; history.replaceState(null, '', '#cands'); }
   else if (tp === 'verify') { A.inboxTab = 'cand'; history.replaceState(null, '', '#cands'); setTimeout(verifyQueue, 0); }
@@ -1995,10 +1929,9 @@ function viewCands(el) {
   else if (tab === 'imp') {
     box.innerHTML = '<div class="warnbox" style="margin-bottom:12px">كل ما يُستورد هنا يُضاف «مرشحاً» للمراجعة، ولا يُنشر حتى توافق عليه.</div><div class="panel" style="margin:0"><div id="imp-c"></div></div>';
     csvImportPanel($('#imp-c', box), { forceCand: true, onDone: () => { A.inboxTab = 'cand'; A.candTab = 'todo'; location.hash = 'cands'; } });
-  } else if (tab === 'req') viewPending(box, 'req');
-  else {
-    box.innerHTML = `<div id="cand-box"></div><details class="hub-help"><summary>${I('info', 'sm')}كيف يعمل المرشحون؟</summary><p>المرشحون أرقام للمراجعة فقط، لا تظهر في الدليل. أرسل رسالة الموافقة ثم اضغط «أرسلتُ الرسالة» لينتقل إلى «بانتظار الرد». وحين يرد صاحب الرقم ابحث عنه بجزء من رقمه، واضغط «وافق — انشر».</p></details>`;
-    viewPending($('#cand-box', box), 'cand');
+  } else {
+    box.innerHTML = `<div id="cand-box"></div><details class="hub-help"><summary>${I('info', 'sm')}كيف يعمل المرشحون؟</summary><p>المرشحون أرقام للمراجعة فقط، لا تظهر في الدليل. اضغط «رسالة الموافقة» فيُفتح واتساب وينتقل الرقم وحده إلى «بانتظار الرد». وحين يرد صاحب الرقم ابحث عنه بجزء من رقمه، واضغط «وافق — انشر».</p></details>`;
+    viewPending($('#cand-box', box));
   }
 }
 
@@ -2039,7 +1972,7 @@ async function phoneAction(phone, kind, listingId, after) {
   } catch (err) { toast(`لم يكتمل: ${errMsg(err)}`, true); }
 }
 
-/** رابط ‎#sig من رسالة واتساب وصلتك من رقم صاحب النشاط: بعد تحققك أن المحادثة من الرقم نفسه يُعلَّم البلاغ «مؤكَّداً من واتساب الرقم»
+/** رابط #sig من رسالة واتساب وصلتك من رقم صاحب النشاط: بعد تحققك أن المحادثة من الرقم نفسه يُعلَّم البلاغ «مؤكَّداً من واتساب الرقم»
  *  (admin_confirm_signal، migration 0022؛ يُنشأ إن لم يصل من الرابط) ثم الإجراء المناسب: توثيق، أو فتح التعديل، أو حذف الرقم. */
 async function confirmSignal(dl) {
   const t = A.byId.get(dl.id);
@@ -2131,7 +2064,6 @@ const senderReports = () => A.reports.filter((r) => r.status === 'open' && r.by_
 /** «📍 موقع المحل: lat,lng (دقة ±N م)»: سطر يرسله صاحب الرقم من جواله وهو في المحل (app.js وowner.js)، ويُعتمد بزر */
 const LOC_RE = /📍 موقع المحل: (-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)(?: \(دقة ±(\d+) م\))?/;
 const reportLoc = (r) => { const m = LOC_RE.exec(r.details || ''); return m ? { lat: Number(m[1]), lng: Number(m[2]), acc: m[3] ? Number(m[3]) : null } : null; };
-const inHamaArea = (lat, lng) => lat >= 34.4 && lat <= 35.6 && lng >= 36.2 && lng <= 37.6; // حماة وريفها
 
 function viewReports(el) {
   const tab = A.reportTab;
@@ -2152,10 +2084,10 @@ function viewReports(el) {
         const same = l && l.lat === g.lat && l.lng === g.lng;
         const far = l && l.lat != null && !same ? Math.round(distance(l.lat, l.lng, g.lat, g.lng)) : null;
         return `<div class="ops" style="margin-top:6px">
-          <a class="btn btn-soft" href="https://www.google.com/maps?q=${g.lat},${g.lng}" target="_blank" rel="noopener">${I('map', 'sm')}فتح الموقع</a>
+          <a class="btn btn-soft" href="${coordsUrl(g.lat, g.lng)}" target="_blank" rel="noopener">${I('map', 'sm')}فتح الموقع</a>
           ${l && !same ? `<button class="btn btn-primary" data-setloc="${r.id}">📍 اعتماد الموقع</button>` : ''}
           ${same ? '<span class="muted">✓ هذا موقع البطاقة الآن</span>' : ''}</div>
-          ${!inHamaArea(g.lat, g.lng) ? `<div class="warnbox">${I('alert', 'sm')}الموقع خارج حماة وريفها: ربما لم يكن صاحب الرقم في المحل.</div>` : ''}
+          ${!inHama(g.lat, g.lng) ? `<div class="warnbox">${I('alert', 'sm')}الموقع خارج حماة وريفها: ربما لم يكن صاحب الرقم في المحل.</div>` : ''}
           ${g.acc != null && g.acc > 100 ? `<div class="warnbox">${I('alert', 'sm')}دقة الموقع ضعيفة (±${fmtNum(g.acc)} م).</div>` : ''}
           ${far != null ? `<div class="muted" style="font-size:13.5px">يبعد ${fmtNum(far)} م عن الموقع الحالي للبطاقة.</div>` : ''}`;
       })()}
@@ -2193,7 +2125,7 @@ function viewReports(el) {
       // إن كان في البلاغ موقع لم يُعتمد يُطبَّق معه (كان البلاغ يُغلق ويبقى الموقع معلّقاً)
       const gl = reportLoc(rp);
       const locP = gl && !(l0.lat === gl.lat && l0.lng === gl.lng) ? gl : null;
-      if (!(await confirmBox(`تطبيق هذا التعديل على «${esc(l0.name)}»؟<br>${ed.map(editText).join('<br>')}${locP ? `<br>📍 وموقع المحل على الخريطة${!inHamaArea(locP.lat, locP.lng) ? ' (<b>خارج حماة وريفها</b>)' : ''}` : ''}${rp.by_sender && !rp.confirmed_at ? '<br><b>تنبيه:</b> الطلب من جهاز المرسل ولم يصل تأكيد واتساب من الرقم.' : ''}`, { ok: 'طبّق التعديل' }))) return;
+      if (!(await confirmBox(`تطبيق هذا التعديل على «${esc(l0.name)}»؟<br>${ed.map(editText).join('<br>')}${locP ? `<br>📍 وموقع المحل على الخريطة${!inHama(locP.lat, locP.lng) ? ' (<b>خارج حماة وريفها</b>)' : ''}` : ''}${rp.by_sender && !rp.confirmed_at ? '<br><b>تنبيه:</b> الطلب من جهاز المرسل ولم يصل تأكيد واتساب من الرقم.' : ''}`, { ok: 'طبّق التعديل' }))) return;
       ae.disabled = true;
       try {
         const body = {};
@@ -2206,7 +2138,7 @@ function viewReports(el) {
             body.phones = cur;
           } else body[c.field] = c.to || null;
         }
-        body.admin_note = `${l0.admin_note ? `${l0.admin_note}\n` : ''}✏️ ${dayDam()} اعتُمد تعديل صاحب الرقم (بلاغ #${rp.id}): ${ed.map((c) => `${c.label} «${c.from || '—'}» ← «${c.to || '—'}»`).join('؛ ')}${locP ? `؛ الموقع ${locP.lat},${locP.lng}${l0.lat != null ? ` (القديم ${l0.lat},${l0.lng})` : ''}` : ''}`;
+        Object.assign(body, withNote(l0, `✏️ ${dayDam()} اعتُمد تعديل صاحب الرقم (بلاغ #${rp.id}): ${ed.map((c) => `${c.label} «${c.from || '—'}» ← «${c.to || '—'}»`).join('؛ ')}${locP ? `؛ الموقع ${locP.lat},${locP.lng}${l0.lat != null ? ` (القديم ${l0.lat},${l0.lng})` : ''}` : ''}`));
         if (locP) Object.assign(body, ownerLoc(l0, locP));
         const [row] = await rest(`listings?id=eq.${l0.id}`, { method: 'PATCH', body, headers: rep });
         upsertLocal(row);
@@ -2224,11 +2156,11 @@ function viewReports(el) {
       const g = rp && reportLoc(rp);
       const l0 = rp && A.byId.get(rp.listing_id);
       if (!g || !l0) return;
-      if (!(await confirmBox(`اعتماد هذا الموقع لـ«${esc(l0.name)}» على الخريطة؟${rp.by_sender ? '<br><b>تنبيه:</b> الطلب من جهاز المرسل لا صاحب الرقم.' : ''}${!inHamaArea(g.lat, g.lng) ? '<br><b>تنبيه:</b> الموقع خارج حماة وريفها.' : ''}`, { ok: 'اعتمد الموقع' }))) return;
+      if (!(await confirmBox(`اعتماد هذا الموقع لـ«${esc(l0.name)}» على الخريطة؟${rp.by_sender ? '<br><b>تنبيه:</b> الطلب من جهاز المرسل لا صاحب الرقم.' : ''}${!inHama(g.lat, g.lng) ? '<br><b>تنبيه:</b> الموقع خارج حماة وريفها.' : ''}`, { ok: 'اعتمد الموقع' }))) return;
       sl.disabled = true;
       try {
-        const note = `${l0.admin_note ? `${l0.admin_note}\n` : ''}📍 ${dayDam()} موقع من صاحب الرقم (بلاغ #${rp.id}${g.acc != null ? `، دقة ±${g.acc} م` : ''})${l0.lat != null ? `؛ القديم ${l0.lat},${l0.lng}` : ''}`;
-        const [row] = await rest(`listings?id=eq.${l0.id}`, { method: 'PATCH', body: { ...ownerLoc(l0, g), admin_note: note }, headers: rep });
+        const note = `📍 ${dayDam()} موقع من صاحب الرقم (بلاغ #${rp.id}${g.acc != null ? `، دقة ±${g.acc} م` : ''})${l0.lat != null ? `؛ القديم ${l0.lat},${l0.lng}` : ''}`;
+        const [row] = await rest(`listings?id=eq.${l0.id}`, { method: 'PATCH', body: { ...ownerLoc(l0, g), ...withNote(l0, note) }, headers: rep });
         upsertLocal(row);
         toast('اعتُمد الموقع ✓ — أغلق البلاغ بـ«تمت المعالجة» إن انتهى');
         viewReports(el);
@@ -2310,9 +2242,8 @@ function sortedAll(sort) {
   return rows;
 }
 
-function filtered() {
-  const f = A.f;
-  const rows = f.q.trim() ? (ensureIndex(), A.index).search(f.q).results.map((c) => c._row) : sortedAll(f.sort);
+function filtered(f = A.f) {
+  const rows = f.q.trim() ? searchRows(f.q) : sortedAll(f.sort);
   return rows.filter((r) => {
     if (f.status !== 'all' && r.status !== f.status) return false;
     if (f.cat && r.category_id !== Number(f.cat)) return false;
@@ -2335,7 +2266,7 @@ function viewListings(el) {
   $('#new-listing').onclick = () => editListing(null);
   const f = A.f;
   el.innerHTML = `<div class="toolbar filters">
-      <input class="input grow" id="f-q" type="search" placeholder="ابحث بالاسم أو الرقم أو العنوان…" value="${esc(f.q)}">
+      <input class="input grow" id="f-q" type="search" placeholder="ابحث بالاسم أو الهاتف أو العنوان أو #رقم البطاقة…" value="${esc(f.q)}">
       <select class="input" id="f-status"><option value="all">كل الحالات</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${f.status === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
       <select class="input" id="f-cat"><option value="">كل التصنيفات</option>${A.cats.map((c) => `<option value="${c.id}"${String(f.cat) === String(c.id) ? ' selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</select>
       <select class="input" id="f-area"><option value="">كل الأحياء</option><option value="__none"${f.area === '__none' ? ' selected' : ''}>بلا حي</option>${A.areas.map((a) => `<option${f.area === a.name ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
@@ -2351,10 +2282,12 @@ function viewListings(el) {
     const pages = Math.max(1, Math.ceil(rows.length / PAGE));
     A.page = Math.min(A.page, pages - 1);
     const slice = rows.slice(A.page * PAGE, A.page * PAGE + PAGE);
+    const others = !rows.length && A.f.status !== 'all' ? filtered({ ...A.f, status: 'all' }).length : 0;
     $('#rows').innerHTML = `<p class="muted" style="margin:0 0 10px;font-size:14px">${fmtNum(rows.length)} نتيجة <button class="btn btn-ghost" style="min-height:30px;padding:0 8px" id="sel-all">تحديد الكل في الصفحة</button></p>
-      <div class="rows">${slice.map((r) => listingRow(r)).join('') || '<div class="empty"><p>لا نتائج.</p></div>'}</div>
+      <div class="rows">${slice.map((r) => listingRow(r)).join('') || `<div class="empty"><p>لا نتائج.</p>${others ? `<button class="btn btn-soft" type="button" id="f-others">${fmtNum(others)} في الحالات الأخرى (قيد المراجعة، مخفي…)</button>` : ''}</div>`}</div>
       ${pages > 1 ? `<div class="pager"><button class="btn btn-soft" id="pg-prev" ${A.page === 0 ? 'disabled' : ''}>السابق</button><span>${fmtNum(A.page + 1)} / ${fmtNum(pages)}</span><button class="btn btn-soft" id="pg-next" ${A.page >= pages - 1 ? 'disabled' : ''}>التالي</button></div>` : ''}`;
     $('#sel-all').onclick = () => { slice.forEach((r) => A.selected.add(r.id)); draw(); };
+    if (others) $('#f-others').onclick = () => { $('#f-status').value = 'all'; onF(); };
     if ($('#pg-prev')) { $('#pg-prev').onclick = () => { A.page--; draw(); window.scrollTo(0, 0); }; $('#pg-next').onclick = () => { A.page++; draw(); window.scrollTo(0, 0); }; }
     drawBulk();
   };
@@ -2371,8 +2304,7 @@ function viewListings(el) {
     const bulkPatch = async (body, msg) => {
       try {
         const rows = await rest(`listings?id=in.(${ids.join(',')})`, { method: 'PATCH', body, headers: rep });
-        rows.forEach((r) => { const i = A.listings.findIndex((x) => x.id === r.id); if (i > -1) A.listings[i] = r; });
-        indexListings();
+        upsertMany(rows);
         A.selected.clear();
         toast(msg);
         refreshStats();
@@ -2387,8 +2319,7 @@ function viewListings(el) {
       if (!(await confirmBox(`حذف ${fmtNum(ids.length)} نشاطاً نهائياً؟ لا يمكن التراجع (يمكنك بدلاً من ذلك إخفاؤها).`, { ok: 'حذف نهائي', danger: true }))) return;
       try {
         await rest(`listings?id=in.(${ids.join(',')})`, { method: 'DELETE' });
-        A.listings = A.listings.filter((r) => !A.selected.has(r.id));
-        indexListings();
+        removeMany(ids);
         A.selected.clear();
         toast('تم الحذف');
         refreshStats();
@@ -2415,7 +2346,6 @@ function viewListings(el) {
   draw();
 }
 
-// تعديل نشاط
 /** إضافة رقم مباشرة من نتيجة بحث فارغة (زر «إضافة الرقم مباشرة»): مرشح بلا اسم يُكمَل بعدها؛ والرقم الموجود يفتح بطاقته بدل أن يتكرر */
 async function quickAddPhone(phone) {
   const dup = A.listings.find((x) => x.status !== 'rejected' && (x.phones || []).includes(phone));
@@ -2430,10 +2360,25 @@ async function quickAddPhone(phone) {
   } catch (er) { toast(errMsg(er), true); }
 }
 
+async function deleteListing(id) {
+  const r = A.byId.get(id);
+  if (!r || !(await confirmBox(`حذف «${esc(r.name)}» نهائياً؟ يمكنك بدلاً من ذلك تغيير حالته إلى «مخفي».`, { ok: 'حذف نهائي', danger: true }))) return;
+  try {
+    await rest(`listings?id=eq.${id}`, { method: 'DELETE' });
+    removeMany([id]);
+    closeSheet();
+    toast('تم الحذف');
+    refreshStats();
+    route();
+  } catch (err) { toast(errMsg(err), true); }
+}
+
 function editListing(id, preset = {}) {
   const r = id ? A.byId.get(id) : { name: '', category_id: null, phones: [], tags: [], status: 'pending', featured: false, verified: false, no_whatsapp: false, ...preset };
   if (!r) return;
   const phones = (r.phones && r.phones.length ? r.phones : ['']);
+  const [hrs, hrsX = ''] = ((A.settings.hours || {})[id] || '').split(';'); // «09:00-21:00;5» أو «24»
+  const [hrsO = '', hrsC = ''] = hrs === '24' ? [] : hrs.split('-');
   const body = `<form class="form" id="edit-form" novalidate>
     ${id ? '' : `<div class="field full" style="margin-bottom:10px"><span>📋 الصق نص الإعلان <em>(يستخرج الاسم والأرقام والعنوان)</em></span><textarea class="input" id="paste-ad" rows="3" placeholder="الصق هنا نص الإعلان من فيسبوك أو واتساب"></textarea><button class="btn btn-soft" type="button" id="paste-go" style="justify-self:start;margin-top:6px">استخراج</button></div>`}
     <div class="form-grid two">
@@ -2454,10 +2399,10 @@ function editListing(id, preset = {}) {
       <label class="field full"><span>ملاحظة إدارية <em>(لا تظهر للزوار)</em></span><textarea class="input" name="admin_note" style="min-height:64px">${esc(r.admin_note || '')}</textarea></label>
       <div class="field full"><span>🕘 ساعات العمل <em>(تظهر «مفتوح الآن» للزوار)</em></span>
         <div class="form-grid two">
-          <label class="field"><span>يفتح</span><input class="input" type="time" name="hrs_o" value="${esc(((A.settings.hours || {})[r.id] || '').split(';')[0].split('-')[0] === '24' ? '' : ((A.settings.hours || {})[r.id] || '').split(';')[0].split('-')[0] || '')}"></label>
-          <label class="field"><span>يغلق</span><input class="input" type="time" name="hrs_c" value="${esc(((A.settings.hours || {})[r.id] || '').split(';')[0].split('-')[1] || '')}"></label>
-          <label class="field"><span>يوم العطلة</span><select class="input" name="hrs_x">${[['', 'لا عطلة'], ['5', 'الجمعة'], ['0', 'الأحد'], ['6', 'السبت'], ['1', 'الاثنين'], ['2', 'الثلاثاء'], ['3', 'الأربعاء'], ['4', 'الخميس']].map(([v, t]) => `<option value="${v}"${((A.settings.hours || {})[r.id] || '').split(';')[1] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
-          <label class="check" style="align-self:end"><input type="checkbox" name="hrs_24" ${((A.settings.hours || {})[r.id] || '').startsWith('24') ? 'checked' : ''}><span>24 ساعة</span></label>
+          <label class="field"><span>يفتح</span><input class="input" type="time" name="hrs_o" value="${esc(hrsO)}"></label>
+          <label class="field"><span>يغلق</span><input class="input" type="time" name="hrs_c" value="${esc(hrsC)}"></label>
+          <label class="field"><span>يوم العطلة</span><select class="input" name="hrs_x">${[['', 'لا عطلة'], ['5', 'الجمعة'], ['0', 'الأحد'], ['6', 'السبت'], ['1', 'الاثنين'], ['2', 'الثلاثاء'], ['3', 'الأربعاء'], ['4', 'الخميس']].map(([v, t]) => `<option value="${v}"${hrsX === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+          <label class="check" style="align-self:end"><input type="checkbox" name="hrs_24" ${hrs === '24' ? 'checked' : ''}><span>24 ساعة</span></label>
         </div></div>
       <div class="toggles full">
         <label><input type="checkbox" name="featured" ${r.featured ? 'checked' : ''}>${I('star', 'sm')}مميّز</label>
@@ -2477,18 +2422,10 @@ function editListing(id, preset = {}) {
   const form = sh.querySelector('#edit-form');
   const pasteGo = sh.querySelector('#paste-go');
   if (pasteGo) pasteGo.onclick = () => {
-    const txt = toLatinDigits(sh.querySelector('#paste-ad').value || '');
-    const found = [...new Set((txt.match(/\+?\d[\d ]{7,}\d/g) || []).map((x) => normalizePhone(x)).filter((x) => /^0(9\d{8}|1\d{8})$/.test(x)))];
-    const lines = txt.split(/\n+/).map((l) => l.replace(/[\p{Extended_Pictographic}\uFE0F*_~#]/gu, '').trim()).filter(Boolean);
-    const fe = form.elements;
-    if (!fe.name.value) {
-      const nm = lines.find((l) => l.length >= 3 && l.length <= 80 && !/\d{7,}/.test(l) && !/^(العنوان|للتواصل|للطلب|اتصل)/.test(l));
-      if (nm) fe.name.value = nm.replace(/^(افتتاح|مرحبا|أهلاً وسهلاً)[^\u0600-\u06FF]*/,'').slice(0, 160);
-    }
-    const ad = lines.find((l) => /^(العنوان|عنواننا|الموقع)\s*[:：-]/.test(l) || /العنوان/.test(l) && l.length < 140);
-    if (ad && !fe.address.value) fe.address.value = ad.replace(/^.*?العنوان[^:：]*[:：-]?\s*/, '').slice(0, 400);
-    if (found.length) { sh.querySelector('#phones').innerHTML = found.map((x) => phoneInput(x)).join(''); }
-    toast(found.length ? `استُخرج ${found.length} رقم ✓ راجع الاسم والعنوان` : 'لم أجد رقماً في النص', !found.length);
+    const ad = parseAd(sh.querySelector('#paste-ad').value);
+    for (const k of ['name', 'address', 'category_id', 'website', 'map_url']) if (!form.elements[k].value && ad[k]) form.elements[k].value = ad[k];
+    if (ad.phones.length) sh.querySelector('#phones').innerHTML = ad.phones.map((x) => phoneInput(x)).join('');
+    toast(ad.phones.length ? `استُخرج ${fmtNum(ad.phones.length)} رقم ✓ راجع الاسم والعنوان` : 'لم أجد رقماً في النص', !ad.phones.length);
   };
   sh.querySelector('#add-phone').onclick = () => sh.querySelector('#phones').insertAdjacentHTML('beforeend', phoneInput(''));
   sh.querySelector('#phones').onclick = (e) => { const b = e.target.closest('[data-rm]'); if (b) b.closest('.ph').remove(); };
@@ -2524,10 +2461,7 @@ function editListing(id, preset = {}) {
     }).catch(() => {});
     const exb = sh.querySelector('#excl-btn');
     if (exb) exb.onclick = () => excludeListing(r, () => { closeSheet(); route(); });
-    sh.querySelector('#del-btn').onclick = async () => {
-      if (!(await confirmBox(`حذف «${esc(r.name)}» نهائياً؟ يمكنك بدلاً من ذلك تغيير حالته إلى «مخفي».`, { ok: 'حذف نهائي', danger: true }))) return;
-      try { await rest(`listings?id=eq.${id}`, { method: 'DELETE' }); removeLocal(id); closeSheet(); toast('تم الحذف'); refreshStats(); route(); } catch (err) { toast(errMsg(err), true); }
-    };
+    sh.querySelector('#del-btn').onclick = () => deleteListing(id);
     // F6: الدمج يفتح نافذة أخرى، فننبّه قبل ضياع التعديلات غير المحفوظة
     const snap = () => JSON.stringify([[...new FormData(form)], $$('.ph input', form).map((i) => i.value)]);
     const initial = snap();
@@ -2536,7 +2470,7 @@ function editListing(id, preset = {}) {
       mergeDialog(id);
     };
   }
-  const openedAt = id ? (A.byId.get(id) || {}).updated_at : null;
+  const openedAt = r.updated_at;
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(form);
@@ -2585,7 +2519,7 @@ function editListing(id, preset = {}) {
     const btn = form.querySelector('[type=submit]');
     btn.disabled = true;
     try {
-      if (id && openedAt && !form.dataset.staleOk) {
+      if (id && !form.dataset.staleOk) {
         const [now] = await rest(`listings?id=eq.${id}&select=*`);
         if (now && now.updated_at !== openedAt) {
           upsertLocal(now);
@@ -2651,7 +2585,7 @@ function auditItem(l) {
   return `<li><div><b>${esc(who)}</b> ${act} ${l.listing_id ? `<a href="#" data-edit="${l.listing_id}" style="color:var(--brand);font-weight:700">${esc(l.listing_name || '#' + l.listing_id)}</a>` : esc(l.listing_name || '')}</div><div class="when">${fmtDate(l.created_at)}</div>${chg ? `<div class="chg">${chg}</div>` : ''}</li>`;
 }
 
-/** يدمج drop في keep (الأرقام والمعلومات الناقصة)، ينقل بلاغاته إلى keep ثم يحذفه */
+/** يدمج drop في keep (الأرقام والمعلومات الناقصة)، ينقل بلاغاته إلى keep ثم يُخفيه */
 async function mergeRows(keep, drop) {
   const body = {
     phones: [...new Set([...(keep.phones || []), ...(drop.phones || [])])],
@@ -2707,7 +2641,7 @@ function mergeDialog(keepId) {
     const q = sh.querySelector('#m-q').value.trim();
     const cur = A.byId.get(keepId) || keep;
     const sameP = A.listings.filter((x) => x.id !== keepId && (x.phones || []).some((p) => (cur.phones || []).includes(p)));
-    const res = q ? (ensureIndex(), A.index).search(q).results.map((c) => c._row).filter((x) => x.id !== keepId).slice(0, 10) : sameP;
+    const res = q ? searchRows(q).filter((x) => x.id !== keepId).slice(0, 10) : sameP;
     sh.querySelector('#m-list').innerHTML = res.map((x) => `<button type="button" data-m="${x.id}">${esc(x.name)} <small>#${x.id} · ${esc(catName(x.category_id))} · ${(x.phones || []).join(' / ')}</small></button>`).join('') || '<p class="muted">اكتب للبحث.</p>';
   };
   sh.querySelector('#m-q').addEventListener('input', draw);
@@ -2743,8 +2677,8 @@ async function saveDupOk(list) {
 }
 
 // ─────────────── اقتراح الحي من العنوان ───────────────
-/** كلمات قبل اسم الحي تجعله اسم مكان آخر لا الحي («طريق مصياف»، «مجمع شيزر»، «جامع المناخ»…) */
-const AREA_NOT_AFTER = new Set(['طريق', 'اوتوستراد', 'مجمع', 'جامع', 'مسجد', 'مطعم', 'مؤسسه', 'مدرسه', 'مشفى', 'فندق', 'كراج', 'كراجات', 'لجنه', 'اعمار', 'جوار', 'تدقيق', 'حرش', 'صيدليه', 'مخبز', 'فرن', 'كليه', 'مصايف', 'باتجاه', 'عام', 'الرئيسي', 'ضاحيه']);
+/** كلمات (بصيغة normalize) قبل اسم الحي تجعله اسم مكان آخر لا الحي («طريق مصياف»، «مجمع شيزر»، «جامع المناخ»…) */
+const AREA_NOT_AFTER = new Set(['طريق', 'اوتوستراد', 'مجمع', 'جامع', 'مسجد', 'مطعم', 'موسسه', 'مدرسه', 'مشفي', 'فندق', 'كراج', 'كراجات', 'لجنه', 'اعمار', 'جوار', 'تدقيق', 'حرش', 'صيدليه', 'مخبز', 'فرن', 'كليه', 'مصايف', 'باتجاه', 'عام', 'ضاحيه']);
 let areaKeysCache = null;
 function areaKeys() {
   const sig = (A.areas || []).map((a) => a.name).join('|');
@@ -3004,17 +2938,19 @@ const CSV_COLS = [
   ['ملاحظة إدارية', (r) => r.admin_note || ''],
 ];
 
-function toCsv(rows) {
-  const q = (v) => {
-    let s = String(v ?? '');
-    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+/** صفوف (مصفوفات قيم) ← نص CSV يفتحه Excel بالعربية؛ الخلية التي تبدأ بـ= + - @ تُحصَّن فلا تُنفَّذ معادلة */
+function csvText(rows) {
+  const cell = (v) => {
+    const t = String(v ?? '').replace(/^(?=[=+\-@\t\r])/, "'");
+    return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
   };
-  return '﻿' + [CSV_COLS.map((c) => c[0]).join(','), ...rows.map((r) => CSV_COLS.map(([, f]) => q(f(r))).join(','))].join('\r\n');
+  return '\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n');
 }
+const saveCsv = (name, rows) => download(name, csvText(rows), 'text/csv;charset=utf-8');
+const cardsCsv = (rows) => [CSV_COLS.map(([h]) => h), ...rows.map((r) => CSV_COLS.map(([, f]) => f(r)))];
 
 function parseCsv(text) {
-  text = text.replace(/^﻿/, '');
+  text = text.replace(/^\ufeff/, '');
   const rows = [];
   let row = [];
   let cell = '';
@@ -3221,7 +3157,7 @@ ${missing.length ? `ملفات لم تُجلب: ${missing.join('، ')}\n` : ''}$
 3) ملفات site/ نسخة احتياطية للواجهة إن تعذّر الوصول إلى GitHub.
 4) المسبحة: من tasbih.json إلى جداول المخطط tasbih بالترتيب names، ثم weeks وtotals وrenamed وsimilar_ok وfb_base، ثم counter وsettings.
 
-تنبيه: الملف غير مشفّر ويحوي أرقاماً وملاحظات إدارية وروابط أصحاب الأرقام؛ لا تتركه في مكان عام.
+تنبيه: الملف غير مشفّر ويحوي أرقاماً وملاحظات إدارية؛ لا تتركه في مكان عام.
 `;
   const all = [
     { name: 'README.txt', data: enc.encode(readme), compress: true },
@@ -3238,15 +3174,15 @@ function viewIO(el) {
   el.innerHTML = `<div class="panel" style="margin-top:0"><h2>${I('download')}نسخة كاملة: البيانات والبرنامج</h2>
       <p class="muted" style="margin-top:0">ملف ZIP واحد يُحفظ على جوالك: كل جداول القاعدة (البطاقات والبلاغات والأرقام المستبعدة وسجل روابط أصحاب الأرقام بلا رموزها والإعدادات والإحصاءات وسجل التعديلات) وبيانات المسبحة مع كل ملفات الدليل والإدارة كما هي على الموقع الآن وشرح للاسترجاع. لا يحوي كلمات المرور. الملف غير مشفّر فلا تتركه في مكان عام.</p>
       <div class="toolbar" style="margin:0"><button class="btn btn-primary" id="ex-full">${I('download', 'sm')}تنزيل النسخة الكاملة (ZIP)</button></div>
-      <p class="muted" id="ex-full-st" style="margin:8px 0 0">${age === null ? 'لم تؤخذ نسخة من هذا الجهاز بعد.' : `آخر نسخة من هذا الجهاز قبل ${fmtNum(age)} يوماً.`}</p></div>
+      <p class="muted" id="ex-full-st" style="margin:8px 0 0">${age === null ? 'لم تؤخذ نسخة من هذا الجهاز بعد.' : age ? `آخر نسخة من هذا الجهاز قبل ${fmtNum(age)} يوماً.` : 'أُخذت نسخة من هذا الجهاز اليوم ✓'}</p></div>
     <div class="panel"><h2>${I('download')}تصدير نسخة احتياطية</h2>
       <p class="muted" style="margin-top:0">احفظ نسخة من كل البيانات بشكل دوري. ملف CSV يفتح في Excel، وملف JSON نسخة كاملة دقيقة.</p>
       <div class="toolbar" style="margin:0"><button class="btn btn-primary" id="ex-csv">${I('download', 'sm')}تصدير CSV (${fmtNum(A.listings.length)})</button><button class="btn btn-soft" id="ex-csv-pub">CSV المنشور فقط</button><button class="btn btn-soft" id="ex-json">نسخة JSON كاملة</button></div></div>
     <div class="panel"><h2>${I('upload')}استيراد من ملف CSV</h2>
-      <p class="muted" style="margin-top:0">يقبل ملف التصدير من هذه اللوحة، أو ملف النسخة الاحتياطية من الدليل القديم. الأنشطة التي لها «المعرف» نفسه تُحدَّث، والجديدة تُضاف.</p>
+      <p class="muted" style="margin-top:0">يقبل ملف التصدير من هذه اللوحة، أو ملف مرشحين. الأنشطة التي لها «المعرف» نفسه تُحدَّث أعمدتها الموجودة في الملف وحدها، والجديدة تُضاف.</p>
       <div id="imp-host"></div></div>`;
-  $('#ex-csv').onclick = () => { download(`dalil-hama-${stamp}.csv`, toCsv(A.listings), 'text/csv;charset=utf-8'); markBackup(); };
-  $('#ex-csv-pub').onclick = () => { download(`dalil-hama-published-${stamp}.csv`, toCsv(A.listings.filter((r) => r.status === 'approved')), 'text/csv;charset=utf-8'); };
+  $('#ex-csv').onclick = () => { saveCsv(`dalil-hama-${stamp}.csv`, cardsCsv(A.listings)); markBackup(); };
+  $('#ex-csv-pub').onclick = () => saveCsv(`dalil-hama-published-${stamp}.csv`, cardsCsv(A.listings.filter((r) => r.status === 'approved')));
   $('#ex-json').onclick = () => { download(`dalil-hama-${stamp}.json`, JSON.stringify({ exported_at: new Date().toISOString(), categories: A.cats, areas: A.areas, settings: A.settings, listings: A.listings }, null, 1), 'application/json'); markBackup(); };
   $('#ex-full').onclick = async (e) => {
     const btn = e.currentTarget;
@@ -3268,6 +3204,32 @@ function viewIO(el) {
   csvImportPanel($('#imp-host'), { onDone: () => viewIO(el) });
 }
 
+/** صف CSV ← حقول بطاقة. يُقرأ ما له عمود في الملف وحده: ملف ناقص الأعمدة لا يمحو بيانات البطاقات التي يحدّثها */
+function csvCard(r, catByName) {
+  const o = { name: (r['الاسم'] || '').replace(/\s+/g, ' ').trim() };
+  const set = (field, cols, f = (v) => v || null) => {
+    const vals = cols.filter((c) => c in r).map((c) => r[c]);
+    if (vals.length) o[field] = f(vals.filter(Boolean).join('/'));
+  };
+  set('phones', ['الأرقام', 'الرقم', 'جوال إضافي', 'أرقام إضافية'], (v) => [...new Set(v.split(/[/،,;|]/).map(normalizePhone).filter(Boolean))]);
+  set('area', ['الحي']);
+  set('address', ['العنوان']);
+  set('map_url', ['رابط الخريطة', 'الرابط'], (v) => safeUrl(v) || null);
+  set('website', ['الموقع الإلكتروني', 'موقع إلكتروني'], (v) => safeUrl(v) || null);
+  set('description', ['نبذة']);
+  set('tags', ['وسوم'], (v) => v.split(/[،,]/).map((t) => t.trim()).filter(Boolean));
+  set('whatsapp', ['واتساب'], (v) => normalizePhone(v) || null);
+  set('featured', ['مميز'], (v) => v === 'نعم');
+  set('verified', ['موثق'], (v) => v === 'نعم');
+  set('status', ['الحالة'], (v) => (STATUS[v] ? v : (Object.entries(STATUS).find(([, t]) => t === v) || ['approved'])[0]));
+  set('admin_note', ['ملاحظة إدارية']);
+  const cat = catByName.get(normalize(r['التصنيف'] || ''));
+  if (cat) o.category_id = cat;
+  const [la, ln] = [Number(r['خط العرض']), Number(r['خط الطول'])];
+  if (la && ln) { o.lat = la; o.lng = ln; }
+  return o;
+}
+
 // استيراد CSV إلى host: من «استيراد وتصدير» ومن شاشة المرشحين (forceCand: كل الجديد يدخل «مرشحاً» بلا خيار)
 function csvImportPanel(host, { forceCand = false, onDone } = {}) {
   host.innerHTML = `<label class="drop"><input type="file" accept=".csv,text/csv,text/plain" hidden><b>اسحب الملف هنا أو اضغط للاختيار</b><br><span class="muted">CSV بترميز UTF-8${forceCand ? ' — أعمدة: الاسم، الرقم (أو الأرقام)، التصنيف، العنوان، الحي، ملاحظة إدارية' : ''}</span></label><div class="imp-prev"></div>`;
@@ -3276,93 +3238,51 @@ function csvImportPanel(host, { forceCand = false, onDone } = {}) {
     const rows = parseCsv(await file.text());
     const catByName = new Map(A.cats.map((c) => [normalize(c.name), c.id]));
     const other = A.cats.find((c) => c.name === 'أخرى');
-    const mapped = rows.map((r) => {
-      const old = 'الرقم' in r;
-      const phones = [r['الأرقام'], r['الرقم'], r['جوال إضافي'], r['أرقام إضافية']].filter(Boolean).join('/').split(/[/،,;|]/).map(normalizePhone).filter(Boolean);
-      const id = Number(r['المعرف']) || null;
-      if (old && id && A.byId.has(id)) return null;
-      const st0 = r['الحالة'];
-      const o = {
-        name: (r['الاسم'] || '').replace(/\s+/g, ' ').trim(),
-        category_id: catByName.get(normalize(r['التصنيف'] || '')) || (other && other.id) || null,
-        phones: [...new Set(phones)],
-        ...('الحي' in r ? { area: r['الحي'] || null } : {}),
-        address: r['العنوان'] || null,
-        map_url: safeUrl(old ? r['الرابط'] : r['رابط الخريطة']) || null,
-        website: safeUrl(old ? r['موقع إلكتروني'] : r['الموقع الإلكتروني']) || null,
-        status: STATUS[st0] ? st0 : (Object.entries(STATUS).find(([, v]) => v === st0) || ['approved'])[0],
-        source: 'import',
-      };
-      if (!old) {
-        const la = Number(r['خط العرض']);
-        const ln = Number(r['خط الطول']);
-        if (la && ln) { o.lat = la; o.lng = ln; }
-        o.description = r['نبذة'] || null;
-        o.tags = (r['وسوم'] || '').split(/[،,]/).map((t) => t.trim()).filter(Boolean);
-        o.whatsapp = normalizePhone(r['واتساب']) || null;
-        o.featured = r['مميز'] === 'نعم';
-        o.verified = r['موثق'] === 'نعم';
-      } else {
-        const m = parseMap(`${o.map_url || ''} ${o.address || ''}`);
-        if (m.lat !== null) { o.lat = +m.lat.toFixed(6); o.lng = +m.lng.toFixed(6); }
+    const updates = [];
+    const added = [];
+    let exCount = 0;
+    let oldCount = 0;
+    for (const r of rows) {
+      const o = csvCard(r, catByName);
+      if (o.name.length < 2) continue;
+      // الأرقام المستبعدة نهائياً لا تُستورد أبداً (لا إضافة ولا تحديث)
+      if ((o.phones || []).some((p) => A.exSet.has(p))) { exCount++; continue; }
+      const id = Number(r['المعرف']);
+      if (A.byId.has(id)) {
+        if ('الرقم' in r) oldCount++; else updates.push({ id, ...o }); // ملف الدليل القديم (عموده «الرقم») لا يُحدِّث البيانات المنظّفة
+        continue;
       }
-      // ملاحظة إدارية لا تظهر للزوار (مثل مصدر الرقم)، تُقرأ فقط إن وُجد عمودها حتى تتطابق مفاتيح الدفعة
-      if ('ملاحظة إدارية' in r || 'المصدر' in r) {
-        o.admin_note = [r['ملاحظة إدارية'], r['المصدر'] && `المصدر: ${r['المصدر']}`].filter(Boolean).join('\n').slice(0, 2000) || null;
-      }
-      if (id) o.id = id;
-      if (old) o._old = true;
-      if (!catByName.has(normalize(r['التصنيف'] || '')) && id && A.byId.has(id)) delete o.category_id;
-      return o;
-    }).filter((o) => o && o.name.length >= 2);
-    const skipped = rows.filter((r) => 'الرقم' in r && A.byId.has(Number(r['المعرف']))).length;
-    const updates = mapped.filter((o) => o.id && A.byId.has(o.id));
-    let inserts = mapped.filter((o) => !(o.id && A.byId.has(o.id)));
-    // الأرقام المستبعدة نهائياً لا تُستورد أبداً (لا إضافة ولا تحديث)
-    const exBlocked = (o) => (o.phones || []).some((p) => A.exSet.has(p));
-    const exCount = inserts.filter(exBlocked).length + updates.filter(exBlocked).length;
-    inserts = inserts.filter((o) => !exBlocked(o));
-    for (let i = updates.length - 1; i >= 0; i--) if (exBlocked(updates[i])) updates.splice(i, 1);
+      const m = o.lat ? o : parseMap(`${o.map_url || ''} ${o.address || ''}`);
+      const note = [o.admin_note, r['المصدر'] && `المصدر: ${r['المصدر']}`].filter(Boolean).join('\n') || null;
+      added.push({ category_id: (other && other.id) || null, phones: [], tags: [], area: null, address: null, map_url: null, website: null, description: null, whatsapp: null,
+        featured: false, verified: false, status: 'approved', source: 'import', ...o, lat: m.lat === null ? null : +m.lat.toFixed(6), lng: m.lat === null ? null : +m.lng.toFixed(6), admin_note: note });
+    }
     // الجديد الذي يحمل رقماً موجوداً مسبقاً (منشوراً أو معلّقاً أو مخفياً) يُتجاهل افتراضياً
     const have = new Set(A.listings.filter((x) => x.status !== 'rejected').flatMap((x) => x.phones || []));
-    const dupIns = inserts.filter((o) => (o.phones || []).some((p) => have.has(p)));
-    const badCats = [...new Set(rows.map((r) => (r['التصنيف'] || '').trim()).filter((c) => c && !catByName.has(normalize(c))))];
-    $('.imp-prev', host).innerHTML = `<div class="warnbox mt">${I('info', 'sm')}الملف يحتوي ${fmtNum(mapped.length + skipped)} نشاطاً: ${fmtNum(updates.length)} للتحديث و${fmtNum(inserts.length)} جديد${exCount ? `، وتُجاهل ${fmtNum(exCount)} رقمها في «الأرقام المستبعدة»` : ''}${skipped ? `، و${fmtNum(skipped)} موجود مسبقاً في الدليل سيُتجاهل (ملف الدليل القديم لا يُحدِّث البيانات المنظّفة)` : ''}.</div>
+    const dupIns = new Set(added.filter((o) => o.phones.some((p) => have.has(p))));
+    const badCats = [...new Set(rows.map((r) => r['التصنيف'] || '').filter((c) => c && !catByName.has(normalize(c))))];
+    $('.imp-prev', host).innerHTML = `<div class="warnbox mt">${I('info', 'sm')}الملف يحتوي ${fmtNum(updates.length + added.length)} نشاطاً: ${fmtNum(updates.length)} للتحديث و${fmtNum(added.length)} جديد${exCount ? `، وتُجاهل ${fmtNum(exCount)} رقمها في «الأرقام المستبعدة»` : ''}${oldCount ? `، و${fmtNum(oldCount)} من ملف الدليل القديم موجود مسبقاً سيُتجاهل` : ''}.</div>
       ${forceCand ? '<p class="muted" style="margin:8px 0 0">سيُضاف الجدد كـ«مرشحين» للمراجعة، ولا يُنشرون حتى توافق عليهم.</p>' : `<label class="toggles mt" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="imp-cand"${rows.some((r) => 'الحالة' in r) ? '' : ' checked'}> استيرادهم كـ«مرشحين» للمراجعة (لا يُنشرون حتى توافق عليهم)</label>`}
       ${badCats.length ? `<div class="warnbox mt">${I('alert', 'sm')}تصنيفات غير معروفة ستدخل في «أخرى»: ${esc(badCats.slice(0, 8).join('، '))}</div>` : ''}
-      ${dupIns.length ? `<label class="toggles mt" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="imp-skipdup" checked> تجاهل ${fmtNum(dupIns.length)} جديداً رقمه موجود مسبقاً في الدليل</label>` : ''}
+      ${dupIns.size ? `<label class="toggles mt" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="imp-skipdup" checked> تجاهل ${fmtNum(dupIns.size)} جديداً رقمه موجود مسبقاً في الدليل</label>` : ''}
       <div class="toolbar mt"><button class="btn btn-primary" id="do-import">${I('upload', 'sm')}تنفيذ الاستيراد</button></div>`;
     $('#do-import', host).onclick = async (e) => {
       e.target.disabled = true;
       e.target.textContent = 'جارٍ الاستيراد…';
+      const on = (id) => !!$(id, host)?.checked;
+      const fresh = added.filter((o) => !(on('#imp-skipdup') && dupIns.has(o))).map((o) => (forceCand || on('#imp-cand') ? { ...o, status: 'pending' } : o));
       try {
-        if ($('#imp-skipdup', host) && $('#imp-skipdup', host).checked) inserts = inserts.filter((o) => !dupIns.includes(o));
-        if (forceCand || ($('#imp-cand', host) && $('#imp-cand', host).checked)) inserts.forEach((o) => { o.status = 'pending'; o.source = 'import'; });
+        // PostgREST يطلب المفاتيح نفسها في كل صفوف الدفعة: يُجمع التحديث بحسب حقوله
         const groups = new Map();
-        for (const o of updates) {
-          const k = Object.keys(o).sort().join(',');
-          if (!groups.has(k)) groups.set(k, []);
-          groups.get(k).push(o);
-        }
-        for (const batch of groups.values()) {
-          for (let i = 0; i < batch.length; i += 400) {
-            await rest('listings?on_conflict=id', { method: 'POST', body: batch.slice(i, i + 400), headers: { Prefer: 'resolution=merge-duplicates,return=minimal' } });
-          }
-        }
-        const withId = inserts.filter((o) => o._old && o.id).map(({ _old, ...o }) => ({ tags: [], lat: null, lng: null, ...o }));
-        const noId = inserts.filter((o) => !(o._old && o.id)).map(({ id, _old, ...o }) => ({ tags: [], lat: null, lng: null, ...o }));
-        for (const fresh of [withId, noId]) {
-          if (!fresh.length) continue;
-          const keys = [...new Set(fresh.flatMap((o) => Object.keys(o)))];
-          const norm = fresh.map((o) => Object.fromEntries(keys.map((k) => [k, o[k] ?? (k === 'tags' || k === 'phones' ? [] : (k === 'featured' || k === 'verified' ? false : null))])));
-          for (let i = 0; i < norm.length; i += 400) {
-            await rest('listings', { method: 'POST', body: norm.slice(i, i + 400), headers: { Prefer: 'return=minimal' } });
-          }
-        }
+        for (const o of updates) { const k = Object.keys(o).join(); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(o); }
+        const send = async (path, list, prefer) => {
+          for (let i = 0; i < list.length; i += 400) await rest(path, { method: 'POST', body: list.slice(i, i + 400), headers: { Prefer: prefer } });
+        };
+        for (const g of groups.values()) await send('listings?on_conflict=id', g, 'resolution=merge-duplicates,return=minimal');
+        await send('listings', fresh, 'return=minimal');
         toast('تم الاستيراد ✓');
-        A.listings = await fetchPages('listings?select=*&order=id.asc');
-        indexListings();
-        refreshStats();
+        await loadAll(A.listings);
+        renderNavCounts();
         if (onDone) onDone();
       } catch (err) {
         toast(errMsg(err), true);
@@ -3403,12 +3323,12 @@ const TS_MEDAL = ['🥇', '🥈', '🥉'];
 const TS_INSTALL = 'sudo dalil-hama-site update; curl -fsSL https://raw.githubusercontent.com/majid-apps/dalil-hama-site/main/dalil-hama/deploy/server/dalil-hama-site -o /tmp/dalil-hama-site && sudo bash /tmp/dalil-hama-site install-db';
 const TS_FB_KEYS = ['nameOwners', 'allTimeTotals', 'allTimeManualTotals', 'leaderboard', 'weeklyManualAdditions', 'totalCount', 'similarityExceptions'];
 const tsDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('ar-SY-u-nu-latn', { day: 'numeric', month: 'long', timeZone: 'UTC' });
-const tsShift = (d, days) => new Date(Date.parse(`${d}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+/** يوم + عدد أيام (YYYY-MM-DD) */
+const dayShift = (d, days) => new Date(Date.parse(`${d}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
 /** عدد من حقل كتابة: يقبل الأرقام الهندية والفواصل؛ null إن لم يكن فيه رقم */
 const tsNum = (v) => { const t = toLatinDigits(v).replace(/[^\d]/g, ''); const n = Number(t); return t && Number.isSafeInteger(n) ? n : null; };
 const tsMissing = (e) => e && e.status === 404 && e.body && e.body.code === 'PGRST202';
 
-/** مجموعات الأسماء المتشابهة التي لم تُعلَّم «أشخاص مختلفون» */
 /** سبب الشك في اسم (أو '' إن بدا سليماً): لاتيني، أرقام، رموز، تكرار، قصير، كلمة من حرف */
 function tsSuspect(name) {
   const n = String(name || '').trim();
@@ -3422,6 +3342,7 @@ function tsSuspect(name) {
   return '';
 }
 
+/** مجموعات الأسماء المتشابهة التي لم تُعلَّم «أشخاص مختلفون» */
 function tsSimilar(d) {
   const by = new Map();
   for (const x of d.names) {
@@ -3472,7 +3393,7 @@ async function tsLoad() {
 
 /** شريط التحديد والحذف الجماعي */
 function tsSelBarHtml() {
-  if (!TS.selMode) return `<button class="btn btn-soft" type="button" id="ts-selon">${I('check', 'sm')}تحديد وحذف ونقل</button><button class="btn btn-soft" type="button" id="ts-new">➕ اسم جديد</button>`;
+  if (!TS.selMode) return `<button class="btn btn-soft" type="button" id="ts-selon">${I('check', 'sm')}تحديد وحذف ونقل</button>`;
   const zero = TS.d.names.filter((n) => !n.all && !n.week).length;
   return `<button class="btn btn-danger" type="button" id="ts-seldel" ${TS.sel.size ? '' : 'disabled'}>${I('trash', 'sm')}حذف المحدد (${fmtNum(TS.sel.size)})</button>
     <button class="btn btn-soft" type="button" id="ts-selzero">تحديد من لم يسبّح (${fmtNum(zero)})</button>
@@ -3481,12 +3402,12 @@ function tsSelBarHtml() {
     <button class="btn btn-ghost" type="button" id="ts-seloff">إنهاء</button>`;
 }
 
-/** الأسماء المطابقة للبحث الحالي (للتحديد) */
-function tsVisibleNames() {
-  const d = TS.d;
+/** الأسماء المطابقة للبحث في التبويب الحالي بترتيبها: [{ x, rank }] */
+function tsList() {
   const words = normalize(TS.q).split(' ').filter(Boolean);
-  const base = TS.tab === 'week' ? d.names.filter((x) => x.week > 0) : d.names;
-  return base.filter((x) => !words.length || words.every((w) => normalize(x.name).includes(w))).slice(0, TS.show).map((x) => x.name);
+  const base = TS.tab === 'week' ? TS.d.names.filter((x) => x.week > 0)
+    : [...TS.d.names].sort((a, b) => b.all - a.all || (a.name < b.name ? -1 : 1));
+  return base.map((x, i) => ({ x, rank: i + 1 })).filter(({ x }) => words.every((w) => normalize(x.name).includes(w)));
 }
 
 /** أوامر غرفة التحكم */
@@ -3559,7 +3480,7 @@ function tsNewSheet() {
   };
 }
 
-async function tsDeleteSelected(w) {
+async function tsDeleteSelected() {
   const names = [...TS.sel].filter((n) => TS.d.names.some((x) => x.name === n));
   if (!names.length) return;
   const sum = TS.d.names.filter((x) => TS.sel.has(x.name)).reduce((a, x) => a + x.all, 0);
@@ -3574,11 +3495,7 @@ async function tsDeleteSelected(w) {
 }
 
 function tsRowsHtml() {
-  const d = TS.d;
-  const words = normalize(TS.q).split(' ').filter(Boolean);
-  const base = TS.tab === 'week' ? d.names.filter((x) => x.week > 0)
-    : [...d.names].sort((a, b) => b.all - a.all || (a.name < b.name ? -1 : 1));
-  const list = base.map((x, i) => ({ x, rank: i + 1 })).filter(({ x }) => !words.length || words.every((w) => normalize(x.name).includes(w)));
+  const list = tsList();
   if (!list.length) return `<div class="empty" style="padding:24px 8px"><p>${TS.q ? 'لا اسم يطابق البحث.' : TS.tab === 'week' ? 'لا تسبيح في هذا الأسبوع بعد.' : 'لا أسماء بعد.'}</p></div>`;
   return list.slice(0, TS.show).map(({ x, rank }) => `<div class="row" data-tn="${esc(x.name)}" role="button" tabindex="0" style="cursor:pointer${TS.sel.has(x.name) ? ';background:var(--brand-soft)' : ''}">
       ${TS.selMode ? `<input type="checkbox" ${TS.sel.has(x.name) ? 'checked' : ''} tabindex="-1" style="width:22px;height:22px;flex:none;pointer-events:none" aria-label="تحديد">` : ''}
@@ -3667,7 +3584,7 @@ function renderTasbih(el) {
         <label class="field"><span>حدّ الإضافة اليدوية لكل اسم في الأسبوع</span><input class="input" name="manual_week" inputmode="numeric" dir="ltr" value="${esc(st.manual_week ?? '')}" required></label>
         <label class="field"><span>أقصى تسبيح بالضغط لكل اسم في اليوم <em>(يمنع العدّ الآلي)</em></span><input class="input" name="taps_day" inputmode="numeric" dir="ltr" value="${esc(st.taps_day ?? '')}" required></label>
         <div class="full"><button class="btn btn-primary">حفظ الحدود</button></div></form></div>
-    ${isAwf ? `    <div class="panel"><h2>☁️ Firebase (نسخة احتياطية)</h2>
+    ${isAwf ? `<div class="panel"><h2>☁️ Firebase (نسخة احتياطية)</h2>
       <p class="muted" style="margin:-6px 0 10px;font-size:13.5px">السيرفر يرسل إلى Firebase كل 10 دقائق ما يُسبَّح هنا، ويأخذ منه ما تكتبه النسخ القديمة من التطبيق، بلا تكرار.</p>
       ${tsFbHtml(d.fb)}
       <p class="muted" style="margin:12px 0 10px;font-size:13.5px">الاستيراد من ملف لم يعد لازماً للأرقام؛ يفيد فقط لربط أسماء النسخ القديمة بجوالات أصحابها. في لوحة <bdi>Firebase</bdi> افتح <bdi>Realtime Database</bdi> ثم القائمة ⋮ ثم <bdi>Export JSON</bdi>، واختر الملف هنا. يُضاف ما لم تأخذه المزامنة بعد فقط.</p>
@@ -3675,10 +3592,10 @@ function renderTasbih(el) {
       <button class="btn btn-soft" type="button" id="ts-imp">${I('upload', 'sm')}اختيار ملف JSON</button>
       ${imp ? `<div class="warnbox mt">${I('check', 'sm')}<span>آخر استيراد (${esc(imp.file)}): ${fmtNum(imp.r.names_new)} اسماً جديداً، و${fmtNum(imp.r.all_added)} في الإجماليات، و${fmtNum(imp.r.week_added)} في هذا الأسبوع، و${fmtNum(imp.r.total_added)} في العدّاد العام.</span></div>` : ''}</div>` : ''}
     <div class="toolbar mt"><button class="btn btn-soft" type="button" id="ts-csv">${I('download', 'sm')}تحميل الأسماء (CSV)</button><button class="btn btn-ghost" type="button" id="ts-reload">${I('refresh', 'sm')}تحديث</button></div>
-    <div class="toolbar mt"><button class="btn btn-soft" type="button" id="ts-award">🏆 قائمة التكريم (نسخ)</button><button class="btn btn-soft" type="button" id="ts-bulk">${I('upload', 'sm')}إضافة جماعية</button></div>
   </div>`;
   const w = $('#ts', el);
   const rows = $('#ts-rows', w);
+  const redraw = () => { $('#ts-selbar', w).innerHTML = tsSelBarHtml(); rows.innerHTML = tsRowsHtml(); };
   const ms = $('#ts-ms', w);
   if (ms) ms.onchange = () => tsMosque(ms.value);
   $('#ts-q', w).addEventListener('input', (e) => { TS.q = e.target.value; TS.show = TS_STEP; rows.innerHTML = tsRowsHtml(); });
@@ -3689,29 +3606,26 @@ function renderTasbih(el) {
     if (t.dataset.ms) return tsMosque(t.dataset.ms);
     if (t.id === 'ts-total') return tsTotalSheet();
     if (t.id === 'ts-reload') return tsLoad();
-    if (t.id === 'ts-selon') { TS.selMode = true; TS.sel.clear(); $('#ts-selbar', w).innerHTML = tsSelBarHtml(); rows.innerHTML = tsRowsHtml(); return; }
-    if (t.id === 'ts-seloff') { TS.selMode = false; TS.sel.clear(); $('#ts-selbar', w).innerHTML = tsSelBarHtml(); rows.innerHTML = tsRowsHtml(); return; }
-    if (t.id === 'ts-selzero') { TS.d.names.filter((n) => !n.all && !n.week).forEach((n) => TS.sel.add(n.name)); $('#ts-selbar', w).innerHTML = tsSelBarHtml(); rows.innerHTML = tsRowsHtml(); return; }
-    if (t.id === 'ts-selvis') { tsVisibleNames().forEach((n) => TS.sel.add(n)); $('#ts-selbar', w).innerHTML = tsSelBarHtml(); rows.innerHTML = tsRowsHtml(); return; }
-    if (t.id === 'ts-seldel') return tsDeleteSelected(w);
+    if (t.id === 'ts-selon') { TS.selMode = true; TS.sel.clear(); return redraw(); }
+    if (t.id === 'ts-seloff') { TS.selMode = false; TS.sel.clear(); return redraw(); }
+    if (t.id === 'ts-selzero') { TS.d.names.filter((n) => !n.all && !n.week).forEach((n) => TS.sel.add(n.name)); return redraw(); }
+    if (t.id === 'ts-selvis') { tsList().slice(0, TS.show).forEach(({ x }) => TS.sel.add(x.name)); return redraw(); }
+    if (t.id === 'ts-seldel') return tsDeleteSelected();
     if (t.id === 'ts-selsus') { TS.selMode = true; TS.sel = new Set(TS.d.names.filter((x) => tsSuspect(x.name)).map((x) => x.name)); TS.tab = 'all'; TS.show = Math.max(TS.show, TS.sel.size); renderTasbih($('#content')); return $('#ts-selbar')?.scrollIntoView({ block: 'center' }); }
     if (t.dataset.cmd) return tsCommand(t.dataset.cmd, w);
     if (t.id === 'ts-selmove') return tsTransferSheet([...TS.sel]);
-    if (t.id === 'ts-new') return tsNewSheet();
     if (TS.selMode && t.dataset.tn) {
-      TS.sel.has(t.dataset.tn) ? TS.sel.delete(t.dataset.tn) : TS.sel.add(t.dataset.tn);
-      $('#ts-selbar', w).innerHTML = tsSelBarHtml(); rows.innerHTML = tsRowsHtml(); return;
+      if (!TS.sel.delete(t.dataset.tn)) TS.sel.add(t.dataset.tn);
+      return redraw();
     }
     if (t.id === 'ts-more') { TS.show += TS_STEP; rows.innerHTML = tsRowsHtml(); return; }
     if (t.id === 'ts-imp') return $('#ts-file', w).click();
     if (t.id === 'ts-csv') return tsCsv();
-    if (t.id === 'ts-award') return tsAwardSheet();
-    if (t.id === 'ts-bulk') return tsBulkSheet();
     if (t.dataset.tn) return tsNameSheet(t.dataset.tn);
     if (t.dataset.tstab) { TS.tab = t.dataset.tstab; TS.show = TS_STEP; $$('[data-tstab]', w).forEach((b) => b.setAttribute('aria-pressed', String(b === t))); rows.innerHTML = tsRowsHtml(); return; }
     if (t.dataset.wk !== undefined || t.dataset.wkgo) {
       const step = Number(t.dataset.wk);
-      TS.week = t.dataset.wkgo ? (t.dataset.wkgo === d.current.start ? null : t.dataset.wkgo) : step ? tsShift(d.week.start, step) : null;
+      TS.week = t.dataset.wkgo ? (t.dataset.wkgo === d.current.start ? null : t.dataset.wkgo) : step ? dayShift(d.week.start, step) : null;
       if (TS.week && TS.week >= d.current.start) TS.week = null;
       $$('[data-wk]', w).forEach((b) => { b.disabled = true; });
       return tsLoad();
@@ -3952,7 +3866,7 @@ function tsBulkSheet() {
     let bad = 0;
     toLatinDigits(e.target.t.value).split('\n').forEach((l) => {
       l = l.trim(); if (!l) return;
-      const m = l.match(/^(.+?)[\s:,،\-]+([\d,]+)\s*$/);
+      const m = l.match(/^(.+?)[\s:,،-]+([\d,]+)\s*$/);
       const nm = m && m[1].trim().replace(/\s+/g, ' ');
       const v = m ? Number(m[2].replace(/,/g, '')) : 0;
       if (!nm || !(v > 0)) { bad++; return; }
@@ -3981,11 +3895,9 @@ function tsBulkSheet() {
 
 function tsCsv() {
   const d = TS.d;
-  const q = (v) => { const t = String(v ?? ''); return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-  const rows = [...d.names].sort((a, b) => b.week - a.week || b.all - a.all);
-  const csv = '\ufeff' + [`الاسم,الأسبوع ${d.week.start},منه يدوي,الإجمالي,منه يدوي,آخر تسبيح,مربوط بجوال`,
-    ...rows.map((x) => [x.name, x.week, x.week_manual, x.all, x.all_manual, x.last ? new Date(x.last).toLocaleString('sv-SE', { timeZone: 'Asia/Damascus' }).slice(0, 16) : '', x.bound ? 'نعم' : 'لا'].map(q).join(','))].join('\r\n');
-  download(`tasbih-${d.mosque || 'awf'}-${d.week.start}.csv`, csv, 'text/csv;charset=utf-8');
+  saveCsv(`tasbih-${d.mosque || 'awf'}-${d.week.start}.csv`, [['الاسم', `الأسبوع ${d.week.start}`, 'منه يدوي', 'الإجمالي', 'منه يدوي', 'آخر تسبيح', 'مربوط بجوال'],
+    ...[...d.names].sort((a, b) => b.week - a.week || b.all - a.all)
+      .map((x) => [x.name, x.week, x.week_manual, x.all, x.all_manual, x.last ? new Date(x.last).toLocaleString('sv-SE', { timeZone: 'Asia/Damascus' }).slice(0, 16) : '', x.bound ? 'نعم' : 'لا'])]);
 }
 
 // ─────────────── الإعدادات ───────────────
@@ -3994,17 +3906,16 @@ function viewSettings(el) {
   const c = A.settings.contact || {};
   const an = A.settings.announcement || {};
   const em = A.settings.emergency || [];
-  const owner = A.me.role === 'owner';
   const duty = A.settings.duty || {};
   el.innerHTML = `
     <div class="panel" style="margin-top:0"><h2>${I('megaphone')}إعلان أعلى الصفحة</h2>
       <form class="form" id="s-an"><div class="toggles"><label><input type="checkbox" name="active" ${an.active ? 'checked' : ''}>إظهار الإعلان</label></div>
         <label class="field"><span>نص الإعلان</span><textarea class="input" name="text" maxlength="300">${esc(an.text || '')}</textarea></label>
         <label class="field"><span>رابط <em>(اختياري)</em></span><input class="input" name="link" dir="ltr" value="${esc(an.link || '')}"></label>
-        <button class="btn btn-primary" ${owner ? '' : 'disabled'}>حفظ</button></form></div>
+        <button class="btn btn-primary">حفظ</button></form></div>
     <div class="panel"><h2>${I('phone')}أرقام الطوارئ في الصفحة الرئيسية</h2>
       <form class="form" id="s-em"><div id="em-rows" class="form">${em.map((e) => emRow(e)).join('')}</div>
-        <div class="toolbar"><button class="btn btn-ghost" type="button" id="em-add">${I('plus', 'sm')}رقم</button><button class="btn btn-primary" ${owner ? '' : 'disabled'}>حفظ</button></div></form></div>
+        <div class="toolbar"><button class="btn btn-ghost" type="button" id="em-add">${I('plus', 'sm')}رقم</button><button class="btn btn-primary">حفظ</button></div></form></div>
     <div class="panel"><h2>${I('pin')}الصيدليات المناوبة</h2>
       <form class="form" id="s-duty">
         <p class="muted" style="margin:0">اختر صيدليات المناوبة وتاريخ بدايتها ونهايتها، فتظهر للزوار في أعلى الرئيسية وفي صفحة الصيدليات، وتختفي وحدها بعد آخر يوم.</p>
@@ -4017,12 +3928,12 @@ function viewSettings(el) {
         ${Object.keys(duty.days || {}).length ? `<p class="muted" style="margin:0">📅 أيام مجدولة: ${Object.entries(duty.days).sort().map(([k, v]) => `${esc(k.slice(5).replace('-', '/'))} (${fmtNum(v.length)})`).join('، ')}. احفظ كل يوم أو مدى بصيدلياته فيتبدّل العرض وحده.</p>` : ''}
         <div class="field"><span>الصيدليات المناوبة</span><div id="duty-chosen"></div>
           <input class="input" id="duty-q" placeholder="ابحث باسم الصيدلية أو رقمها لإضافتها" autocomplete="off"><div id="duty-res"></div></div>
-        <div class="toolbar"><button class="btn btn-primary" ${owner ? '' : 'disabled'}>حفظ</button><button class="btn btn-ghost" type="button" id="duty-off" ${owner ? '' : 'disabled'}>إيقاف العرض</button></div></form></div>
+        <div class="toolbar"><button class="btn btn-primary">حفظ</button><button class="btn btn-ghost" type="button" id="duty-off">إيقاف العرض</button></div></form></div>
     <div class="panel"><h2>${I('flag')}«الرقم خطأ» من رسالة الزائر</h2>
       <form class="form" id="s-flag">
         <p class="muted" style="margin:0">من يصله واتساب من الدليل بالخطأ يضغط «الرقم خطأ»: يصلك بلاغ فوراً في «البلاغات». عند التفعيل يُخفى الرقم عن الزوار مؤقتاً (حتى 7 أيام) ولو كان رقم البطاقة الوحيد، إلى أن تحذفه أو تؤكده. ولا يُخفى رقم أكّدتَ صحته خلال 30 يوماً.</p>
         <div class="toggles"><label><input type="checkbox" name="hold" ${(A.settings.flag || {}).hold === false ? '' : 'checked'}>إخفاء الرقم مؤقتاً عند طلب حذفه</label></div>
-        <button class="btn btn-primary" ${owner ? '' : 'disabled'}>حفظ</button></form></div>
+        <button class="btn btn-primary">حفظ</button></form></div>
     <div class="panel"><h2>${I('wa')}وسائل التواصل مع الدليل</h2>
       <form class="form-grid two" id="s-ct">
         <label class="field"><span>واتساب (دولي بدون +)</span><input class="input" name="whatsapp" dir="ltr" value="${esc(c.whatsapp || '')}"></label>
@@ -4033,7 +3944,7 @@ function viewSettings(el) {
         <label class="field full"><span>مجموعة فيسبوك (رابط)</span><input class="input" name="fbgroup" dir="ltr" value="${esc(c.fbgroup || '')}" placeholder="https://www.facebook.com/groups/…"></label>
         <label class="field full"><span>قناة واتساب (رابط)</span><input class="input" name="wachannel" dir="ltr" value="${esc(c.wachannel || '')}" placeholder="https://whatsapp.com/channel/…"></label>
         <label class="field full"><span>UpScrolled (رابط)</span><input class="input" name="upscrolled" dir="ltr" value="${esc(c.upscrolled || '')}" placeholder="https://upscrolled.com/@…"></label>
-        <div class="full"><button class="btn btn-primary" ${owner ? '' : 'disabled'}>حفظ</button></div></form></div>
+        <div class="full"><button class="btn btn-primary">حفظ</button></div></form></div>
     <div class="panel"><h2>${I('settings')}تغيير كلمة المرور</h2>
       <form class="form-grid two" id="s-pw"><label class="field"><span>كلمة المرور الجديدة (8 أحرف على الأقل)</span>${pwInput('name="password" minlength="8" required autocomplete="new-password"')}</label>
         <div class="field" style="align-self:end"><button class="btn btn-primary">تحديث</button></div></form></div>
@@ -4060,8 +3971,7 @@ function viewSettings(el) {
   dutyDraw();
   $('#duty-q').oninput = (e) => {
     const q = e.target.value.trim();
-    ensureIndex();
-    const rows = q ? A.index.search(q).results.map((x) => x._row).filter((r) => r.status === 'approved' && !dutyIds.includes(r.id)).slice(0, 8) : [];
+    const rows = q ? searchRows(q).filter((r) => r.status === 'approved' && !dutyIds.includes(r.id)).slice(0, 8) : [];
     $('#duty-res').innerHTML = rows.length ? `<div class="pick-list">${rows.map((r) => `<button type="button" data-duty-add="${r.id}">${esc(r.name)}<small>${esc(catName(r.category_id))}${r.area ? ' · ' + esc(r.area) : ''}</small></button>`).join('')}</div>` : '';
   };
   $('#s-duty').onclick = (e) => {
@@ -4080,20 +3990,14 @@ function viewSettings(el) {
     try { host = link ? new URL(link).hostname.replace(/^(www|m)\./, '') : ''; } catch { /* ignore */ }
     if (rawLink && !['chat.whatsapp.com', 'wa.me', 'whatsapp.com', 'facebook.com', 'fb.com', 'fb.me'].includes(host)) return toast('الرابط يجب أن يكون لمجموعة واتساب أو صفحة فيسبوك', true);
     if (!dutyIds.length && !link) return toast('اختر صيدلية واحدة على الأقل، أو ضع رابط الجدول، أو اضغط «إيقاف العرض»', true);
-    const now = new Date();
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const today = dayDam();
     const from = fd.get('from') || today;
     const to = fd.get('to') || from;
     if (to < from) return toast('تاريخ النهاية قبل البداية', true);
     // كل يوم في المدى يُحفظ بصيدلياته في days فيتبدّل العرض وحده يومياً؛ الأيام الماضية تُحذف
     const days = {};
     for (const [k, v] of Object.entries((A.settings.duty || duty).days || {})) if (k >= today) days[k] = v;
-    if (dutyIds.length) {
-      const dt = new Date(`${from}T12:00:00`);
-      for (let i = 0; i < 31 && `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}` <= to; i++, dt.setDate(dt.getDate() + 1)) {
-        days[`${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`] = dutyIds;
-      }
-    }
+    if (dutyIds.length) for (let i = 0, d = from; d <= to && i < 31; d = dayShift(from, ++i)) days[d] = dutyIds;
     saveSetting('duty', { from, to, ids: dutyIds, note: fd.get('note').trim(), link, days });
   };
   $('#duty-off').onclick = () => { dutyIds = []; dutyDraw(); $('#s-duty [name=link]').value = ''; saveSetting('duty', { ids: [], link: '', days: {} }); };
@@ -4151,14 +4055,7 @@ async function renderBioPanel(prefill = '') {
     btn.disabled = true;
     try {
       const key = await bio.key(); // البصمة أولاً ما دامت ضغطة الزر حديثة (بعض المتصفحات ترفضها بعد انتظار الشبكة)
-      let id;
-      try {
-        id = await request('/rest/v1/rpc/admin_login_hint', { method: 'POST', body: { p_password: pw } });
-      } catch (err) {
-        if (/too_many_attempts/.test(err.message || '')) throw new ApiError('محاولات كثيرة خاطئة. انتظر 15 دقيقة ثم أعد المحاولة.', 429);
-        throw err;
-      }
-      if (!id) throw new ApiError('كلمة المرور غير صحيحة.', 400);
+      await auth.check(pw);
       await bio.seal(key, pw);
       toast('تم تفعيل الدخول بالبصمة ✓');
       renderBioPanel();
@@ -4175,7 +4072,7 @@ function emRow(e) {
 
 // ─────────────── عام ───────────────
 
-document.addEventListener('click', async (e) => {
+document.addEventListener('click', (e) => {
   if (!A.me) return;
   const own = e.target.closest('[data-tok]');
   if (own) registerOwnerLink(Number(own.dataset.owner), own.dataset.ph, own.dataset.tok);
@@ -4184,13 +4081,7 @@ document.addEventListener('click', async (e) => {
   const mg = e.target.closest('[data-mergerow]');
   if (mg) { e.preventDefault(); mergeDialog(Number(mg.dataset.mergerow)); return; }
   const dl = e.target.closest('[data-delrow]');
-  if (dl) {
-    e.preventDefault();
-    const id = Number(dl.dataset.delrow);
-    const r = A.byId.get(id);
-    if (!r || !(await confirmBox(`حذف «${esc(r.name)}» نهائياً؟ يمكنك بدلاً من ذلك تغيير حالته إلى «مخفي».`, { ok: 'حذف نهائي', danger: true }))) return;
-    try { await rest(`listings?id=eq.${id}`, { method: 'DELETE' }); removeLocal(id); toast('تم الحذف'); refreshStats(); route(); } catch (err) { toast(errMsg(err), true); }
-  }
+  if (dl) { e.preventDefault(); deleteListing(Number(dl.dataset.delrow)); }
 });
 
 start();
