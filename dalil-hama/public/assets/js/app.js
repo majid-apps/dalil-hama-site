@@ -51,10 +51,10 @@ const waMsg = (it, ph = '') => {
 // sessionStorage قد يُمنع (تصفح خاص أو إعدادات المتصفح): لا يُعطّل نموذج الإبلاغ ولا تسجيل عامل الخدمة
 const ssGet = (k) => { try { return sessionStorage.getItem(k); } catch { return null; } };
 const ssSet = (k, v) => { try { if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch { /* ignore */ } };
-// أزرار الرئيسية السريعة: [رقم التصنيف، النص، آخر يوم يظهر فيه (اختياري، بتوقيت دمشق)].
+// أزرار الرئيسية السريعة: [رقم التصنيف، النص].
 // بالرقم لا بالاسم: إعادة تسمية التصنيف من الإدارة لا تُخفي الزر (اختفى «موبايلات» هكذا).
 const QUICK = [
-  [100, 'اليوم الوطني الطبي', '2026-12-08'], [4, 'صيدليات'], [2, 'أطباء'], [1, 'مشافي'], [3, 'أسنان'],
+  [4, 'صيدليات'], [2, 'أطباء'], [1, 'مشافي'], [3, 'أسنان'],
   [5, 'مخابر'], [7, 'مطاعم'], [10, 'سوبرماركت'], [9, 'أفران وحلويات'],
   [15, 'موبايلات'], [21, 'حلاقة وتجميل'], [22, 'صيانة سيارات'], [39, 'معاهد'],
   [95, 'بطاريات كسر وخردة'],
@@ -73,6 +73,8 @@ const NEAR_KINDS = [
   { k: 'gas', ic: '🔥', n: 'معتمد غاز', cats: [111], re: /(?:معتمد|مركز|موزع|توزيع|وكيل)\s+(?:ال)?غاز(?:\s|$)|غاز\s+منزلي|جر[ةه]\s+غاز|اسطوانات?\s+غاز/ },
   { k: 'bread', ic: '🍞', n: 'فرن خبز', cats: [], re: /(?:^|[\s(\-—–،,])(?:ال)?(?:فرن|افران|أفران|مخبز|مخابز|خبز)(?=$|[\s)\-—–،,])/, reCats: [9, 7, 10, 20] },
 ];
+// وسوم وظيفية للإدارة لا تُعرض للزائر (ومثلها في search.js وneighbors.js)
+const FN_TAG = /^(?:موقع|لائحة|قائمة|بلا)-|^(?:مثبت|مكرر)$/;
 // موقع مقدَّر من معلم في العنوان (وسم موقع-تقريبي): تُذكر كلمة «تقريباً» بجانب المسافة
 const distText = (it, d) => fmtDistance(d) + ((it.t || []).includes('موقع-تقريبي') ? ' تقريباً' : '');
 const nearKind = (k) => NEAR_KINDS.find((x) => x.k === k) || null;
@@ -88,7 +90,7 @@ const state = {
   // نواحي حماة: counts/areaCounts للمدينة وحدها، وruralCounts/ruralAreaCounts للريف، وall* للاثنين معاً
   city: [], rural: [], hasRural: false, ruralNames: new Set(), ruralCounts: new Map(), ruralAreaCounts: new Map(), allCounts: new Map(), allAreaCounts: new Map(),
   index: new SearchIndex(), favs: new Set(store.get('dh:favs', [])), recs: new Set(store.get('dh:recs', [])), recent: store.get('dh:recent', []),
-  geo: store.get('dh:geo', null), list: [], terms: [], shown: 0, viewKey: '', loaded: false,
+  geo: store.get('dh:geo', null), list: [], terms: [], shown: 0, viewKey: '', loaded: false, fresh: false,   // fresh: انتهت أول مزامنة (نجحت أو فشلت)
   installEvt: null, viewed: new Set(), lastLogged: '', indexReady: false, dataGen: 0,
 };
 
@@ -203,6 +205,9 @@ async function loadData() {
     } else {
       $('#view').innerHTML = `<div class="empty"><div class="big">📡</div><h3>تعذّر الاتصال</h3><p>تحقق من اتصالك بالإنترنت ثم حاول مجدداً.</p><div class="row"><button class="btn btn-primary" type="button" data-act="reload">${I('refresh', 'sm')}إعادة المحاولة</button></div></div>`;
     }
+  } finally {
+    state.fresh = true;
+    refreshItem();
   }
 }
 
@@ -304,6 +309,8 @@ const scopeOf = (mode) => (mode === 'rural' ? 'rural' : mode === 'search' || mod
 const catCountsOf = (mode) => (mode === 'rural' ? state.ruralCounts : mode === 'search' ? state.counts : state.allCounts);
 const areaCountsOf = (mode) => (mode === 'rural' ? state.ruralAreaCounts : mode === 'search' ? state.areaCounts : state.allAreaCounts);
 const catHref = (id, rural) => `/?${rural ? 'v=rural&' : ''}c=${id}`;
+/** «حي القصور»، لكن «شارع ابن رشد» و«المنطقة الصناعية» بلا كلمة «حي» */
+const areaTitle = (name) => (/^(?:شارع|طريق|ساحة|سوق|طلعة|حارة|ضاحية|المنطقة|الصناعة)\s/.test(name) ? name : `حي ${name}`);
 const areaHref = (name) => `/?${state.ruralNames.has(name) ? 'v=rural&' : ''}a=${encodeURIComponent(name)}`;
 
 function sosHtml(list, inList = false) {
@@ -475,7 +482,6 @@ function card(it, terms = []) {
           <div class="meta">${(() => { const o = openStatus(it); return o ? `<span class="open-st ${o.open ? 'on' : 'off'}">${o.open ? '🟢' : '🔴'} ${esc(o.text)}</span>` : ''; })()}${cat ? `<span>${esc(cat.n)}</span>` : ''}${it.a ? `<span>${esc(it.a)}</span>` : ''}${d !== null ? `<span class="dist">${distText(it, d)}</span>` : ''}</div>
           ${it.p && it.p.length ? `<div class="phones">${it.p.slice(0, 2).map((x) => `<bdi dir="ltr">${esc(formatPhone(x))}</bdi>`).join('<i aria-hidden="true">·</i>')}</div>` : ''}
           ${it.d ? `<div class="addr">${esc(it.d)}</div>` : ''}
-          ${it.e && cat && cat.n === 'اليوم الوطني الطبي' ? `<div class="addr">🗓 ${esc(it.e)}</div>` : ''}
         </div>
       </a>
       <button class="fav" type="button" data-act="fav" aria-pressed="${state.favs.has(it.i)}" aria-label="المفضلة">${I('heart')}</button>
@@ -503,7 +509,7 @@ function render(p) {
   // نواحي حماة: v=rural، أو رابط حيّ لبلدة ريفية (?a=سلمية) يُفتح في بوابة الريف
   const rural = state.hasRural && (p.v === 'rural' || (!p.v && p.a && state.ruralNames.has(p.a)));
   $('#status').textContent = '';
-  if (!state.indexReady && needsIndex(p)) { view.innerHTML = '<div class="section"><div class="list"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div></div>'; return; }
+  if (!state.indexReady && needsIndex(p)) { setHeroCompact(true); view.innerHTML = '<div class="section"><div class="list"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div></div>'; return; }
   updateHead(p, rural);
   $('#q').placeholder = rural ? 'ابحث في نواحي حماة…' : 'ابحث باسم، مهنة، حي أو رقم…';
   if (rural && !(p.q || p.c || p.a)) { setHeroCompact(true); view.innerHTML = renderRural(); }
@@ -521,8 +527,7 @@ function renderChrome() {
   const total = state.items.length;
   const nCats = state.cats.filter((c) => state.allCounts.get(c.i)).length;
   $('#hero-stats').innerHTML = `<span><b>${fmtNum(total)}</b> رقماً وعنواناً</span><span><b>${fmtNum(nCats)}</b> تصنيفاً</span><span>${state.hasRural ? 'حماة ونواحيها' : 'حماة حصراً'}</span>`;
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Damascus' });
-  $('#quick').innerHTML = QUICK.filter(([id, , until]) => (!until || today <= until) && state.catById.has(id) && state.allCounts.get(id))
+  $('#quick').innerHTML = QUICK.filter(([id]) => state.catById.has(id) && state.allCounts.get(id))
     .map(([id, label]) => { const c = state.catById.get(id); return `<a class="chip-hero" href="/?c=${c.i}" data-cat="${c.i}"><span aria-hidden="true">${c.ic}</span>${esc(label)}</a>`; }).join('')
     + (state.hasRural ? `<a class="chip-hero" href="/?v=rural" data-nav="rural"><span aria-hidden="true">🌾</span>نواحي حماة</a>` : '');
   $('#nav-rural').hidden = !state.hasRural;
@@ -654,7 +659,7 @@ function renderList(p, mode) {
       const c = state.catById.get(p.c);
       title = `${pre}${c ? `${c.ic} ${esc(c.n)}` : 'النتائج'}`;
     } else if (p.a) {
-      title = rural ? `نواحي حماة · ${esc(p.a)}` : `حي ${esc(p.a)}`;
+      title = rural ? `نواحي حماة · ${esc(p.a)}` : esc(areaTitle(p.a));
     } else if (rural) {
       title = 'نواحي حماة';
     }
@@ -719,7 +724,7 @@ function renderList(p, mode) {
   if (p.q && !p.a) {
     for (const n of res.areas || []) {
       const k = state.allAreaCounts.get(n);
-      if (k) sug.push(`<a href="${areaHref(n)}">📍 كل ${state.ruralNames.has(n) ? 'أنشطة ' : 'حي '}${esc(n)} <small>(${fmtNum(k)})</small></a>`);
+      if (k) sug.push(`<a href="${areaHref(n)}">📍 كل أنشطة ${esc(state.ruralNames.has(n) ? n : areaTitle(n))} <small>(${fmtNum(k)})</small></a>`);
     }
   }
   if (mode === 'search' && p.q && state.hasRural && !res.phone && !res.widened) {
@@ -778,7 +783,7 @@ function emptyState(mode, p) {
   }
   const qph = /^[\d\s+\-()٠-٩]{7,20}$/.test(p.q || '') ? normalizePhone(p.q) : '';   // البحث برقم: الإضافة المباشرة تحفظ الرقم نفسه لا تضعه اسماً
   const adminHref = qph ? `/admin/#new?phone=${encodeURIComponent(qph)}&quick=1` : `/admin/#new?name=${encodeURIComponent((p.q || '').slice(0, 160))}`;
-  return `<div class="empty"><div class="big">🔎</div><h3>لم نجد «${esc(p.q || '')}»</h3><p>جرّب كلمة أخرى أو تصنيفاً أعمّ. وإن كنت تعرف هذا النشاط، ساعد غيرك بإضافته للدليل.</p>
+  return `<div class="empty"><div class="big">🔎</div><h3>${p.q ? `لم نجد «${esc(p.q)}»` : 'لا أنشطة هنا بعد'}</h3><p>جرّب ${p.q ? 'كلمة أخرى أو ' : ''}تصنيفاً أعمّ. وإن كنت تعرف نشاطاً مناسباً، ساعد غيرك بإضافته للدليل.</p>
     <div class="row"><a class="btn btn-primary" href="#add">${I('plus', 'sm')}أضفه إلى الدليل</a>${adminOn() ? `<a class="btn btn-gold" href="${adminHref}">${I('edit', 'sm')}${qph ? 'إضافة الرقم مباشرة' : 'إضافة مباشرة'} (إدارة)</a>` : ''}<a class="btn btn-soft" href="/">الرئيسية</a></div></div>`;
 }
 
@@ -932,8 +937,8 @@ function updateHead(p, rural) {
     title = `${c.n} في حماة — دليل حماة`;
     desc = `أرقام وعناوين ${c.n} في مدينة حماة${state.counts.get(c.i) ? ` (${fmtNum(state.counts.get(c.i))} نشاطاً)` : ''}: ابحث واتصل أو راسل بلمسة واحدة.`;
   } else if (p.a) {
-    title = `أنشطة حي ${p.a} في حماة — دليل حماة`;
-    desc = `أرقام وعناوين العيادات والصيدليات والمحلات والخدمات في حي ${p.a} بمدينة حماة.`;
+    title = `أنشطة ${areaTitle(p.a)} في حماة — دليل حماة`;
+    desc = `أرقام وعناوين العيادات والصيدليات والمحلات والخدمات في ${areaTitle(p.a)} بمدينة حماة.`;
   } else if (p.v === 'cats') {
     title = 'تصنيفات دليل حماة';
   } else if (p.v === 'near') {
@@ -1066,7 +1071,7 @@ async function ownerSignal(ob, it, ph, kind, text, say = '') {
   const sender = ob.dataset.sender === '1';
   ob.innerHTML = '<p>جارٍ الإرسال…</p>';
   let r = null;
-  try { r = await rpc('owner_signal', { p_listing: it.i, p_phone: ph, p_kind: kind, p_text: text || null, p_sender: sender }); } catch { r = null; }
+  try { r = await rpc('owner_signal', { p_listing: it.i, p_phone: ph, p_kind: kind, p_text: text || null, p_sender: sender }); } catch { /* انقطاع الاتصال */ }
   const wa = ownerWaBtn(it, ph, kind === 'approve' ? 'ok' : 'edit', kind === 'edit' && !say ? text : '', say || (kind === 'approve' ? 'ok' : 'edit'));
   if (!r || !r.ok) {
     ownerBoxState(ob, '⚠️', 'تعذّر الإرسال', (OB_ERR[r && r.error] || 'تعذّر الاتصال. تحققوا من الإنترنت وحاولوا مجدداً.') + (wa && !(r && r.error) ? ' أو أرسلوا طلبكم برسالة واتساب مباشرة:' : ''),
@@ -1144,37 +1149,67 @@ function ownerEditText(it, ph, fd) {
   return lines.join('\n');
 }
 
-// «جيران العنوان» (v1.27.13): من نص العنوان وحده لا من الدبابيس. تُحسب مرة واحدة عند فتح أول بطاقة، وتعمل دون إنترنت
+// «جيران العنوان» (v1.28.0): المعلم المذكور في العنوان، ثم الشارع محلاً بعد محل، ثم الأقرب على الخريطة.
+// تُحسب الروابط مرة واحدة عند فتح أول بطاقة، وتعمل دون إنترنت
 let nbFor = null; let nbFn = null;
-async function drawNeighbors(it) {
-  let g = [];
+async function drawNeighbors(id) {
+  let groups; let it;
   try {
-    const { buildNeighbors } = await import('./neighbors.js?v=1');
-    if (nbFor !== state.items) { nbFn = buildNeighbors(state.items, state.ruralNames, state.areas.map((a) => a.n)); nbFor = state.items; }
-    g = nbFn(it).slice(0, 3);
+    const { buildNeighbors } = await import('./neighbors.js?v=2');
+    if (nbFor !== state.items) { nbFor = state.items; nbFn = buildNeighbors(state.items, state.ruralNames, state.areas.map((a) => a.n)); }
+    it = state.byId.get(id);   // من القائمة نفسها التي بُني منها: المزامنة قد تستبدلها كلها بعد فتح النافذة
+    groups = (await nbFn)(it);
   } catch { return; }
-  const box = $(`[data-nb="${it.i}"]`);
-  if (!box || !g.length) return;
-  const row = (x, mark) => { const c = catOf(x); return `<a class="nb" href="/?l=${x.i}"><span aria-hidden="true">${mark ? '📌' : c ? c.ic : '📍'}</span><span class="grow"><b>${esc(splitName(x.n)[0])}</b>${mark || !c ? '' : `<small>${esc(c.n)}</small>`}</span></a>`; };
+  const box = $(`[data-nb="${id}"]`);
+  if (!box || !groups.length) return;
+  const STEP = 4; const MORE = 20;
+  const row = (x, note = '', mark = false) => { const c = catOf(x); return `<a class="nb${mark ? ' mark' : ''}" href="/?l=${x.i}"><span aria-hidden="true">${mark ? '📌' : c ? c.ic : '📍'}</span><span class="grow"><b>${esc(splitName(x.n)[0])}</b>${mark || !c ? '' : `<small>${esc(c.n)}</small>`}</span>${note ? `<small class="far">${note}</small>` : ''}</a>`; };
+  const more = (k, n, text) => (n > 0 ? `<button class="nb-more" type="button" data-more="${k}">${text} (${fmtNum(n)})</button>` : '');
+  const title = (g) => (g.self ? 'يذكرونه في عناوينهم' : g.mark ? `عند ${splitName(g.mark.n)[0]}` : g.type === 'mark' ? `عند ${g.label}` : g.type === 'road' ? `${g.label}، محلاً بعد محل` : g.type === 'place' ? `في ${g.label}` : g.type === 'near' ? 'الأقرب إليه على الخريطة' : `من ${areaTitle(g.label)}`);
+  // ما يظهر من كل مجموعة: [من، إلى) ويتّسع بالأزرار
+  const views = groups.map((g) => (g.type === 'road' && g.at >= 0 ? { a: Math.max(0, g.at - STEP), b: g.at + STEP } : { a: 0, b: g.type === 'road' ? STEP * 2 : MORE }));
+  const inside = (g, v) => {
+    const n = g.items.length; const rows = g.items.slice(v.a, v.b).map((x, i) => row(x, g.far ? fmtDistance(g.far[v.a + i]) : ''));
+    if (g.type === 'road' && g.at >= 0) rows.splice(g.at - v.a, 0, `<div class="nb here"><span aria-hidden="true">📍</span><span class="grow"><b>${esc(splitName(it.n)[0])}</b><small>أنت هنا</small></span></div>`);
+    const loose = g.loose && g.loose.length ? (v.loose ? `<p class="nb-sub">في الشارع نفسه، ولم يُحدَّد ترتيبها بعد</p>${g.loose.slice(0, v.loose).map((x) => row(x)).join('')}${more('loose', g.loose.length - v.loose, 'المزيد')}` : more('loose', g.loose.length, 'في الشارع نفسه بلا ترتيب')) : '';
+    return `${g.mark ? row(g.mark, '', true) : ''}${more('a', v.a, 'المزيد قبله')}${rows.join('')}${more('b', n - v.b, g.at >= 0 ? 'المزيد بعده' : 'المزيد')}${loose}`;
+  };
   box.className = 'block';
-  box.innerHTML = `<p class="block-title">جيرانه في العنوان</p>${g.map((x) => {
-    const t = x.self ? 'يذكرونه في عناوينهم' : x.mark ? `عند ${splitName(x.mark.n)[0]}` : x.road ? x.label : `عند ${x.label}`;
-    const l = x.items.slice(0, 40);
-    return `<details class="nb-g"><summary>${esc(t)}${x.items.length ? ` <span class="meta">(${fmtNum(x.items.length)})</span>` : ''}</summary>${x.mark ? row(x.mark, true) : ''}${l.map((y) => row(y)).join('')}${x.items.length > l.length ? `<a class="nb" href="/?q=${encodeURIComponent(x.mark ? splitName(x.mark.n)[0] : x.label)}">ابحث عن البقية</a>` : ''}</details>`;
+  box.innerHTML = `<p class="block-title">جيرانه</p>${groups.slice(0, 5).map((g, i) => {
+    const n = g.items.length + (g.loose ? g.loose.length : 0);
+    return `<details class="nb-g${g.type === 'road' ? ' road' : ''}" data-g="${i}"${i === 0 || (g.type === 'road' && g.at >= 0) ? ' open' : ''}><summary>${esc(title(g))}${n && g.type !== 'near' && g.type !== 'area' ? ` <span class="meta">(${fmtNum(n)})</span>` : ''}</summary><div>${inside(g, views[i])}</div></details>`;
   }).join('')}`;
-  box.querySelector('details').open = g[0].items.length <= 6;
+  box.onclick = (e) => {
+    const b = e.target.closest('[data-more]'); if (!b) return;
+    const d = b.closest('[data-g]'); const i = Number(d.dataset.g); const v = views[i]; const k = b.dataset.more;
+    if (k === 'a') v.a = Math.max(0, v.a - MORE); else v[k] = (v[k] || 0) + MORE;
+    d.lastElementChild.innerHTML = inside(groups[i], v);
+  };
 }
 
 // تفاصيل النشاط
+let shownItem = '';   // ما رُسم في النافذة المفتوحة
+const itemKey = (it) => (it ? JSON.stringify([it.n, it.c, it.p, it.w, it.nw, it.a, it.d, it.m, it.g, it.y, it.x, it.s, it.e, it.t, it.v, it.f]) : `بلا بطاقة ${state.fresh}`);
+/** بعد المزامنة: بطاقة مفتوحة من نسخة الجهاز وصلت الآن أو تغيّرت تُرسم من جديد، إلا إن كان الزائر يكتب فيها */
+function refreshItem() {
+  const id = Number(((openSheetKey || '').match(/^item:(\d+)$/) || [])[1]);
+  if (!id || itemKey(state.byId.get(id)) === shownItem || sheetEls.sh.querySelector('input:focus, textarea:focus')) return;
+  hideSheet();
+  openItem(id);
+}
 function openItem(id) {
   const it = state.byId.get(id);
+  shownItem = itemKey(it);
   if (!it) {
-    showSheet(`item:${id}`, 'غير موجود', `<div class="empty"><div class="big">🧐</div><p>هذا النشاط لم يعد موجوداً في الدليل أو قيد المراجعة.</p><a class="btn btn-primary" href="/">الرئيسية</a></div>`);
+    showSheet(`item:${id}`, state.fresh ? 'غير موجود' : 'لحظة…', state.fresh
+      ? '<div class="empty"><div class="big">🧐</div><p>هذا النشاط لم يعد موجوداً في الدليل أو قيد المراجعة.</p><a class="btn btn-primary" href="/">الرئيسية</a></div>'
+      : '<div class="empty"><div class="big">⏳</div><p>جارٍ تحديث الدليل…</p></div>');
     return;
   }
   const cat = catOf(it);
   const wa = waNumber(it);
   const map = mapHref(it);
+  const site = siteOf(it);
   const d = distOf(it);
   const isRural = !!(it.a && state.ruralNames.has(it.a));
   const phones = (it.p || []).map((p, i) => `<div class="phone-row">
@@ -1188,13 +1223,13 @@ function openItem(id) {
   const cur = new URL(location.href);
   const ownerBox = cur.searchParams.get('w') === '1' ? ownerBoxHtml(it, (cur.hash.match(/^#p=(\d{4,15})$/) || [])[1] || '') : '';
   const fj = ownerBox ? '' : fajrButtons(it, cat);   // المسجد: زرّا الحملة في نافذته أيضاً (من رابط مشارَك أو نتيجة بحث)
-  // رابط رسالة التوثيق (w=1): صاحب الرقم يرى بطاقته كما تظهر في الدليل ثم خياراته الثلاثة تحتها،
+  // رابط رسالة التوثيق (w=1): صاحب الرقم يرى بطاقته كما تظهر في الدليل ثم خياراته تحتها،
   // بلا أزرار الزائر (مفضلة، مشاركة، نسخ، إبلاغ، «هل هذا نشاطك؟») حتى لا تختلط بها
   const body = `<div data-id="${it.i}">
     <div class="detail-hero" style="--hue:${catHue(cat)}">
       <div class="avatar" aria-hidden="true">${cat ? cat.ic : '📍'}</div>
       <div style="min-width:0"><h3>${esc(splitName(it.n)[0])}${it.v ? `<span class="badge" title="موثّق">${I('verified')}</span>` : ''}</h3>${splitName(it.n)[1] ? `<div class="detail-sub">${esc(splitName(it.n)[1])}</div>` : ''}
-        <div class="tags">${cat ? `<a class="tag brand" href="${catHref(cat.i, isRural)}" data-cat="${cat.i}">${esc(cat.n)}</a>` : ''}${it.a ? `<a class="tag" href="${areaHref(it.a)}">${I('pin', 'sm')}${esc(it.a)}</a>` : ''}${it.f ? `<span class="tag gold">${I('star', 'sm')}مميّز</span>` : ''}${(it.t || []).filter((t) => !/^(موقع-تقريبي|موقع-مؤكد|مثبت)$/.test(t)).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>
+        <div class="tags">${cat ? `<a class="tag brand" href="${catHref(cat.i, isRural)}" data-cat="${cat.i}">${esc(cat.n)}</a>` : ''}${it.a ? `<a class="tag" href="${areaHref(it.a)}">${I('pin', 'sm')}${esc(it.a)}</a>` : ''}${it.f ? `<span class="tag gold">${I('star', 'sm')}مميّز</span>` : ''}${(it.t || []).filter((t) => !FN_TAG.test(t)).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>
       </div>
     </div>
     <div class="block"><p class="block-title">أرقام التواصل</p>
@@ -1205,14 +1240,7 @@ function openItem(id) {
       ${(() => { const o = openStatus(it); return o ? `<div class="info-row"><span aria-hidden="true">${o.open ? '🟢' : '🔴'}</span><div class="grow"><b>${esc(o.text)}</b>${o.range ? `<div class="meta"><span>ساعات العمل: ${esc(o.range)}</span></div>` : ''}</div></div>` : ''; })()}
       <div class="info-row">${I('pin')}<div class="grow">${it.d ? linkify(it.d) : esc(it.a ? `${isRural ? 'نواحي حماة' : 'حماة'}، ${it.a}` : 'الموقع على الخريطة')}${d !== null ? `<div class="meta"><span class="dist">يبعد عنك ${distText(it, d)}</span></div>` : ''}${it.y && (it.t || []).includes('موقع-تقريبي') ? `<div class="meta"><span>📍 الموقع على الخريطة تقريبي (بجوار معلم قريب)</span></div>` : ''}${it.y && it.x ? `<div class="meta"><button type="button" data-act="copy" data-val="${it.y},${it.x}" data-msg="تم نسخ الإحداثيات" aria-label="نسخ الإحداثيات" style="background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;display:inline-flex;gap:6px;align-items:center"><bdi dir="ltr">${it.y},${it.x}</bdi>${I('copy', 'sm')}</button></div>` : ''}</div>
       ${map ? `<a class="btn btn-soft" href="${esc(map)}" target="_blank" rel="noopener" data-act="map">${I('map', 'sm')}الخريطة</a>` : ''}</div></div>` : ''}
-    ${(() => {
-      const w = String(it.s || '').trim();
-      if (!w) return '';
-      const em = w.match(/^(?:https?:\/\/|mailto:)?([\w.+-]+@[\w-]+(?:\.[\w-]+)+)\/?$/i);   // بريد كُتب في خانة الموقع
-      if (em) return `<div class="block"><div class="info-row"><span aria-hidden="true">✉️</span><div class="grow"><a class="lnk" href="mailto:${esc(em[1])}" dir="ltr">${esc(em[1])}</a></div></div></div>`;
-      const u = safeUrl(w);
-      return u ? `<div class="block"><div class="info-row">${I('globe')}<div class="grow"><a class="lnk" href="${esc(u)}" target="_blank" rel="noopener" dir="ltr">${esc(w.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a></div></div></div>` : '';
-    })()}
+    ${site ? `<div class="block"><div class="info-row">${site.mail ? '<span aria-hidden="true">✉️</span>' : I('globe')}<div class="grow"><a class="lnk" href="${esc(site.href)}"${site.mail ? '' : ' target="_blank" rel="noopener"'} dir="ltr">${esc(site.text)}</a></div></div></div>` : ''}
     ${it.e ? `<div class="block"><p class="block-title">نبذة</p><div class="info-row">${I('info')}<div class="grow">${linkify(it.e)}</div></div></div>` : ''}
     ${ownerBox ? '' : `<div data-nb="${it.i}"></div>`}
     ${ownerBox ? `<div style="margin-top:14px">${ownerBox}</div>` : `<div class="detail-actions">
@@ -1227,7 +1255,7 @@ function openItem(id) {
     <div class="owner-note">${I('edit')}<span style="flex:1">هل هذا نشاطك؟ حدّث بياناته أو أضف رقماً.</span><button type="button" data-act="report" data-kind="wrong_info">طلب تعديل</button></div>`}
   </div>`;
   showSheet(`item:${id}`, cat ? `${cat.ic} ${esc(cat.n)}` : 'التفاصيل', body, { label: it.n });
-  if (!ownerBox) setTimeout(() => drawNeighbors(it), 60);
+  if (!ownerBox) setTimeout(() => drawNeighbors(id), 60);
   state.recent = [id, ...state.recent.filter((x) => x !== id)].slice(0, 12);
   store.set('dh:recent', state.recent);
   if (!state.viewed.has(id)) { state.viewed.add(id); track(id, 'view'); }
@@ -1237,31 +1265,27 @@ function openItem(id) {
 // إضافة نشاط
 /** «المسبحة المليارية» (الصلاة على النبي ﷺ): واجهة لمسبحة السيرفر الموجودة، تُحمَّل عند أول فتح فقط */
 const MASBAHA_URL = 'https://aposamir.github.io/ibn-awf-Tasbih/';
-/** الاختيار المحفوظ: {mid, n} مسجد، أو {skip: 1} تجاوز. يعيد رابط المسبحة أو '' إن لم يُختر شيء بعد */
-function salawatHref() {
+/** الاختيار المحفوظ: {mid, n} مسجد، أو {skip: 1} تجاوز. url: رابط المسبحة أو '' إن لم يُختر شيء بعد */
+function salawatPick() {
   const s = store.get('dh:salawat', null) || {};
-  const it = s.mid && state.byId ? state.byId.get(s.mid) : null;
-  const n = (it && it.n) || s.n || s.mname || '';
-  if (s.mid) return `${MASBAHA_URL}?m=${s.mid}${n ? `&n=${encodeURIComponent(n)}` : ''}`;
-  return s.skip ? `${MASBAHA_URL}?m=0` : '';
+  const it = s.mid ? state.byId.get(s.mid) : null;
+  const n = (it && it.n) || s.n || '';
+  return { mid: s.mid, n, url: s.mid ? `${MASBAHA_URL}?m=${s.mid}${n ? `&n=${encodeURIComponent(n)}` : ''}` : s.skip ? `${MASBAHA_URL}?m=0` : '' };
 }
 /** زر المليارية: يُسأل عن المسجد مرة واحدة فقط، وبعدها يفتح الزر المسبحة مباشرة، وتحته «تغيير» لمن أراد */
 function drawSalawatBtn() {
   const btn = $('.btn-sal'); const ch = $('#sal-chg');
   if (!btn || !ch) return;
-  const s = store.get('dh:salawat', null) || {};
-  const url = salawatHref();
+  const { mid, n, url } = salawatPick();
   btn.href = url || '#salawat';
   if (url) { btn.target = '_blank'; btn.rel = 'noopener'; } else { btn.removeAttribute('target'); btn.removeAttribute('rel'); }
-  const it = s.mid && state.byId ? state.byId.get(s.mid) : null;
-  const n = (it && it.n) || s.n || s.mname || '';
   ch.hidden = !url;
-  ch.innerHTML = s.mid ? `📿 المليارية: ${esc(n || 'مسجدك')} · <u>تغيير المسجد</u>` : '📿 المليارية بلا مسجد · <u>اختر مسجدك</u>';
+  ch.innerHTML = mid ? `📿 المليارية: ${esc(n || 'مسجدك')} · <u>تغيير المسجد</u>` : '📿 المليارية بلا مسجد · <u>اختر مسجدك</u>';
 }
 function openSalawat() {
   const sh = showSheet('salawat', '<span class="sal-title">ﷺ المسبحة المليارية</span>', '<div id="sal-root"><p class="empty">…</p></div>', { label: 'المسبحة المليارية: الصلاة على خير البرية' });
   const mosques = state.items.filter((it) => it.c === 40).map((it) => ({ i: it.i, n: it.n, a: it.a || '', y: it.y, x: it.x }));
-  import('./salawat.js?v=4').then((m) => m.mountSalawat(sh.querySelector('#sal-root'), { mosques, geo: state.geo || null, masbaha: MASBAHA_URL, onChange: drawSalawatBtn, onOpen: () => setTimeout(closeSheet, 400) }))
+  import('./salawat.js?v=5').then((m) => m.mountSalawat(sh.querySelector('#sal-root'), { mosques, geo: state.geo || null, masbaha: MASBAHA_URL, onChange: drawSalawatBtn, onOpen: () => setTimeout(closeSheet, 400) }))
     .catch(() => { sh.querySelector('#sal-root').innerHTML = '<p class="empty">تعذّر فتح المسبحة الآن، أعد المحاولة.</p>'; });
 }
 
@@ -1472,8 +1496,8 @@ async function copy(text, msg = 'تم النسخ') {
 }
 
 function itemText(it) {
-  const cat = catOf(it);
-  return [it.n, cat && cat.n, ...(it.p || []).map((p) => `📞 ${p}`), (it.d || it.a) && `📍 ${it.d || it.a}`, mapHref(it) && `🗺 ${mapHref(it)}`, safeUrl(it.s) && `🌐 ${safeUrl(it.s)}`, it.e && `📝 ${it.e}`].filter(Boolean).join('\n');
+  const cat = catOf(it); const site = siteOf(it);
+  return [it.n, cat && cat.n, ...(it.p || []).map((p) => `📞 ${p}`), (it.d || it.a) && `📍 ${it.d || it.a}`, mapHref(it) && `🗺 ${mapHref(it)}`, site && (site.mail ? `✉️ ${site.text}` : `🌐 ${site.href}`), it.e && `📝 ${it.e}`].filter(Boolean).join('\n');
 }
 
 /** مشاركة البطاقة كصورة (اسم ورقم وعنوان) عبر قائمة المشاركة؛ وإن لم يدعمها المتصفح تنزل الصورة */
@@ -1503,7 +1527,7 @@ async function shareImage(it) {
   const ph = (it.p || []).slice(0, 2).map((p) => formatPhone(p)).join('   ');
   if (ph) { g.direction = 'ltr'; y = wrap(ph, 900, 84, 800, '#FFC83D', y + 70, 100) + 20; g.direction = 'rtl'; }
   const ad = it.d || (it.a ? `حماة، ${it.a}` : '');
-  if (ad) y = wrap(ad, 860, 40, 500, '#F6E7B8', y + 50, 54) + 10;
+  if (ad) wrap(ad, 860, 40, 500, '#F6E7B8', y + 50, 54);
   wrap(`${location.host}/?l=${it.i}`, 900, 34, 500, 'rgba(255,255,255,.75)', H - 110, 44);
   const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
   if (!blob) { toast('تعذّر إنشاء الصورة'); return; }
@@ -1643,7 +1667,7 @@ document.addEventListener('click', (e) => {
     go({ l: null, hash: it ? `report-${it.i}` : 'report' }, { keep: true, push: !history.state?.sheet });
     return;
   }
-  // نافذة صاحب الرقم: الخيارات الثلاثة للرقم الذي وصلته الرسالة (data-ph على الصندوق)
+  // نافذة صاحب الرقم: خياراته للرقم الذي وصلته الرسالة (data-ph على الصندوق)
   const ob = actName && (actName.startsWith('ob-') || actName === 'rmnum' || actName === 'rmcard') ? act.closest('.owner-box') : null;
   if (ob && it) {
     e.preventDefault();

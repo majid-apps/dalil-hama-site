@@ -3,7 +3,7 @@
 import { rpc, esc, formatPhone, fmtNum } from './core.js';
 
 const box = document.getElementById('box');
-const readToken = () => decodeURIComponent(location.hash.slice(1)).replace(/^t=/, '').trim();
+const readToken = () => { const h = location.hash.slice(1); try { return decodeURIComponent(h).replace(/^t=/, '').trim(); } catch { return h; } };
 let token = readToken();
 const ERR = {
   not_found: 'هذا الرابط غير صالح. تأكدوا أنكم فتحتم الرابط كاملاً كما وصل في رسالة واتساب.',
@@ -79,7 +79,7 @@ const locLine = (p) => `📍 موقع المحل: ${p.lat.toFixed(6)},${p.lng.to
 function shopLocate(f) {
   const st = f.querySelector('.o-loc-st');
   const btn = f.querySelector('[data-act="loc"]');
-  const say = (t, bad = false) => { st.innerHTML = t; st.style.color = bad ? '#b42318' : ''; };
+  const say = (t, bad = false) => { st.innerHTML = t; st.style.color = bad ? 'var(--danger)' : ''; };
   if (!f.elements.inshop.checked) { say('ضعوا علامة ✓ على «أنا الآن داخل المحل» أولاً.', true); return; }
   if (!navigator.geolocation) { say('هذا المتصفح لا يدعم تحديد الموقع.', true); return; }
   btn.disabled = true;
@@ -105,7 +105,7 @@ function editForm() {
       <label>الرقم<input class="input" name="phone" inputmode="tel" dir="ltr" maxlength="20" value="${esc(info.phone)}"></label>
       <label>العنوان<input class="input" name="address" maxlength="400" value="${esc(info.address || '')}" placeholder="الحي، الشارع، بجانب…"></label>
       <label>نبذة قصيرة <em>(اختياري)</em><textarea class="input" name="description" maxlength="600" rows="3">${esc(info.description || '')}</textarea></label>
-      <div style="border:1px dashed #d8d2c4;border-radius:14px;padding:10px 12px">
+      <div style="border:1px dashed var(--line-2);border-radius:14px;padding:10px 12px">
         <p style="margin:0 0 4px"><b>📍 موقع المحل على الخريطة</b> <em>(اختياري)</em></p>
         <p class="o-note" style="margin:0 0 8px">⚠️ اضغطوا الزر وأنتم <b>داخل المحل أو المعمل أو العيادة أو الصيدلية نفسها</b>، لا في البيت ولا في الطريق: موقع جوالكم في هذه اللحظة هو ما سيظهر للناس على الخريطة.</p>
         <label style="display:flex;gap:8px;align-items:center;flex-direction:row;font-weight:600"><input type="checkbox" name="inshop" style="width:22px;height:22px;flex:none">أنا الآن داخل المحل</label>

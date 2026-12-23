@@ -293,22 +293,5 @@ select tt.run();
 select tt.ok((select n from tasbih.counter) = c + 5 and tt.fbn('totalCount') = 5 and tt.fbn('leaderboard/' || (select wk from tt.k) || '/جديد') = 5
              and (select sum(n) from tasbih.totals) = t + 5, 'والتطبيق الجديد يعدّ عندنا كالمعتاد، ويصل Firebase الجديدُ وحده') from b7;
 
--- ───── ما حسبه التطبيق الجديد قبل هذا الإصدار (fb_backfill) ─────
-truncate tasbih.names, tasbih.weeks, tasbih.totals, tasbih.fb_base, tasbih.renamed, tasbih.fb_mirror, tasbih.fb_inflight;
-select tt.ok(tasbih.fb_backfill() = '{"skipped": true}', 'بلا استيراد سابق: لا شيء');
-insert into tasbih.names (name) values ('ب1'), ('ب2'), ('ب3'), ('ب4');
-insert into tasbih.weeks (week, name, n, manual) values (tasbih.week_of(), 'ب1', 1000, 300), (tasbih.week_of(), 'ب2', 50, 0),
-                                                        (tasbih.week_of(), 'ب3', 10, 0), (tasbih.week_of(), 'ب4', 100, 0),
-                                                        (tasbih.week_of() - 7, 'ب1', 77, 0);
-insert into tasbih.renamed (old, new) values ('ب4 قديم', 'ب4');
-update tasbih.counter set n = 5000;
-insert into tasbih.fb_base (k, n) select x.k, x.n from tt.k, lateral (values
-  ('total', 4500::bigint), ('week:' || wk || ':ب1', 600), ('week:' || wk2 || ':ب1', 100), ('wman:' || wk || ':ب1', 250),
-  ('week:' || wk || ':ب3', 10), ('week:' || wk || ':ب4 قديم', 70), ('all:ب1', 99999)) x (k, n);
-select tt.ok(tasbih.fb_backfill() = '{"keys": 4, "total": 500}', 'fb_backfill');
-select tt.ok(tt.todo('week:' || wk || ':ب1') = 300 and tt.todo('wman:' || wk || ':ب1') = 50 and tt.todo('week:' || wk || ':ب2') = 50
-             and tt.todo('week:' || wk || ':ب4') = 30 and tt.todo('week:' || wk || ':ب3') is null, 'لكل اسم ما زاد على ما استُورد له (ومن اسمه القديم)') from tt.k;
-select tt.ok(tasbih.fb_backfill() = '{"skipped": true}', 'ولا يُعاد');
-
 rollback;
 \echo ALL TASBIH FIREBASE TESTS PASSED

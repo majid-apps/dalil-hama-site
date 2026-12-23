@@ -6,11 +6,13 @@ const PREFIXES = ['وال', 'بال', 'فال', 'كال', 'لل', 'ال'];
 // كلمات تصف مكاناً لا نوع نشاط: «سوق الحدادين» يبحث عن المحلات الواقعة فيه
 const PLACE = new Set(['سوق', 'شارع', 'دوار', 'ساحه', 'طريق', 'جسر', 'باب', 'مدخل']);
 
-// كلمات يتغيّر معناها لو حُذفت تاؤها المربوطة: «جامعة» ليست «جامع» (مسجد)، و«مكتبة» ليست «مكتب»، و«مدرسة» ليست «مدرس» (معلّم)
 // كلمات نسب وكنية شائعة جداً («أبو»): لا تكفي وحدها في البحث التقريبي ولا تُحسب كلمة اسمية
 const WEAK = new Set(['ابو', 'ابي', 'ابن', 'ام', 'بنت', 'اخو', 'عبد', 'محل', 'متجر']);
-
+// كلمات يتغيّر معناها لو حُذفت تاؤها المربوطة: «جامعة» ليست «جامع» (مسجد)، و«مكتبة» ليست «مكتب»، و«مدرسة» ليست «مدرس» (معلّم)
 const KEEP_TA = new Set(['جامعه', 'مكتبه', 'مدرسه']);
+
+// وسوم وظيفية للإدارة لا يُبحث فيها: كلمة «موقع» كانت تطابق كل بطاقة موقعها تقريبي
+const FN_TAG = /^(?:موقع|لائحة|قائمة|بلا)-|^(?:مثبت|مكرر)$/;
 
 /** تجذيع خفيف: إزالة «ال» وأدوات الجر الملتصقة وبعض اللواحق الشائعة */
 export function stem(t) {
@@ -94,7 +96,7 @@ export class SearchIndex {
     it._r = !!(it.a && this.rural && this.rural.has(it.a));
     it._tok = nm.split(' ').map(stem);
     // البحث بالاسم وحده (مع اسم التصنيف والوسوم البديلة)؛ لا يُبحث في العنوان ولا النبذة ولا الحي إلا بالقواعد في search()
-    it._hay = normalize([cat?.n, (it.t || []).join(' ')].filter(Boolean).join(' '));
+    it._hay = normalize([cat?.n, (it.t || []).filter((t) => !FN_TAG.test(t)).join(' ')].filter(Boolean).join(' '));
     it._ext = it._hay.split(' ').map(stem);
     it._adr = normalize([it.a, it.d].filter(Boolean).join(' ')); // للعبارات المكانية فقط («سوق الحدادين»)
     it._dig = (it.p || []).map((p) => p.replace(/\D/g, '')).join(' ');
@@ -103,9 +105,7 @@ export class SearchIndex {
     if (it.r) it._pop += Math.min(2, Math.log2(1 + it.r) / 2);
   }
 
-  /** يعيد { results, cats: [تصنيفات مطابقة], areas: [أحياء مطابقة], fuzzy: bool }
-   *  scope: 'all' (الافتراضي) | 'city' (بلا ريف حماة) | 'rural' (ريف حماة وحده). noFuzzy: بلا بحث تقريبي. */
-  // بحث المدينة لا يجد شيئاً (رقم أو اسم لنشاط في الريف): نوسّع إلى كل النطاق بدل «لم نجد»
+  /** بحث المدينة لا يجد شيئاً (رقم أو اسم لنشاط في الريف): نوسّع إلى كل النطاق (widened) بدل «لم نجد» */
   search(query, opts = {}) {
     const r = this.searchIn(query, opts);
     if (opts.scope === 'city' && !r.results.length && (query || '').trim()) {
@@ -115,8 +115,10 @@ export class SearchIndex {
     return r;
   }
 
+  /** يعيد { results, cats: [تصنيفات مطابقة], areas: [أحياء مطابقة], fuzzy: bool }
+   *  scope: 'all' (الافتراضي) | 'city' (بلا ريف حماة) | 'rural' (ريف حماة وحده). noFuzzy: بلا بحث تقريبي. */
   searchIn(query, { cat = null, area = null, scope = 'all', noFuzzy = false } = {}) {
-    // علامات الاتجاه الخفية (‏ ‪ ‬) تأتي مع الأرقام المنسوخة من واتساب فتُفشل البحث بالرقم
+    // علامات الاتجاه الخفية تأتي مع الأرقام المنسوخة من واتساب فتُفشل البحث بالرقم
     const q = toLatinDigits(query || '').replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim();
     let pool = this.items;
     if (scope === 'city') pool = pool.filter((it) => !it._r);
@@ -182,44 +184,44 @@ export class SearchIndex {
     const placeQuery = qn.includes(' ') && PLACE.has(terms[0]);
     // opt: كلمات اختيارية (كلمة تدل على تصنيف) تُتجاهل إن لم تطابق؛ تُستعمل في المحاولة الثانية فقط
     const run = (opt) => {
-    const scored = [];
-    for (const it of pool) {
-      let total = 0;
-      let ok = true;
-      let hit = 0;
-      // الاسم يبدأ بالعبارة كاملة («جامعة حماة»): مقصود بعينه
-      const fullName = it._nn === qn || (qn.includes(' ') && it._nn.startsWith(qn + ' '));
-      // «سوق الحدادين»… بالعبارة كاملة في العنوان: بحث عن مكان لا عن تصنيف
-      const phrase = placeQuery && it._adr.includes(qn);
-      for (let i = 0; i < stems.length; i++) {
-        const s = origStems[i];
-        let sc = 0;
-        for (const tk of it._tok) {
-          if (tk === s) { sc = Math.max(sc, 12); break; }
-          if ((s.length >= 2 || stems.length === 1) && tk.startsWith(s)) sc = Math.max(sc, 8);
+      const scored = [];
+      for (const it of pool) {
+        let total = 0;
+        let ok = true;
+        let hit = 0;
+        // الاسم يبدأ بالعبارة كاملة («جامعة حماة»): مقصود بعينه
+        const fullName = it._nn === qn || (qn.includes(' ') && it._nn.startsWith(qn + ' '));
+        // «سوق الحدادين»… بالعبارة كاملة في العنوان: بحث عن مكان لا عن تصنيف
+        const phrase = placeQuery && it._adr.includes(qn);
+        for (let i = 0; i < stems.length; i++) {
+          const s = origStems[i];
+          let sc = 0;
+          for (const tk of it._tok) {
+            if (tk === s) { sc = Math.max(sc, 12); break; }
+            if ((s.length >= 2 || stems.length === 1) && tk.startsWith(s)) sc = Math.max(sc, 8);
+          }
+          if (!sc && s.length >= 3 && it._nn.includes(s)) sc = 5;
+          if (catHits[i].has(it.c)) sc = sc ? sc + 4 : 8;
+          // الكلمة تدل على تصنيف والنشاط من تصنيف آخر: تطابق الاسم عَرَضي («دكتور بطاطا» ليس طبيباً)
+          else if (sc && catHits[i].size && !fullName) sc = Math.min(sc, 7);
+          if (!sc && useArea && areaHits[i].has(it.a)) sc = 5;
+          // كلمة تدل على تصنيف لا تكفيها مطابقة العنوان («مقابل صيدلية...» ليس صيدلية)
+          if (!sc && phrase) sc = 3;
+          else if (!sc && !catHits[i].size && s.length >= 2 && it._ext.some((x) => x.startsWith(s))) sc = 3;
+          if (!sc) { if (opt?.[i]) continue; ok = false; break; }
+          total += sc;
+          if (!opt?.[i]) hit++;
         }
-        if (!sc && s.length >= 3 && it._nn.includes(s)) sc = 5;
-        if (catHits[i].has(it.c)) sc = sc ? sc + 4 : 8;
-        // الكلمة تدل على تصنيف والنشاط من تصنيف آخر: تطابق الاسم عَرَضي («دكتور بطاطا» ليس طبيباً)
-        else if (sc && catHits[i].size && !fullName) sc = Math.min(sc, 7);
-        if (!sc && useArea && areaHits[i].has(it.a)) sc = 5;
-        // كلمة تدل على تصنيف لا تكفيها مطابقة العنوان («مقابل صيدلية...» ليس صيدلية)
-        if (!sc && phrase) sc = 3;
-        else if (!sc && !catHits[i].size && s.length >= 2 && it._ext.some((x) => x.startsWith(s))) sc = 3;
-        if (!sc) { if (opt && opt[i]) continue; ok = false; break; }
-        total += sc;
-        if (!opt || !opt[i]) hit++;
+        if (!ok || (opt && !hit)) continue;
+        if (it._tok[0] === origStems[0]) total += 3;
+        if (fullName) total += 8;
+        if (it._hasPhone) total += 2;
+        if (it.f) total += 4;
+        if (it.v) total += 3;
+        total += it._pop;
+        scored.push([total, it]);
       }
-      if (!ok || (opt && !hit)) continue;
-      if (it._tok[0] === origStems[0]) total += 3;
-      if (fullName) total += 8;
-      if (it._hasPhone) total += 2;
-      if (it.f) total += 4;
-      if (it.v) total += 3;
-      total += it._pop;
-      scored.push([total, it]);
-    }
-    return scored;
+      return scored;
     };
     let scored = run(null);
     // لا تطابق كامل: «بقالية أبو عبيدة» والاسم المسجّل «محل أبو عبيدة»؛ نكتفي بكلمات الاسم (كلمة التصنيف اختيارية وتزيد الترتيب)
@@ -315,9 +317,8 @@ export function highlight(text, terms) {
   for (const [start, w] of words) {
     for (const t of terms) {
       if (t.length < 2) continue;
-      let idx = w.indexOf(t);
-      if (idx === -1) continue;
-      if (idx > 3) continue;
+      const idx = w.indexOf(t);
+      if (idx === -1 || idx > 3) continue;
       ranges.push([start + idx, start + idx + t.length]);
       break;
     }

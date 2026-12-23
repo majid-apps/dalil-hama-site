@@ -23,7 +23,7 @@ export async function request(path, { method = 'GET', body, token, headers = {},
     signal,
   });
   const text = await res.text();
-  let data = null;
+  let data;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
   if (!res.ok) {
     const msg = (data && (data.message || data.msg || data.error_description || data.error)) || `HTTP ${res.status}`;
@@ -40,7 +40,7 @@ export const rpc = (name, args = {}, opts = {}) =>
 const DIGIT_MAP = { '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9',
   '۰': '0', '۱': '1', '۲': '2', '۳': '3', '۴': '4', '۵': '5', '۶': '6', '۷': '7', '۸': '8', '۹': '9' };
 const CHAR_MAP = { 'أ': 'ا', 'إ': 'ا', 'آ': 'ا', 'ٱ': 'ا', 'ة': 'ه', 'ى': 'ي', 'ؤ': 'و', 'ئ': 'ي', ...DIGIT_MAP };
-const DROP = /[ً-ْٰـ‌-‏‪-‮⁦-⁩﻿]/;
+const DROP = /[\u064b-\u0652\u0670\u0640\u200c-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/; // التشكيل والتطويل وعلامات الاتجاه الخفية
 const WORD = /[\p{L}\p{N}+]/u;
 
 /** تطبيع حرف بحرف مع خريطة المواقع الأصلية (لتمييز الكلمات المطابقة). */
