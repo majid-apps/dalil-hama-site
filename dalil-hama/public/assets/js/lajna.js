@@ -161,15 +161,16 @@ async function admin(token) {
   await loadList();
 }
 
+const LIST_MAX = 1000; // أقصى ما تعيده lj_list (الافتراضي 500: كانت ورقة دفعة أكبر تُطبع ناقصة)
 async function loadList() {
   try {
     const [me, l] = await Promise.all([
       rpc('lj_me', { p_token: S.token }),
-      rpc('lj_list', { p_token: S.token, p_status: S.tab, p_sort: S.sort, p_batch: S.batch, p_q: S.q }),
+      rpc('lj_list', { p_token: S.token, p_status: S.tab, p_sort: S.sort, p_batch: S.batch, p_q: S.q, p_limit: LIST_MAX }),
     ]);
     if (me.ok) S.me = me;
     S.rows = l.ok ? l.rows : [];
-    if (!l.ok) { toast(errText(l.error)); }
+    if (!l.ok) toast(errText(l.error));
   } catch { toast(errText()); }
   S.sel = new Set([...S.sel].filter((id) => S.rows.some((r) => r.id === id)));
   hero(`لجنة ${S.me.committee}`, S.me.role === 'chair' ? 'لوحة رئيس اللجنة' : 'لوحة عضو اللجنة');
@@ -214,7 +215,7 @@ function drawList() {
       <input class="input full" id="lj-q" type="search" placeholder="بحث بالاسم أو الرقم الوطني أو الهاتف أو البناء…" value="${esc(S.q)}"></div>
     <div class="lj-prt">${printHead(m)}</div>
     <div id="lj-rows">${S.rows.length ? S.rows.map(rowHtml).join('') : '<p class="lj-note">لا توجد أسماء.</p>'}</div>
-    <p class="lj-note" style="margin-top:10px">${fmtNum(S.rows.length)} اسماً معروضاً${S.rows.length >= 500 ? ' (الأول 500؛ استعملوا البحث)' : ''}</p>
+    <p class="lj-note" style="margin-top:10px">${fmtNum(S.rows.length)} اسماً معروضاً${S.rows.length >= LIST_MAX ? ` (الأول ${LIST_MAX}؛ اختاروا دفعة أو استعملوا البحث)` : ''}</p>
     <div class="lj-sel" id="lj-sel"></div></div>
     <div class="lj-box"><h2>أدوات اللجنة</h2><div class="lj-tools">
       <button class="btn btn-gold wide" type="button" data-go="batch"><span class="ic">📦</span>دفعة توزيع جديدة</button>
@@ -441,7 +442,8 @@ async function members(shown) {
 
 // ───────────────────────── تصدير ─────────────────────────
 function exportCsv() {
-  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  // «'» أمام = + - @ يمنع إكسل من تفسير اسم كتبه مسجِّل كصيغة
+  const q = (v) => `"${String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
   const lines = [['الاسم', 'الرقم الوطني', 'الهاتف', 'الأفراد', 'البناء والشقة', 'الشارع', 'الحالة'].map(q).join(',')]
     .concat(S.rows.map((r) => [r.name, '\t' + r.nid, '\t' + r.phone, r.family, r.bldg, r.street, STAT[r.status]].map(q).join(',')));
   const a = document.createElement('a');

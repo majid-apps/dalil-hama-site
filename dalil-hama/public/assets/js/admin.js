@@ -819,7 +819,7 @@ function olcRecover(short, ref = [35.1318, 36.7578]) {
   if (ref[1] + half < lng) lng -= resolution; else if (ref[1] - half > lng) lng += resolution;
   return [lat, lng];
 }
-const inHama = (lat, lng) => lat > 34.95 && lat < 35.35 && lng > 36.55 && lng < 37;
+const inHama = (lat, lng) => inHamaArea(lat, lng); // المدينة والريف: سلمية ومصياف والسقيلبية خارج حدود المدينة وكانت مواقعها تُرفض بصمت
 
 /** إحداثيات مكتوبة وحدها «35.146302,36.776140» (تُلصق من خرائط غوغل) → [lat, lng] أو null */
 const plainCoords = (t) => { const m = String(t || '').match(/^\s*(-?\d{1,3}\.\d{3,})[\s,،]+(-?\d{1,3}\.\d{3,})\s*$/); return m && inHama(+m[1], +m[2]) ? [+m[1], +m[2]] : null; };
@@ -1449,7 +1449,7 @@ async function ocrImage(file, onStatus) {
   onStatus('تجهيز الصورة…');
   const bmp = await createImageBitmap(file);
   // إعلان بنص فاتح على خلفية داكنة (الأكثر شيوعاً) يُقرأ مقلوب الألوان: القارئ يتوقع نصاً داكناً على أبيض.
-  // جُرّب على إعلان «معاطف عامر»: العادي لم يجد الرقم، والمقلوب قرأ 0932372685 كاملاً
+  // جُرّب على إعلان «معاطف عامر»: العادي لم يجد الرقم، والمقلوب قرأه كاملاً
   const sm = document.createElement('canvas'); sm.width = 64; sm.height = 64;
   const sx = sm.getContext('2d'); sx.drawImage(bmp, 0, 0, 64, 64);
   const px = sx.getImageData(0, 0, 64, 64).data;
@@ -2110,7 +2110,7 @@ const senderReports = () => A.reports.filter((r) => r.status === 'open' && r.by_
 /** «📍 موقع المحل: lat,lng (دقة ±N م)»: سطر يرسله صاحب الرقم من جواله وهو في المحل (app.js وowner.js)، ويُعتمد بزر */
 const LOC_RE = /📍 موقع المحل: (-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)(?: \(دقة ±(\d+) م\))?/;
 const reportLoc = (r) => { const m = LOC_RE.exec(r.details || ''); return m ? { lat: Number(m[1]), lng: Number(m[2]), acc: m[3] ? Number(m[3]) : null } : null; };
-const inHamaArea = (lat, lng) => lat >= 34.4 && lat <= 35.6 && lng >= 36.2 && lng <= 37.6; // حماة وريفها (أوسع من inHama للمدينة)
+const inHamaArea = (lat, lng) => lat >= 34.4 && lat <= 35.6 && lng >= 36.2 && lng <= 37.6; // حماة وريفها
 
 function viewReports(el) {
   const tab = A.reportTab;
@@ -3051,6 +3051,7 @@ const SITE_FILES = [
   'assets/js/app.js',
   'assets/js/config.js',
   'assets/js/core.js',
+  'assets/js/lajna.js',
   'assets/js/neighbors.js',
   'assets/js/owner.js',
   'assets/js/salawat.js',
@@ -3073,6 +3074,7 @@ const SITE_FILES = [
   'favicon.ico',
   'favicon.svg',
   'google77f7f09103a11f54.html',
+  'lajna/index.html',
   'index.html',
   'manifest.webmanifest',
   'privacy/index.html',
@@ -3984,7 +3986,7 @@ function viewSettings(el) {
         <div class="toolbar"><button class="btn btn-primary" ${owner ? '' : 'disabled'}>حفظ</button><button class="btn btn-ghost" type="button" id="duty-off" ${owner ? '' : 'disabled'}>إيقاف العرض</button></div></form></div>
     <div class="panel"><h2>${I('flag')}«الرقم خطأ» من رسالة الزائر</h2>
       <form class="form" id="s-flag">
-        <p class="muted" style="margin:0">من يصله واتساب من الدليل بالخطأ يضغط «الرقم خطأ»: يصلك بلاغ فوراً في «البلاغات». عند التفعيل يُخفى الرقم عن الزوار مؤقتاً (حتى 3 أيام) إلى أن تحذفه أو تؤكده، ولا يُخفى رقم البطاقة الوحيد ولا رقم أكّدتَ صحته خلال 30 يوماً.</p>
+        <p class="muted" style="margin:0">من يصله واتساب من الدليل بالخطأ يضغط «الرقم خطأ»: يصلك بلاغ فوراً في «البلاغات». عند التفعيل يُخفى الرقم عن الزوار مؤقتاً (حتى 7 أيام) ولو كان رقم البطاقة الوحيد، إلى أن تحذفه أو تؤكده. ولا يُخفى رقم أكّدتَ صحته خلال 30 يوماً.</p>
         <div class="toggles"><label><input type="checkbox" name="hold" ${(A.settings.flag || {}).hold === false ? '' : 'checked'}>إخفاء الرقم مؤقتاً عند طلب حذفه</label></div>
         <button class="btn btn-primary" ${owner ? '' : 'disabled'}>حفظ</button></form></div>
     <div class="panel"><h2>${I('wa')}وسائل التواصل مع الدليل</h2>

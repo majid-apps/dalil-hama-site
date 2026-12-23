@@ -150,7 +150,7 @@ function applyData(data) {
 function needsIndex(p) { return !!(p.q || p.c || p.a || p.v === 'near' || p.v === 'rural'); }
 
 function strip(data) {
-  return { ...data, items: data.items.map(({ i, n, c, p, w, nw, a, d, m, g, y, x, s, e, t, f, v, k }) => ({ i, n, c, p, w, nw, a, d, m, g, y, x, s, e, t, f, v, k })) };
+  return { ...data, items: data.items.map(({ i, n, c, p, w, nw, a, d, m, g, y, x, s, e, t, f, v, k, r }) => ({ i, n, c, p, w, nw, a, d, m, g, y, x, s, e, t, f, v, k, r })) };
 }
 
 /** المزامنة الكاملة: ملف جاهز يولّده الخادم كل 10 دقائق (ETag فيصل 304 لمن عنده نسخة ولا تُشغَّل القاعدة)، وإلا الدالة مباشرة */
