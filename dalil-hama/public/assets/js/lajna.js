@@ -323,7 +323,7 @@ function batchForm() {
       <label>كمية الأسرة <em>(تظهر في رسالة المستفيد)</em><input class="input" name="qty" maxlength="100" placeholder="مثال: 100 لتر لكل أسرة"></label>
       <label>مكان الاستلام<input class="input" name="place" maxlength="100" placeholder="مثال: ساحة الحي قرب الجامع"></label>
       <label>موعد الاستلام<input class="input" name="when" maxlength="100" placeholder="مثال: الأحد 10 صباحاً حتى 2 ظهراً"></label>
-      <label>التاريخ<input class="input" type="date" name="day" value="${new Date().toISOString().slice(0, 10)}"></label>
+      <label>التاريخ<input class="input" type="date" name="day" value="${new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Damascus' })}"></label>
       <label>كمية المازوت باللتر <em>(اختياري)</em><input class="input" name="liters" inputmode="numeric" dir="ltr" maxlength="7"></label>
       <label>عدد الأسماء<input class="input" name="count" inputmode="numeric" dir="ltr" maxlength="4" required value="100"></label>
       <label>الترتيب<select class="input" name="sort">${[['time', 'الأقدمية (الأول فالأول)'], ['street', 'الشارع ثم البناء'], ['bldg', 'البناء ثم الشارع'], ['family', 'الأكبر أسرة أولاً']].map(([k, n]) => `<option value="${k}"${S.sort === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -448,7 +448,7 @@ function exportCsv() {
     .concat(S.rows.map((r) => [r.name, '\t' + r.nid, '\t' + r.phone, r.family, r.bldg, r.street, STAT[r.status]].map(q).join(',')));
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-  a.download = `lajna-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `lajna-${new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Damascus' })}.csv`;
   document.body.appendChild(a); a.click(); a.remove();
 }
 

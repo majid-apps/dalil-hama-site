@@ -1488,7 +1488,7 @@ async function shareImage(it) {
   g.strokeStyle = '#D4AF37'; g.lineWidth = 6; g.strokeRect(36, 36, W - 72, H - 72);
   g.strokeStyle = 'rgba(212,175,55,.4)'; g.lineWidth = 2; g.strokeRect(54, 54, W - 108, H - 108);
   const wrap = (t, max, size, weight, color, y, lh) => {
-    g.font = `${weight} ${size}px Tajawal, "Segoe UI", Tahoma, sans-serif`; g.fillStyle = color;
+    g.font = `${weight} ${size}px Plex, "Segoe UI", Tahoma, sans-serif`; g.fillStyle = color;
     const words = String(t).split(/\s+/); let line = ''; const out = [];
     for (const w of words) { const test = line ? `${line} ${w}` : w; if (g.measureText(test).width > max && line) { out.push(line); line = w; } else line = test; }
     if (line) out.push(line);

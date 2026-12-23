@@ -823,6 +823,8 @@ const inHama = (lat, lng) => inHamaArea(lat, lng); // المدينة والري�
 
 /** إحداثيات مكتوبة وحدها «35.146302,36.776140» (تُلصق من خرائط غوغل) → [lat, lng] أو null */
 const plainCoords = (t) => { const m = String(t || '').match(/^\s*(-?\d{1,3}\.\d{3,})[\s,،]+(-?\d{1,3}\.\d{3,})\s*$/); return m && inHama(+m[1], +m[2]) ? [+m[1], +m[2]] : null; };
+/** اليوم بتوقيت دمشق yyyy-mm-dd (بتوقيت غرينتش كان يُكتب تاريخ الأمس بين منتصف الليل والثالثة) */
+const dayDam = (t = Date.now()) => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Asia/Damascus' });
 const coordsUrl = (la, ln) => `https://www.google.com/maps/search/?api=1&query=${la},${ln}`;
 
 /** يستخرج الإحداثيات والاسم من رابط خرائط أو عنوان فيه Plus Code أو إحداثيات مكتوبة */
@@ -953,7 +955,28 @@ const isEdit = (r) => r.status === 'approved' && (r.admin_note || '').split('\n'
 const uneditPatch = (r) => ({ admin_note: (r.admin_note || '').split('\n').filter((l) => !l.startsWith(EDIT_MARK)).join('\n').trim() || null });
 const PEND_PAGE = 40;
 
-/** ضمّ أرقام مرشح إلى بطاقة منشورة (يكمل الناقص فيها) ثم حذف المرشح. بلا targetId: نافذة بحث لاختيار البطاقة */
+const APPROX_TAG = 'موقع-تقريبي';
+const DUP_TAG = 'مكرر';
+/** الموقع والوسوم بعد دمج drop في keep: الدقيق يغلب التقريبي، ووسم «موقع-تقريبي» يتبع الموقع المختار */
+function mergeLoc(keep, drop) {
+  const ap = (r) => (r.tags || []).includes(APPROX_TAG);
+  const useDrop = drop.lat != null && (keep.lat == null || (ap(keep) && !ap(drop)));
+  const src = useDrop ? drop : keep;
+  const tags = [...new Set([...(keep.tags || []), ...(drop.tags || [])])].filter((t) => t !== APPROX_TAG && t !== DUP_TAG && t !== LATER_TAG);
+  if (src.lat != null && ap(src)) tags.push(APPROX_TAG);
+  return { lat: src.lat ?? null, lng: src.lng ?? null, tags,
+    map_url: useDrop ? (drop.map_url || coordsUrl(drop.lat, drop.lng)) : (keep.map_url || drop.map_url) };
+}
+const locOf = ({ lat, lng, map_url, tags }) => ({ lat, lng, map_url, tags });
+/** موقع أرسله صاحب الرقم من محله */
+const ownerLoc = (r, g) => ({ lat: g.lat, lng: g.lng, map_url: coordsUrl(g.lat, g.lng), tags: (r.tags || []).filter((t) => t !== APPROX_TAG) });
+/** إخفاء بطاقة دُمجت بدل حذفها: يمكن الرجوع إليها، وأرقامها تبقى مكتوبة في ملاحظتها */
+const dropPatch = (r, keepId) => ({ status: 'hidden', phones: [], whatsapp: null, featured: false, tags: [...new Set([...(r.tags || []), DUP_TAG])],
+  admin_note: `${r.admin_note ? `${r.admin_note}\n` : ''}🔗 ${dayDam()} دُمجت في #${keepId}${(r.phones || []).length ? `؛ أرقامها كانت: ${r.phones.join('، ')}` : ''}` });
+/** ملاحظة البطاقة الباقية: تُضاف إليها ملاحظة المدموجة */
+const mergeNote = (keep, drops) => [keep.admin_note, ...drops.map((d) => `🔗 ${dayDam()} دُمجت فيها #${d.id} «${d.name}»${d.admin_note ? `:\n${d.admin_note}` : ''}`)].filter(Boolean).join('\n').slice(0, 6000);
+
+/** ضمّ أرقام مرشح إلى بطاقة منشورة (يكمل الناقص فيها) ثم إخفاء المرشح. بلا targetId: نافذة بحث لاختيار البطاقة */
 function attachCand(candId, targetId, done) {
   const c = A.byId.get(candId);
   if (!c) return;
@@ -961,16 +984,16 @@ function attachCand(candId, targetId, done) {
     const t = A.byId.get(tid);
     if (!t) return;
     const add = (c.phones || []).filter((p) => !(t.phones || []).includes(p));
-    if (!(await confirmBox(`ضمّ ${add.length ? `الرقم <b dir="ltr">${esc(add.join(' / '))}</b>` : 'معلومات'} «${esc(c.name)}» إلى البطاقة المنشورة «${esc(t.name)}»؟ سيظهر للزوار، ويُحذف المرشح.`, { ok: 'ضمّ' }))) return;
+    if (!(await confirmBox(`ضمّ ${add.length ? `الرقم <b dir="ltr">${esc(add.join(' / '))}</b>` : 'معلومات'} «${esc(c.name)}» إلى البطاقة المنشورة «${esc(t.name)}»؟ سيظهر للزوار، ويُخفى المرشح.`, { ok: 'ضمّ' }))) return;
     try {
       const [row] = await rest(`listings?id=eq.${t.id}`, { method: 'PATCH', headers: rep, body: {
         phones: [...new Set([...(t.phones || []), ...(c.phones || [])])],
-        area: t.area || c.area, address: t.address || c.address, map_url: t.map_url || c.map_url,
-        lat: t.lat ?? c.lat, lng: t.lng ?? c.lng, website: t.website || c.website,
+        area: t.area || c.area, address: t.address || c.address, website: t.website || c.website,
+        whatsapp: t.whatsapp || c.whatsapp || null, ...mergeLoc(t, c), admin_note: mergeNote(t, [c]),
       } });
-      await rest(`listings?id=eq.${c.id}`, { method: 'DELETE' });
-      removeLocal(c.id);
       upsertLocal(row);
+      const [hid] = await rest(`listings?id=eq.${c.id}`, { method: 'PATCH', body: dropPatch(c, t.id), headers: rep });
+      upsertLocal(hid);
       closeSheet();
       toast('تم الضمّ ✓');
       refreshStats();
@@ -978,7 +1001,7 @@ function attachCand(candId, targetId, done) {
     } catch (err) { toast(errMsg(err), true); }
   };
   if (targetId) { run(targetId); return; }
-  const sh = openSheet('ضمّ إلى بطاقة موجودة', `<p style="margin-top:0">اختر البطاقة المنشورة التي يتبع لها «<b>${esc(c.name)}</b>»، فتُضاف أرقامه إليها ويُحذف المرشح.</p>
+  const sh = openSheet('ضمّ إلى بطاقة موجودة', `<p style="margin-top:0">اختر البطاقة المنشورة التي يتبع لها «<b>${esc(c.name)}</b>»، فتُضاف أرقامه إليها ويُخفى المرشح.</p>
     <input class="input" id="a-q" autocomplete="off" value="${esc(c.name)}"><div class="pick-list" id="a-list"></div>`);
   const draw = () => {
     const q = sh.querySelector('#a-q').value.trim();
@@ -1010,7 +1033,7 @@ function messageQueue(rows, redraw) {
   let i = 0;
   const sh = openSheet('مراسلة جماعية', '<div id="mq"></div>');
   const mark = (r) => {
-    const note = `${r.admin_note ? `${r.admin_note}\n` : ''}${SENT} طُلبت الموافقة ${new Date().toISOString().slice(0, 10)}`;
+    const note = `${r.admin_note ? `${r.admin_note}\n` : ''}${SENT} طُلبت الموافقة ${dayDam()}`;
     rest(`listings?id=eq.${r.id}`, { method: 'PATCH', body: { admin_note: note }, headers: rep, keepalive: true })
       .then(([row]) => { upsertLocal(row); A.candSel.delete(r.id); renderNavCounts(); }).catch((err) => toast(errMsg(err), true));
   };
@@ -1048,7 +1071,7 @@ const VERIFY_MSG = (r, ph) => {
 /** سجلّ محلي بما فُتح له واتساب من «توثيق جماعي» {المعرّف: التاريخ}: يُكتب لحظة الضغط قبل أي طلب شبكة؛ لأن الجوال يجمّد الصفحة أو يغلقها عند الانتقال إلى واتساب فيضيع الطلب فتعود البطاقة وتُرسَل مرة ثانية ويبدأ العدّ من الصفر */
 const VQ_KEY = 'dh:vq-sent';
 const VQ_FIRST = [1, 6, 7];
-/** تُوضع مباشرة بعد البطاقة 1011235 (د. عدنان شعيرة) بهذا الترتيب: د. شذا شعيرة ثم مختبرات البرج (د. معتز شعيرة) */
+/** بطاقات تُوضع مباشرة بعد بطاقة الأساس بهذا الترتيب */
 const VQ_AFTER = { base: 1011235, ids: [1026, 1034] };
 const vqLoad = () => { try { return JSON.parse(localStorage.getItem(VQ_KEY)) || {}; } catch { return {}; } };
 const vqSave = (m) => { try { localStorage.setItem(VQ_KEY, JSON.stringify(m)); } catch { /* ignore */ } };
@@ -1062,7 +1085,7 @@ const vqSkip = () => {
   const raw = `${a}|${b}`;
   if (raw === vqSkipRaw) return vqSkipMap;
   const m = {};
-  try { for (const [k, t] of Object.entries(JSON.parse(b) || {})) { const id = Number(k.split(':')[0]); if (id && Number.isFinite(t)) m[id] = new Date(t).toISOString().slice(0, 10); } } catch { /* ignore */ }
+  try { for (const [k, t] of Object.entries(JSON.parse(b) || {})) { const id = Number(k.split(':')[0]); if (id && Number.isFinite(t)) m[id] = dayDam(t); } } catch { /* ignore */ }
   try { Object.assign(m, JSON.parse(a) || {}); } catch { /* ignore */ }
   vqSkipRaw = raw; vqSkipMap = m;
   return m;
@@ -1082,7 +1105,7 @@ async function verifyQueue() {
         for (const x of rows) {
           const r = A.byId.get(x.id);
           if (isSent(x)) { if (r) r.admin_note = x.admin_note; continue; }
-          const note = `${x.admin_note ? `${x.admin_note}\n` : ''}${VERIFY_MARK} ${skip[x.id] || new Date().toISOString().slice(0, 10)}`;
+          const note = `${x.admin_note ? `${x.admin_note}\n` : ''}${VERIFY_MARK} ${skip[x.id] || dayDam()}`;
           const [row] = await rest(`listings?id=eq.${x.id}`, { method: 'PATCH', body: { admin_note: note }, headers: rep });
           upsertLocal(row);
         }
@@ -1096,7 +1119,7 @@ async function verifyQueue() {
     st.forEach((x, i) => rank.set(x.listing_id, i));
   } catch { /* بلا ترتيب: الأحدث أولاً */ }
   // البداية بطلب مجيد (أهله أول من يُراسَل): البطاقات 1 و6 و7 بهذا الترتيب (6 تُعاد ولو سبق طلبها ما لم يُطلب اليوم)، ثم كل اسم فيه «شعيرة»، ثم البقية بترتيب التواصل
-  const today = new Date().toISOString().slice(0, 10);
+  const today = dayDam();
   const first = (r) => VQ_FIRST.indexOf(r.id);
   const fam = (r) => /شعير[ةه]/.test(r.name || '') || VQ_AFTER.ids.includes(r.id) ? 0 : 1;
   // بعد البطاقة الأساس مباشرة: نفس رتبتها ثم فاصل المعرّف الذي يلي معرّفها (الرتبة وحدها لا تكفي لأن بلا إحصاءات كلها 1e6)
@@ -1108,7 +1131,7 @@ async function verifyQueue() {
   let done = 0;
   const total = () => A.listings.filter(vqMarked).length;
   const mark = (r) => {
-    const day = new Date().toISOString().slice(0, 10);
+    const day = dayDam();
     local[r.id] = day; vqSave(local); // أولاً وبلا انتظار
     const note = `${r.admin_note ? `${r.admin_note}\n` : ''}${VERIFY_MARK} ${day}`;
     rest(`listings?id=eq.${r.id}`, { method: 'PATCH', body: { admin_note: note }, headers: rep, keepalive: true })
@@ -1158,17 +1181,15 @@ async function attachMany(cands) {
     try {
       const [row] = await rest(`listings?id=eq.${tid}`, { method: 'PATCH', headers: rep, body: {
         phones: [...new Set([...(t.phones || []), ...list.flatMap((c) => c.phones || [])])],
-        area: t.area || pick('area'), address: t.address || pick('address'), map_url: t.map_url || pick('map_url'),
-        lat: pick('lat') ?? null, lng: pick('lng') ?? null, website: t.website || pick('website'),
+        area: t.area || pick('area'), address: t.address || pick('address'), website: t.website || pick('website'),
+        whatsapp: t.whatsapp || pick('whatsapp') || null, ...locOf(list.reduce((k, c) => ({ ...k, ...mergeLoc(k, c) }), t)), admin_note: mergeNote(t, list),
       } });
       upsertLocal(row);
+      for (const c of list) { const [hid] = await rest(`listings?id=eq.${c.id}`, { method: 'PATCH', body: dropPatch(c, tid), headers: rep }); upsertLocal(hid); }
       merged.push(...list);
     } catch { failed.push(...list); }
   }
-  const ids = merged.map((c) => c.id);
-  for (const part of chunk(ids, 150)) await rest(`listings?id=in.(${part.join(',')})`, { method: 'DELETE' });
-  removeMany(ids);
-  return { merged: ids.length, skipped: skipped.length, failed: failed.length };
+  return { merged: merged.length, skipped: skipped.length, failed: failed.length };
 }
 
 function drawCandBulk(box, { curRows, redraw, el }) {
@@ -1379,7 +1400,7 @@ function parseAd(raw, ocr = false) {
 async function addCandFromAd(raw, via, over) {
   // over: حقول صحّحها مجيد في مسودة الصورة (الاسم، الأرقام، العنوان، التصنيف) تغلب ما استُخرج من النص
   const ad = { ...parseAd(raw), ...(over || {}) };
-  const day = new Date().toISOString().slice(0, 10);
+  const day = dayDam();
   if (!ad.phones.length) return { bad: true, html: 'لم أجد رقماً في النص. صحّح النص في الخانة (أو اكتب الرقم) ثم اضغط «إضافة».' };
   const blocked = ad.phones.filter((p) => A.exSet.has(p));
   const phones = ad.phones.filter((p) => !A.exSet.has(p));
@@ -1703,7 +1724,7 @@ function viewPending(el, mode = 'req') {
       // يفتح واتساب برسالة الموافقة، ويُسجَّل «أُرسلت» في الخلفية (التراجع من تبويب «بانتظار الرد»)
       const r0 = A.byId.get(Number(wa.dataset.waSent));
       if (!r0 || isSent(r0)) return;
-      const note = `${r0.admin_note ? `${r0.admin_note}\n` : ''}${SENT} طُلبت الموافقة ${new Date().toISOString().slice(0, 10)}`;
+      const note = `${r0.admin_note ? `${r0.admin_note}\n` : ''}${SENT} طُلبت الموافقة ${dayDam()}`;
       rest(`listings?id=eq.${r0.id}`, { method: 'PATCH', body: { admin_note: note }, headers: rep, keepalive: true })
         .then(([row]) => { upsertLocal(row); toast('سُجّلت «أُرسلت» ✓ — التراجع من «بانتظار الرد»'); again(); })
         .catch((err) => toast(errMsg(err), true));
@@ -1749,7 +1770,7 @@ function viewPending(el, mode = 'req') {
       if (ms) {
         const note = r.admin_note || '';
         body = { admin_note: (isSent(r) ? note.split('\n').filter((l) => !l.includes(SENT)).join('\n').trim()
-          : `${note ? `${note}\n` : ''}${SENT} طُلبت الموافقة ${new Date().toISOString().slice(0, 10)}`) || null };
+          : `${note ? `${note}\n` : ''}${SENT} طُلبت الموافقة ${dayDam()}`) || null };
       } else body = { status: ap ? 'approved' : 'rejected' };
       // تنفيذ فوري على الشاشة ثم المزامنة مع الخادم في الخلفية (يُعاد الوضع السابق عند الفشل)
       const local = { ...r, ...body };
@@ -1844,7 +1865,7 @@ function viewExcluded(el) {
   if (dl) dl.onclick = () => {
     const q = (v) => { const t = String(v ?? ''); return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
     const csv = '\ufeff' + ['الرقم,اسم البطاقة,ملاحظة,تاريخ الاستبعاد', ...A.excluded.map((x) => [x.phone, x.name, x.note, (x.created_at || '').slice(0, 10)].map(q).join(','))].join('\r\n');
-    download(`excluded-numbers-${new Date().toISOString().slice(0, 10)}.csv`, csv, 'text/csv;charset=utf-8');
+    download(`excluded-numbers-${dayDam()}.csv`, csv, 'text/csv;charset=utf-8');
   };
   // حذف بطاقة بالرقم: بحث بآخر الأرقام ثم «حذف نهائي» يستبعد الرقم ويرفض البطاقة (كما لو حذفها صاحبها)
   const qdIn = $('#qd-q', el), qdOut = $('#qd-res', el);
@@ -2185,8 +2206,8 @@ function viewReports(el) {
             body.phones = cur;
           } else body[c.field] = c.to || null;
         }
-        body.admin_note = `${l0.admin_note ? `${l0.admin_note}\n` : ''}✏️ ${new Date().toISOString().slice(0, 10)} اعتُمد تعديل صاحب الرقم (بلاغ #${rp.id}): ${ed.map((c) => `${c.label} «${c.from || '—'}» ← «${c.to || '—'}»`).join('؛ ')}${locP ? `؛ الموقع ${locP.lat},${locP.lng}${l0.lat != null ? ` (القديم ${l0.lat},${l0.lng})` : ''}` : ''}`;
-        if (locP) { body.lat = locP.lat; body.lng = locP.lng; }
+        body.admin_note = `${l0.admin_note ? `${l0.admin_note}\n` : ''}✏️ ${dayDam()} اعتُمد تعديل صاحب الرقم (بلاغ #${rp.id}): ${ed.map((c) => `${c.label} «${c.from || '—'}» ← «${c.to || '—'}»`).join('؛ ')}${locP ? `؛ الموقع ${locP.lat},${locP.lng}${l0.lat != null ? ` (القديم ${l0.lat},${l0.lng})` : ''}` : ''}`;
+        if (locP) Object.assign(body, ownerLoc(l0, locP));
         const [row] = await rest(`listings?id=eq.${l0.id}`, { method: 'PATCH', body, headers: rep });
         upsertLocal(row);
         if (rp.status === 'open') await rest(`reports?id=eq.${rp.id}`, { method: 'PATCH', body: { status: 'resolved', resolved_at: new Date().toISOString() }, headers: { Prefer: 'return=minimal' } });
@@ -2198,7 +2219,7 @@ function viewReports(el) {
       return;
     }
     if (sl) {
-      // اعتماد موقع المحل الذي أرسله صاحب الرقم: الإحداثيات فقط (رابط الخريطة القديم يبقى)، مع سطر في الملاحظة
+      // اعتماد موقع المحل الذي أرسله صاحب الرقم: الإحداثيات ورابط الخريطة منها، ويزول وسم «موقع-تقريبي»، مع سطر في الملاحظة
       const rp = A.reports.find((x) => x.id === Number(sl.dataset.setloc));
       const g = rp && reportLoc(rp);
       const l0 = rp && A.byId.get(rp.listing_id);
@@ -2206,8 +2227,8 @@ function viewReports(el) {
       if (!(await confirmBox(`اعتماد هذا الموقع لـ«${esc(l0.name)}» على الخريطة؟${rp.by_sender ? '<br><b>تنبيه:</b> الطلب من جهاز المرسل لا صاحب الرقم.' : ''}${!inHamaArea(g.lat, g.lng) ? '<br><b>تنبيه:</b> الموقع خارج حماة وريفها.' : ''}`, { ok: 'اعتمد الموقع' }))) return;
       sl.disabled = true;
       try {
-        const note = `${l0.admin_note ? `${l0.admin_note}\n` : ''}📍 ${new Date().toISOString().slice(0, 10)} موقع من صاحب الرقم (بلاغ #${rp.id}${g.acc != null ? `، دقة ±${g.acc} م` : ''})${l0.lat != null ? `؛ القديم ${l0.lat},${l0.lng}` : ''}`;
-        const [row] = await rest(`listings?id=eq.${l0.id}`, { method: 'PATCH', body: { lat: g.lat, lng: g.lng, admin_note: note }, headers: rep });
+        const note = `${l0.admin_note ? `${l0.admin_note}\n` : ''}📍 ${dayDam()} موقع من صاحب الرقم (بلاغ #${rp.id}${g.acc != null ? `، دقة ±${g.acc} م` : ''})${l0.lat != null ? `؛ القديم ${l0.lat},${l0.lng}` : ''}`;
+        const [row] = await rest(`listings?id=eq.${l0.id}`, { method: 'PATCH', body: { ...ownerLoc(l0, g), admin_note: note }, headers: rep });
         upsertLocal(row);
         toast('اعتُمد الموقع ✓ — أغلق البلاغ بـ«تمت المعالجة» إن انتهى');
         viewReports(el);
@@ -2401,7 +2422,7 @@ async function quickAddPhone(phone) {
   if (dup) { toast(`الرقم موجود في «${dup.name}» (#${dup.id})`); editListing(dup.id); return; }
   try {
     const [row] = await rest('listings', { method: 'POST', headers: rep, body: { name: `نشاط جديد ${phone}`, category_id: null, phones: [phone], tags: [], status: 'pending', source: 'admin',
-      admin_note: `📝 ${new Date().toISOString().slice(0, 10)}: أُضيف الرقم مباشرة من البحث؛ الاسم والتصنيف يُكمَلان.` } });
+      admin_note: `📝 ${dayDam()}: أُضيف الرقم مباشرة من البحث؛ الاسم والتصنيف يُكمَلان.` } });
     upsertLocal(row);
     refreshStats();
     toast(`أُضيف الرقم مرشحاً #${row.id} ✓ أكمل الاسم والتصنيف`);
@@ -2515,6 +2536,7 @@ function editListing(id, preset = {}) {
       mergeDialog(id);
     };
   }
+  const openedAt = id ? (A.byId.get(id) || {}).updated_at : null;
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(form);
@@ -2563,6 +2585,16 @@ function editListing(id, preset = {}) {
     const btn = form.querySelector('[type=submit]');
     btn.disabled = true;
     try {
+      if (id && openedAt && !form.dataset.staleOk) {
+        const [now] = await rest(`listings?id=eq.${id}&select=*`);
+        if (now && now.updated_at !== openedAt) {
+          upsertLocal(now);
+          form.dataset.staleOk = '1';
+          err.innerHTML = 'تنبيه: تغيّرت هذه البطاقة بعد أن فتحتها. أغلق النافذة وافتحها من جديد لترى الأحدث، أو اضغط «حفظ» مرة أخرى لتكتب فوقه.';
+          err.hidden = false; btn.disabled = false;
+          return;
+        }
+      }
       const [row] = id
         ? await rest(`listings?id=eq.${id}`, { method: 'PATCH', body, headers: rep })
         : await rest('listings', { method: 'POST', body: { ...body, source: 'admin' }, headers: rep });
@@ -2573,7 +2605,8 @@ function editListing(id, preset = {}) {
         const val = rg ? `${rg}${fd.get('hrs_x') ? `;${fd.get('hrs_x')}` : ''}` : '';
         const cur = (A.settings.hours || {})[row.id] || '';
         if (val !== cur) {
-          const hours = { ...(A.settings.hours || {}) };
+          const [hs] = await rest('settings?key=eq.hours&select=value'); // الأحدث من القاعدة: كي لا يُمحى دوام أُضيف من جهاز آخر
+          const hours = { ...((hs && hs.value) || {}) };
           if (val) hours[row.id] = val; else delete hours[row.id];
           await rest('settings?on_conflict=key', { method: 'POST', body: { key: 'hours', value: hours, is_public: true }, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' } });
           A.settings.hours = hours;
@@ -2624,18 +2657,17 @@ async function mergeRows(keep, drop) {
     phones: [...new Set([...(keep.phones || []), ...(drop.phones || [])])],
     area: keep.area || drop.area,
     address: keep.address || drop.address,
-    map_url: keep.map_url || drop.map_url,
-    lat: keep.lat ?? drop.lat,
-    lng: keep.lng ?? drop.lng,
+    whatsapp: keep.whatsapp || drop.whatsapp || null,
     website: keep.website || drop.website,
     description: keep.description || drop.description,
-    tags: [...new Set([...(keep.tags || []), ...(drop.tags || [])])],
+    ...mergeLoc(keep, drop),
+    admin_note: mergeNote(keep, [drop]),
   };
   const [row] = await rest(`listings?id=eq.${keep.id}`, { method: 'PATCH', body, headers: rep });
   await rest(`reports?listing_id=eq.${drop.id}`, { method: 'PATCH', body: { listing_id: keep.id } });
-  await rest(`listings?id=eq.${drop.id}`, { method: 'DELETE' });
-  removeLocal(drop.id);
+  const [hid] = await rest(`listings?id=eq.${drop.id}`, { method: 'PATCH', body: dropPatch(drop, keep.id), headers: rep });
   upsertLocal(row);
+  upsertLocal(hid);
   return row;
 }
 
@@ -2652,7 +2684,7 @@ async function mergeGroup(ids, after) {
   const keep = pickKeeper(rs);
   const drops = rs.filter((r) => r.id !== keep.id);
   const addrs = new Set(rs.map((r) => (r.address || '').trim()).filter(Boolean));
-  const msg = `دمج ${fmtNum(drops.length)} ${drops.length === 1 ? 'بطاقة' : 'بطاقات'} في «<b>${esc(keep.name)}</b>» (#${keep.id})، وتُنقل أرقامها ومعلوماتها الناقصة ثم تُحذف:<br>${drops.map((d) => `• ${esc(d.name)} <small>#${d.id}${d.address ? ' · ' + esc(d.address) : ''}</small>`).join('<br>')}${addrs.size > 1 ? '<br><b style="color:var(--danger)">تنبيه: عناوينها مختلفة، فقد تكون فروعاً مستقلة. إن كانت كذلك فلا تدمجها.</b>' : ''}`;
+  const msg = `دمج ${fmtNum(drops.length)} ${drops.length === 1 ? 'بطاقة' : 'بطاقات'} في «<b>${esc(keep.name)}</b>» (#${keep.id})، وتُنقل أرقامها ومعلوماتها الناقصة ثم تُخفى:<br>${drops.map((d) => `• ${esc(d.name)} <small>#${d.id}${d.address ? ' · ' + esc(d.address) : ''}</small>`).join('<br>')}${addrs.size > 1 ? '<br><b style="color:var(--danger)">تنبيه: عناوينها مختلفة، فقد تكون فروعاً مستقلة. إن كانت كذلك فلا تدمجها.</b>' : ''}`;
   if (!(await confirmBox(msg, { ok: 'دمج المجموعة', danger: addrs.size > 1 }))) return;
   try {
     for (const d of drops) {
@@ -2669,7 +2701,7 @@ async function mergeGroup(ids, after) {
 function mergeDialog(keepId) {
   const keep = A.byId.get(keepId);
   if (!keep) return;
-  const sh = openSheet('دمج نشاط مكرر', `<p style="margin-top:0">سيُحتفظ بـ «<b>${esc(keep.name)}</b>» وتُنقل إليه الأرقام والمعلومات الناقصة من النشاط المكرر، ثم يُحذف المكرر.</p>
+  const sh = openSheet('دمج نشاط مكرر', `<p style="margin-top:0">سيُحتفظ بـ «<b>${esc(keep.name)}</b>» وتُنقل إليه الأرقام والمعلومات الناقصة من النشاط المكرر، ثم يُخفى المكرر.</p>
     <input class="input" id="m-q" placeholder="ابحث عن النشاط المكرر…" autocomplete="off"><div class="pick-list" id="m-list"></div>`);
   const draw = () => {
     const q = sh.querySelector('#m-q').value.trim();
@@ -2688,7 +2720,7 @@ function mergeDialog(keepId) {
     if (!drop || !keep) { draw(); return; }
     // دمج مرشح/طلب في بطاقة منشورة يُبقي المنشورة دائماً حتى لا تختفي من الدليل
     if (keep.status !== 'approved' && drop.status === 'approved') [keep, drop] = [drop, keep];
-    if (!(await confirmBox(`دمج «${esc(drop.name)}» في «${esc(keep.name)}» ثم حذفه؟`, { ok: 'دمج' }))) return;
+    if (!(await confirmBox(`دمج «${esc(drop.name)}» في «${esc(keep.name)}» ثم إخفاؤه؟`, { ok: 'دمج' }))) return;
     try {
       await mergeRows(keep, drop);
       closeSheet();
@@ -3214,7 +3246,7 @@ function viewIO(el) {
       <p class="muted" style="margin-top:0">يقبل ملف التصدير من هذه اللوحة، أو ملف النسخة الاحتياطية من الدليل القديم. الأنشطة التي لها «المعرف» نفسه تُحدَّث، والجديدة تُضاف.</p>
       <div id="imp-host"></div></div>`;
   $('#ex-csv').onclick = () => { download(`dalil-hama-${stamp}.csv`, toCsv(A.listings), 'text/csv;charset=utf-8'); markBackup(); };
-  $('#ex-csv-pub').onclick = () => { download(`dalil-hama-published-${stamp}.csv`, toCsv(A.listings.filter((r) => r.status === 'approved')), 'text/csv;charset=utf-8'); markBackup(); };
+  $('#ex-csv-pub').onclick = () => { download(`dalil-hama-published-${stamp}.csv`, toCsv(A.listings.filter((r) => r.status === 'approved')), 'text/csv;charset=utf-8'); };
   $('#ex-json').onclick = () => { download(`dalil-hama-${stamp}.json`, JSON.stringify({ exported_at: new Date().toISOString(), categories: A.cats, areas: A.areas, settings: A.settings, listings: A.listings }, null, 1), 'application/json'); markBackup(); };
   $('#ex-full').onclick = async (e) => {
     const btn = e.currentTarget;
@@ -3294,8 +3326,10 @@ function csvImportPanel(host, { forceCand = false, onDone } = {}) {
     // الجديد الذي يحمل رقماً موجوداً مسبقاً (منشوراً أو معلّقاً أو مخفياً) يُتجاهل افتراضياً
     const have = new Set(A.listings.filter((x) => x.status !== 'rejected').flatMap((x) => x.phones || []));
     const dupIns = inserts.filter((o) => (o.phones || []).some((p) => have.has(p)));
+    const badCats = [...new Set(rows.map((r) => (r['التصنيف'] || '').trim()).filter((c) => c && !catByName.has(normalize(c))))];
     $('.imp-prev', host).innerHTML = `<div class="warnbox mt">${I('info', 'sm')}الملف يحتوي ${fmtNum(mapped.length + skipped)} نشاطاً: ${fmtNum(updates.length)} للتحديث و${fmtNum(inserts.length)} جديد${exCount ? `، وتُجاهل ${fmtNum(exCount)} رقمها في «الأرقام المستبعدة»` : ''}${skipped ? `، و${fmtNum(skipped)} موجود مسبقاً في الدليل سيُتجاهل (ملف الدليل القديم لا يُحدِّث البيانات المنظّفة)` : ''}.</div>
       ${forceCand ? '<p class="muted" style="margin:8px 0 0">سيُضاف الجدد كـ«مرشحين» للمراجعة، ولا يُنشرون حتى توافق عليهم.</p>' : `<label class="toggles mt" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="imp-cand"${rows.some((r) => 'الحالة' in r) ? '' : ' checked'}> استيرادهم كـ«مرشحين» للمراجعة (لا يُنشرون حتى توافق عليهم)</label>`}
+      ${badCats.length ? `<div class="warnbox mt">${I('alert', 'sm')}تصنيفات غير معروفة ستدخل في «أخرى»: ${esc(badCats.slice(0, 8).join('، '))}</div>` : ''}
       ${dupIns.length ? `<label class="toggles mt" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="imp-skipdup" checked> تجاهل ${fmtNum(dupIns.length)} جديداً رقمه موجود مسبقاً في الدليل</label>` : ''}
       <div class="toolbar mt"><button class="btn btn-primary" id="do-import">${I('upload', 'sm')}تنفيذ الاستيراد</button></div>`;
     $('#do-import', host).onclick = async (e) => {
@@ -4053,7 +4087,7 @@ function viewSettings(el) {
     if (to < from) return toast('تاريخ النهاية قبل البداية', true);
     // كل يوم في المدى يُحفظ بصيدلياته في days فيتبدّل العرض وحده يومياً؛ الأيام الماضية تُحذف
     const days = {};
-    for (const [k, v] of Object.entries(duty.days || {})) if (k >= today) days[k] = v;
+    for (const [k, v] of Object.entries((A.settings.duty || duty).days || {})) if (k >= today) days[k] = v;
     if (dutyIds.length) {
       const dt = new Date(`${from}T12:00:00`);
       for (let i = 0; i < 31 && `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}` <= to; i++, dt.setDate(dt.getDate() + 1)) {

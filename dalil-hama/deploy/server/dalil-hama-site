@@ -2177,7 +2177,7 @@ for it in items:
         ld['address']['streetAddress'] = it['d']
     if phones:
         ld['telephone'] = phones[0]
-    if it.get('y') and it.get('x'):
+    if it.get('y') and it.get('x') and 'موقع-تقريبي' not in (it.get('t') or []):  # التقريبي لا يُقدَّم لمحركات البحث كأنه دقيق
         ld['geo'] = {'@type': 'GeoCoordinates', 'latitude': it['y'], 'longitude': it['x']}
     if it.get('s') and re.match(r'^https?://', it['s']):
         ld['sameAs'] = it['s']
