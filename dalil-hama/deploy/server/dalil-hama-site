@@ -376,7 +376,7 @@ def fail(msg):
 def read_text(f):
     """النص دون علامة BOM (يتجاهلها Caddy)، مع تذكّر وجودها لإعادتها عند الكتابة"""
     t = open(f, encoding='utf-8', newline='').read()
-    return (t[1:], True) if t.startswith('﻿') else (t, False)
+    return (t[1:], True) if t.startswith('\ufeff') else (t, False)
 
 def scan(text):
     """أحداث الأقواس خارج النصوص والتعليقات وheredoc: [(رقم السطر، القوس)]"""
@@ -545,7 +545,7 @@ def write_like(path, text, bom=False):
     st = os.stat(path)
     tmp = path + '.dalil-hama-site.tmp'
     with open(tmp, 'w', encoding='utf-8', newline='') as fh:
-        fh.write(('﻿' if bom else '') + text)
+        fh.write(('\ufeff' if bom else '') + text)
     os.chmod(tmp, st.st_mode & 0o7777)
     try: os.chown(tmp, st.st_uid, st.st_gid)
     except PermissionError: pass
@@ -1045,12 +1045,10 @@ gotrue_migrate() {
     >"$STATE/auth-migrate.log" 2>&1 || { tail -n 5 "$STATE/auth-migrate.log" >&2; die "فشل تجهيز جداول الدخول (GoTrue)"; }
 }
 
-# ما تحتاجه دوال الدليل من جداول الدخول: إنشاء المشرفين (admin_create_user) وربط جدول admins
+# ما تحتاجه دوال الدليل من جداول الدخول: قراءة بريد المالك (admin_login_hint) وربط جدول admins
 db_owner_grants() {
   pg -d "$DB" -f - >/dev/null <<'SQL'
-grant select, insert, update, references on auth.users to dalil_owner;
-grant select, insert on auth.identities to dalil_owner;
-grant select, update on auth.refresh_tokens to dalil_owner;
+grant select, references on auth.users to dalil_owner;
 SQL
 }
 
