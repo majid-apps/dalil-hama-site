@@ -1,7 +1,7 @@
 # دليل حماة: محوّل أسماء لاتينية إلى أسماء عربية للبحث (نطق + ترجمة الكلمات الشائعة).
 # يُستعمل لإضافة وسم عربي لنشاط باسم لاتيني فقط ليجده البحث بالعربية. الناتج آلي تقريبي: يُراجع ويُعدَّل من «الوسوم» في الإدارة.
 # لا يحوي أرقاماً ولا بيانات خاصة، فهو آمن في المستودع العام.
-import re, json
+import re
 
 # كلمات شائعة: ترجمة + نطق معاً حين يفيد البحث بهما (الناتج نص عربي واحد لكل كلمة)
 WORDS = {
@@ -31,7 +31,7 @@ WORDS = {
  'princess': 'برنسس أميرة', 'luxury': 'لاكشري فخم', 'lux': 'لوكس', 'plus': 'بلس', 'pro': 'برو', 'best': 'بيست', 'good': 'جود', 'happy': 'هابي',
  'smart': 'سمارت ذكي', 'digital': 'ديجيتال رقمي', 'electronics': 'إلكترونيات', 'electric': 'كهرباء', 'solar': 'سولار طاقة شمسية',
  'energy': 'طاقة', 'gym': 'جيم', 'fitness': 'فتنس لياقة', 'pet': 'بت', 'pets': 'حيوانات أليفة', 'flowers': 'ورد زهور', 'flower': 'ورد',
- 'jewelry': 'مجوهرات', 'jewellery': 'مجوهرات', 'gold': 'ذهب', 'watch': 'ساعة', 'watches': 'ساعات', 'optic': 'نظارات بصريات', 'optics': 'بصريات',
+ 'jewelry': 'مجوهرات', 'jewellery': 'مجوهرات', 'watch': 'ساعة', 'watches': 'ساعات', 'optic': 'نظارات بصريات', 'optics': 'بصريات',
  'optical': 'بصريات', 'bakery': 'مخبز بيكري', 'burger': 'برغر', 'grill': 'غريل مشاوي', 'shawarma': 'شاورما', 'sandwich': 'ساندويش',
  'fried': 'مقلي', 'chicken': 'شيكن دجاج', 'fish': 'سمك', 'juice': 'جوس عصير', 'bar': 'بار', 'lounge': 'لاونج', 'bistro': 'بيسترو',
  'pub': 'بب', 'club': 'كلوب نادي', 'academy': 'أكاديمية', 'school': 'مدرسة', 'institute': 'معهد', 'university': 'جامعة', 'kindergarten': 'روضة',
@@ -40,20 +40,20 @@ WORDS = {
  'perfume': 'عطور بيرفيوم', 'perfumes': 'عطور', 'parfum': 'عطر', 'oud': 'عود', 'bags': 'حقائب', 'bag': 'حقيبة', 'clothes': 'ملابس',
  'kidswear': 'ملابس أطفال', 'wear': 'وير ملابس', 'men': 'رجالي', 'women': 'نسائي', 'ladies': 'سيدات', 'girls': 'بنات', 'boys': 'أولاد',
  'jeans': 'جينز', 'tailor': 'خياط', 'bridal': 'عرائس', 'wedding': 'زفاف أعراس', 'events': 'ايفنتس فعاليات', 'event': 'فعالية', 'party': 'بارتي حفلات',
- 'planner': 'تنظيم', 'gaming': 'جيمنج ألعاب', 'games': 'ألعاب', 'game': 'لعبة', 'toys': 'ألعاب أطفال', 'tools': 'أدوات', 'hardware': 'خردوات',
+ 'planner': 'تنظيم', 'gaming': 'جيمنج ألعاب', 'games': 'ألعاب', 'game': 'لعبة', 'toys': 'ألعاب أطفال', 'hardware': 'خردوات',
  'paint': 'دهان', 'paints': 'دهانات', 'glass': 'زجاج', 'aluminum': 'ألمنيوم', 'steel': 'ستيل حديد', 'iron': 'حديد', 'wood': 'خشب', 'furniture': 'أثاث مفروشات',
  'carpet': 'سجاد', 'curtains': 'ستائر', 'decor': 'ديكور', 'decoration': 'ديكور', 'interior': 'داخلي', 'architecture': 'عمارة هندسة', 'engineering': 'هندسة',
  'construction': 'إنشاءات', 'building': 'بناء', 'real': 'عقارات ريل', 'estate': 'عقار', 'travel': 'سفر ترافل', 'tourism': 'سياحة', 'tours': 'جولات',
  'transport': 'نقل', 'shipping': 'شحن', 'cargo': 'كارغو شحن', 'delivery': 'توصيل ديليفري', 'express': 'اكسبرس', 'money': 'ماني أموال', 'exchange': 'صرافة',
  'bank': 'بنك', 'insurance': 'تأمين', 'law': 'قانون محاماة', 'lawyer': 'محامي', 'accounting': 'محاسبة', 'consulting': 'استشارات', 'agency': 'وكالة',
  'marketing': 'تسويق', 'media': 'ميديا إعلام', 'advertising': 'إعلان', 'print': 'طباعة', 'printing': 'طباعة', 'press': 'مطبعة', 'books': 'كتب', 'book': 'كتاب',
- 'stationery': 'قرطاسية', 'office': 'مكتب', 'solutions': 'حلول', 'systems': 'أنظمة', 'software': 'برمجيات', 'web': 'ويب', 'apps': 'تطبيقات', 'it': 'آي تي',
+ 'stationery': 'قرطاسية', 'solutions': 'حلول', 'systems': 'أنظمة', 'software': 'برمجيات', 'web': 'ويب', 'apps': 'تطبيقات', 'it': 'آي تي',
  'network': 'شبكة', 'internet': 'انترنت', 'wifi': 'واي فاي', 'cctv': 'كاميرات مراقبة', 'security': 'أمن', 'safe': 'آمن', 'fire': 'حريق', 'water': 'مياه ووتر',
- 'filter': 'فلتر', 'filters': 'فلاتر', 'air': 'هواء اير', 'clean': 'تنظيف كلين', 'cleaning': 'تنظيف', 'laundry': 'مغسلة', 'wash': 'غسيل', 'car wash': 'غسيل سيارات',
+ 'filter': 'فلتر', 'filters': 'فلاتر', 'air': 'هواء اير', 'clean': 'تنظيف كلين', 'cleaning': 'تنظيف', 'laundry': 'مغسلة', 'wash': 'غسيل',
  'garage': 'كراج', 'tire': 'تاير إطارات', 'tires': 'إطارات', 'parts': 'قطع غيار', 'spare': 'قطع', 'oil': 'زيت', 'battery': 'بطارية', 'batteries': 'بطاريات',
- 'led': 'ليد', 'solar': 'سولار', 'garden': 'غاردن حديقة', 'farm': 'مزرعة', 'organic': 'عضوي أورغانيك', 'natural': 'طبيعي ناتشورال', 'herbal': 'أعشاب', 'honey': 'عسل',
+ 'led': 'ليد', 'garden': 'غاردن حديقة', 'farm': 'مزرعة', 'organic': 'عضوي أورغانيك', 'natural': 'طبيعي ناتشورال', 'herbal': 'أعشاب', 'honey': 'عسل',
  'nuts': 'مكسرات', 'dates': 'تمور', 'spices': 'بهارات', 'tea': 'شاي', 'dairy': 'ألبان', 'milk': 'حليب', 'bread': 'خبز', 'pastry': 'معجنات', 'bakeries': 'أفران',
- 'ice': 'آيس', 'icecream': 'آيس كريم بوظة', 'dessert': 'ديزرت حلويات', 'desserts': 'حلويات', 'candy': 'كاندي سكاكر', 'waffle': 'وافل', 'crepe': 'كريب',
+ 'icecream': 'آيس كريم بوظة', 'dessert': 'ديزرت حلويات', 'desserts': 'حلويات', 'candy': 'كاندي سكاكر', 'waffle': 'وافل', 'crepe': 'كريب',
  'donut': 'دونات', 'donuts': 'دونات', 'cookies': 'كوكيز', 'cupcake': 'كب كيك', 'mini': 'ميني', 'maxi': 'ماكسي', 'mega': 'ميغا', 'super': 'سوبر', 'ultra': 'ألترا',
  'by': '', 'for': '', 'of': '', 'the': '', 'and': 'و', 'a': '', 'in': '', 'at': '', 'on': '', 'to': '', 'with': 'مع', 'de': '',
 }
@@ -80,7 +80,7 @@ NAMES = {
  'safa': 'صفا', 'abdel': 'عبد', 'abd': 'عبد', 'abdul': 'عبد', 'allah': 'الله', 'rahman': 'الرحمن', 'shami': 'الشامي', 'homsi': 'الحمصي', 'halabi': 'الحلبي', 'hamwi': 'الحموي', 'hamawi': 'الحموي',
  'orontes': 'العاصي', 'assi': 'العاصي', 'asi': 'العاصي', 'naoura': 'ناعورة', 'noria': 'ناعورة', 'norias': 'نواعير', 'salamiyah': 'سلمية', 'masyaf': 'مصياف',
  'damascus': 'دمشق', 'aleppo': 'حلب', 'homs': 'حمص', 'latakia': 'اللاذقية', 'tartus': 'طرطوس', 'idlib': 'إدلب', 'syrias': 'سوريا', 'arab': 'عرب', 'arabic': 'عربي',
- 'sham': 'شام', 'ashraf': 'أشرف', 'hamdan': 'حمدان', 'hamdi': 'حمدي', 'hamid': 'حميد', 'hammoud': 'حمود', 'hanan': 'حنان', 'haitham': 'هيثم', 'hazem': 'حازم', 'hisham': 'هشام',
+ 'ashraf': 'أشرف', 'hamdan': 'حمدان', 'hamdi': 'حمدي', 'hamid': 'حميد', 'hammoud': 'حمود', 'hanan': 'حنان', 'haitham': 'هيثم', 'hazem': 'حازم', 'hisham': 'هشام',
 }
 
 
@@ -102,15 +102,15 @@ WORDS.update({
  'atlaal': 'الاطلال', 'alabdallah': 'العبدالله', 'alahdab': 'الاهداب', 'ahdab': 'احداب', 'alrajab': 'الرجب', 'alrabee': 'الربيع', 'alwani': 'علواني', 'afandi': 'افندي',
  'abood': 'عبود', 'abod': 'عبود', 'aboud': 'عبود', 'adel': 'عادل', 'adnan': 'عدنان', 'aref': 'عارف', 'nofal': 'نوفل', 'othman': 'عثمان', 'salloum': 'سلوم', 'nawras': 'نورس',
  'anna': 'آنا', 'eva': 'ايفا', 'haya': 'حياة', 'yom': 'يوم', 'shaam': 'شام', 'ya': 'يا', 'shado': 'شادو', 'remy': 'ريمي', 'riva': 'ريفا', 'baker': 'بيكر', 'kebab': 'كباب',
- 'ammar': 'عمار', 'amjad': 'امجاد', 'amer': 'عامر', 'aziz': 'عزيز', 'badr': 'بدر', 'bashe': 'باشا', 'basha': 'باشا', 'basma': 'بسمة', 'boshra': 'بشرى', 'bakour': 'باكور',
- 'aya': 'آية', 'abeer': 'عبير', 'abed': 'عابد', 'abeed': 'عبيد', 'adi': 'عدي', 'aman': 'امان', 'amran': 'عمران', 'angel': 'انجل ملاك', 'aqua': 'اكوا', 'arty': 'ارتي',
+ 'ammar': 'عمار', 'amjad': 'امجاد', 'aziz': 'عزيز', 'badr': 'بدر', 'bashe': 'باشا', 'basha': 'باشا', 'basma': 'بسمة', 'boshra': 'بشرى', 'bakour': 'باكور',
+ 'abeer': 'عبير', 'abed': 'عابد', 'abeed': 'عبيد', 'adi': 'عدي', 'aman': 'امان', 'amran': 'عمران', 'angel': 'انجل ملاك', 'aqua': 'اكوا', 'arty': 'ارتي',
  'asia': 'اسيا', 'awad': 'عوض', 'ayla': 'ايلا', 'aylol': 'ايلول', 'ayloul': 'ايلول', 'be': 'بي', 'bear': 'بير', 'bird': 'بيرد طير', 'blue': 'بلو ازرق', 'bloom': 'بلوم',
  'body': 'بودي جسم', 'bon': 'بون', 'bonbon': 'بونبون', 'butterfly': 'بترفلاي فراشة', 'canon': 'كانون', 'cell': 'سيل خلوي', 'chic': 'شيك', 'class': 'كلاس',
 })
 
-WORDS.update({'take': 'تيك', 'away': 'اواي', 'euro': 'يورو', 'tec': 'تك', 'kamal': 'كمال', 'sawass': 'السواس', 'zawaya': 'زوايا', 'zher': 'زهر', 'aylol': 'ايلول',
- 'supermarket': 'سوبرماركت', 'handmade': 'هاند ميد يدوي', 'winter': 'وينتر شتاء', 'summer': 'سمر صيف', 'warm': 'دافئ', 'speed': 'سبيد سرعة', 'meow': 'مياو',
- 'jewels': 'جواهر', 'bakery': 'مخبز بيكري', 'real': 'ريل', 'estate': 'عقارات', 'tele': 'تيلي', 'com': 'كوم', 'catch': 'كاتش',
+WORDS.update({'take': 'تيك', 'away': 'اواي', 'euro': 'يورو', 'tec': 'تك', 'kamal': 'كمال', 'sawass': 'السواس', 'zawaya': 'زوايا', 'zher': 'زهر',
+ 'supermarket': 'سوبرماركت', 'winter': 'وينتر شتاء', 'summer': 'سمر صيف', 'warm': 'دافئ', 'speed': 'سبيد سرعة', 'meow': 'مياو',
+ 'jewels': 'جواهر', 'real': 'ريل', 'estate': 'عقارات', 'tele': 'تيلي', 'com': 'كوم', 'catch': 'كاتش',
  'montissory': 'مونتيسوري', 'montessori': 'مونتيسوري', 'venous': 'فينوس', 'ramez': 'رامز', 'bodor': 'بودور'})
 
 CONS = {'b':'ب','c':'ك','d':'د','f':'ف','g':'غ','h':'ه','j':'ج','k':'ك','l':'ل','m':'م','n':'ن','p':'ب','q':'ق','r':'ر','s':'س','t':'ت','v':'ف','w':'و','x':'كس','z':'ز'}
