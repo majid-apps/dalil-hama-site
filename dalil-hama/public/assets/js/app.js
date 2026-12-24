@@ -514,7 +514,7 @@ function card(it, terms = []) {
       <button class="btn btn-soft share" type="button" data-act="share" aria-label="مشاركة">${I('share', 'sm')}</button>
       ${adminOn() ? `<a class="btn btn-soft" href="/admin/#edit/${it.i}" aria-label="تعديل في الإدارة" title="تعديل في الإدارة">${I('edit', 'sm')}</a>` : ''}
     </div>
-    ${appLabel(it) ? `<div style="margin-top:8px">${appBtn(it)}</div>` : pricesKey(it.i) ? `<div style="margin-top:8px"><a class="btn btn-primary btn-block" href="/asaar/#${pricesKey(it.i)}">${I('tag', 'sm')}${orderLabel(it)}</a></div>` : goodsLine(it)}
+    ${appLabel(it) ? `<div style="margin-top:8px">${appBtn(it)}</div>` : pricesKey(it.i) ? `<div style="margin-top:8px"><a class="btn btn-primary btn-block" href="/asaar/#${pricesKey(it.i)}">${I('tag', 'sm')}${orderLabel(it)}</a></div>` : goodsLine(it)}${progLine(it)}
   </article>`;
 }
 
@@ -1261,6 +1261,25 @@ async function drawNeighbors(id) {
   };
 }
 
+/** البرامج المستقلة (docs/PROGRAMS.md): كل برنامج يصف نفسه في settings.prog_<اسمه>، ولا يعرف الدليل عنه شيئاً غير ذلك.
+ *  {on, path, icon, cats, open, ask, askNote, mine, keys: {رقم البطاقة: رمز}}. برنامج موقوف أو محذوف أو وصفه تالف: لا زر، ولا أثر على البطاقة */
+function progsOf(it) {
+  const out = [];
+  for (const [k, p] of Object.entries(state.settings)) {
+    const id = (/^prog_([a-z]{2,20})$/.exec(k) || [])[1];
+    if (!id || !p || p.on !== true || p.path !== `/${id}/`) continue;
+    const key = (p.keys || {})[it.i]; const cards = store.get(`dh:${id}-cards`);
+    const mine = Array.isArray(cards) && cards.includes(it.i);
+    const open = /^[\w-]{22}$/.test(key || '') ? key : '';
+    if (open || mine || (Array.isArray(p.cats) && p.cats.includes(it.c))) out.push({ p, open, mine, icon: /^[a-z-]{1,20}$/.test(p.icon || '') ? p.icon : 'tag' });
+  }
+  return out;
+}
+const progLine = (it) => progsOf(it).map(({ p, open, mine, icon }) => (open ? `<div style="margin-top:8px"><a class="btn btn-primary btn-block" href="${p.path}#${open}">${I(icon, 'sm')}${esc(p.open)}</a></div>`
+  : mine ? '' : `<div style="margin-top:8px"><a class="btn btn-soft btn-block" href="${p.path}#n=${it.i}">${I(icon, 'sm')}${esc(p.ask)}</a></div>`)).join('');
+const progHtml = (it) => progsOf(it).map(({ p, open, mine, icon }) => (open || mine
+  ? `<div class="block" style="display:flex;gap:8px;flex-wrap:wrap">${open ? `<a class="btn btn-primary btn-lg" style="flex:1" href="${p.path}#${open}">${I(icon, 'sm')}${esc(p.open)}</a>` : ''}${mine ? `<a class="btn btn-soft btn-lg" style="flex:1" href="${p.path}#n=${it.i}">${I('edit', 'sm')}${esc(p.mine)}</a>` : ''}</div>`
+  : `<div class="owner-note">${I(icon)}<span style="flex:1"><b>${esc(p.ask)}</b><br>${esc(p.askNote)}</span><a class="btn btn-soft" href="${p.path}#n=${it.i}">ابدأ</a></div>`)).join('');
 /** «أسعار المحل» (settings.prices = {رقم البطاقة: رمز العرض}، migration 0041): زر للزوار، و«محلي» لصاحبها على جهازه */
 const pricesKey = (id) => { const k = (state.settings.prices || {})[id]; return /^[\w-]{22}$/.test(k || '') ? k : ''; };
 const pricesHtml = (it) => {
@@ -1279,7 +1298,7 @@ const goodsAsk = (it) => (canAsk(it)
 const goodsLine = (it) => (canAsk(it) ? `<div style="margin-top:8px"><a class="btn btn-soft btn-block goods-ask" href="/asaar/#n=${it.i}">${I('tag', 'sm')}${askText(it)}</a></div>` : '');
 // تفاصيل النشاط
 let shownItem = '';   // ما رُسم في النافذة المفتوحة
-const itemKey = (it) => (it ? JSON.stringify([it.n, it.c, it.p, it.w, it.nw, it.a, it.d, it.m, it.g, it.y, it.x, it.s, it.e, it.t, it.v, it.f, pricesKey(it.i), appLabel(it)]) : `بلا بطاقة ${state.fresh}`);
+const itemKey = (it) => (it ? JSON.stringify([it.n, it.c, it.p, it.w, it.nw, it.a, it.d, it.m, it.g, it.y, it.x, it.s, it.e, it.t, it.v, it.f, pricesKey(it.i), appLabel(it), progLine(it)]) : `بلا بطاقة ${state.fresh}`);
 /** بعد المزامنة: بطاقة مفتوحة من نسخة الجهاز وصلت الآن أو تغيّرت تُرسم من جديد، إلا إن كان الزائر يكتب فيها */
 function refreshItem() {
   const id = Number(((openSheetKey || '').match(/^item:(\d+)$/) || [])[1]);
@@ -1325,7 +1344,7 @@ function openItem(id) {
     <div class="block"><p class="block-title">أرقام التواصل</p>
       ${phones || `<div class="no-phone" style="min-height:52px"><span>لا يوجد رقم لهذا النشاط بعد</span><button type="button" data-act="addphone">تعرفه؟ أضفه</button></div>`}${waExtra}
     </div>
-    ${ownerBox ? '' : pricesHtml(it) + goodsAsk(it)}
+    ${ownerBox ? '' : pricesHtml(it) + progHtml(it) + goodsAsk(it)}
     ${fj ? `<div class="block"><p class="block-title">حملة الفجر في هذا المسجد</p><div style="display:flex;gap:8px">${fj}</div></div>` : ''}
     ${it.d || it.a || map ? `<div class="block"><p class="block-title">العنوان والموقع</p>
       ${(() => { const o = openStatus(it); return o ? `<div class="info-row"><span aria-hidden="true">${o.open ? '🟢' : '🔴'}</span><div class="grow"><b>${esc(o.text)}</b>${o.range ? `<div class="meta"><span>ساعات العمل: ${esc(o.range)}</span></div>` : ''}</div></div>` : ''; })()}

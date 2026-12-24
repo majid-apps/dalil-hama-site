@@ -513,6 +513,7 @@ const VIEWS = [
   ['listings', 'البرنامج العام', 'list'],
   ['dash', 'الإدارة', 'chart'],
   ['goods', 'طلبات نشر البضاعة', 'tag'],
+  ['progs', 'البرامج', 'grid'],
   ['quality', 'جودة البيانات', 'check'],
   ['-'],
   ['cats', 'التصنيفات', 'grid'],
@@ -533,7 +534,7 @@ const TABS = [
   ['tasbih', 'المسبحة', 'heart'],
   ['preview', 'المعاينة', 'eye'],
 ];
-const TAB_OF = { goods: 'dash', quality: 'dash', cats: 'dash', areas: 'dash', io: 'dash', excl: 'dash', log: 'dash', settings: 'dash' };
+const TAB_OF = { goods: 'dash', progs: 'dash', quality: 'dash', cats: 'dash', areas: 'dash', io: 'dash', excl: 'dash', log: 'dash', settings: 'dash' };
 const ALIAS = { inbox: ['cands', null], pending: ['cands', 'cand'], reports: ['cands', 'rep'] };
 
 function renderShell() {
@@ -642,7 +643,7 @@ function route() {
   $('#title').textContent = def[1];
   $('#bar-actions').innerHTML = '';
   if (def[0] !== 'fajr') showFajr(false);
-  const fn = { fajr: viewFajr, dash: viewDash, goods: viewGoods, cands: viewCands, listings: viewListings, quality: viewQuality, cats: viewCats, areas: viewAreas, io: viewIO, excl: viewExcluded, log: viewLog, tasbih: viewTasbih, settings: viewSettings }[def[0]];
+  const fn = { fajr: viewFajr, dash: viewDash, goods: viewGoods, progs: viewProgs, cands: viewCands, listings: viewListings, quality: viewQuality, cats: viewCats, areas: viewAreas, io: viewIO, excl: viewExcluded, log: viewLog, tasbih: viewTasbih, settings: viewSettings }[def[0]];
   window.scrollTo(0, 0);
   typed = false;
   Object.assign($('#content'), { onclick: null, onchange: null, oninput: null }); // مستمعات الشاشة السابقة لا تبقى تعمل في التالية
@@ -774,6 +775,7 @@ function rowOps(r) {
   return `${ph ? ib(telHref(ph), 'phone', 'اتصال') : ''}${wa ? ib(waHref(wa), 'wa', 'واتساب', 'target="_blank" rel="noopener"') : ''}${notice}${map ? ib(esc(map), 'map', 'الخريطة', 'target="_blank" rel="noopener"') : ''}`
     + `${ib(`/?l=${r.id}`, 'eye', 'عرض في الدليل')}`
     + (ph && r.status === 'approved' ? `<button class="icon-btn" type="button" data-prices="${r.id}" aria-label="أسعار المحل" title="أسعار المحل">${I('tag', 'sm')}</button>` : '')
+    + (ph && r.status === 'approved' ? progList().filter((p) => p.on && (p.cats || []).includes(r.category_id)).map((p) => `<button class="icon-btn" type="button" data-prog="${p.id}:${r.id}" aria-label="${esc(p.title)}" title="${esc(p.title)}">${I(p.icon, 'sm')}</button>`).join('') : '')
     + `<button class="icon-btn" type="button" data-mergerow="${r.id}" aria-label="دمج مع بطاقة أخرى" title="دمج">${I('merge', 'sm')}</button>`
     + `<button class="icon-btn danger" type="button" data-delrow="${r.id}" aria-label="حذف" title="حذف">${I('trash', 'sm')}</button>`
     + `<button class="btn btn-soft" type="button" data-edit="${r.id}">${I('edit', 'sm')}تعديل</button>`;
@@ -835,6 +837,65 @@ async function viewGoods(el) {
     } catch (er) { toast(errMsg(er), true); }
     viewGoods(el);
   };
+}
+
+// ─────────────── البرامج المستقلة (docs/PROGRAMS.md) ───────────────
+// كل برنامج يصف نفسه في settings.prog_<اسمه>، وله في القاعدة دالة واحدة للإدارة <اسمه>_admin(p_act, p_arg). لا شيء هنا يخص برنامجاً بعينه.
+
+const progList = () => Object.entries(A.settings || {}).filter(([k, p]) => /^prog_[a-z]{2,20}$/.test(k) && p && p.path === `/${k.slice(5)}/`)
+  .map(([k, p]) => ({ ...p, id: k.slice(5), title: String(p.title || k.slice(5)), icon: /^[a-z-]{1,20}$/.test(p.icon || '') ? p.icon : 'tag' }));
+const progCall = (p, p_act, p_arg = {}) => api(`/rest/v1/rpc/${p.id}_admin`, { method: 'POST', body: { p_act, p_arg } });
+/** حال كل برنامج وحده: برنامج متعطل لا يمنع عرض غيره */
+async function loadProgs() {
+  A.progs = await Promise.all(progList().map((p) => progCall(p, 'list').then((r) => ({ ...p, r })).catch((e) => ({ ...p, err: errMsg(e) }))));
+  A.progAsks = A.progs.reduce((n, p) => n + (p.r ? p.r.asks.length : 0), 0);
+}
+async function viewProgs(el) {
+  el.innerHTML = '<p class="muted">جارٍ التحميل…</p>';
+  await loadProgs();
+  if (!location.hash.startsWith('#progs')) return;
+  const askHtml = (p, g) => {
+    const same = (g.card_phones || []).includes(g.phone); const wa = (g.card_phones || []).find(isMobile);
+    return `<div data-g="${g.id}" data-card="${g.card}" style="border-top:1px solid var(--line);padding-top:12px;margin-top:12px"><h3 style="margin:0 0 6px">${esc(g.card_name)}</h3>
+      <p>${esc(g.text)}. أُرسل ${esc(fmtDate(g.at))}. رقم المرسل <bdi dir="ltr">${esc(formatPhone(g.phone))}</bdi></p>
+      <div class="warnbox" style="margin-bottom:10px"><span>${same ? 'رقم المرسل هو رقم البطاقة. كتبه بنفسه، فتأكد منه بمكالمة أو رسالة.' : `رقم المرسل <b>ليس في البطاقة</b>. أرقامها: <bdi dir="ltr">${(g.card_phones || []).map((x) => esc(formatPhone(x))).join(' · ') || 'لا يوجد'}</bdi>. تأكد من صاحبها أولاً.`}${g.taken ? ' <b>والبرنامج مفعّل لهذه البطاقة من جهاز آخر.</b>' : ''}</span></div>
+      <div class="ops" style="display:flex;flex-wrap:wrap;gap:8px"><a class="btn btn-soft" target="_blank" rel="noopener" href="${p.path}#${esc(g.key)}">${I('eye', 'sm')}معاينة</a>
+        ${wa ? `<a class="btn btn-wa" target="_blank" rel="noopener" href="${esc(waHref(wa, `السلام عليكم 🌿\nوصلنا طلب لتفعيل «${p.title}» على بطاقتكم «${g.card_name}» في دليل حماة. هل أنتم من أرسله؟`))}">${I('wa', 'sm')}اسأل صاحب البطاقة</a>` : ''}
+        ${g.taken ? '' : `<button class="btn btn-primary" type="button" data-ok="1">${I('check', 'sm')}موافقة ونشر</button>`}<button class="btn btn-soft" type="button" data-ok="">رفض</button></div></div>`;
+  };
+  el.innerHTML = A.progs.length ? A.progs.map((p) => `<div class="panel" data-p="${p.id}" style="margin-top:0"><h2>${I(p.icon)}${esc(p.title)}</h2>
+      ${p.err ? `<p>${esc(p.err)}</p>` : `<p>${p.r.on ? `يعمل. مفعّل على ${fmtNum(p.r.live)} بطاقة.` : '<b>متوقف.</b> أزراره مخفية، وبياناته محفوظة.'}</p>
+      <button class="btn btn-soft" type="button" data-on="${p.r.on ? '' : 1}">${p.r.on ? 'إيقاف البرنامج' : 'تشغيل البرنامج'}</button>
+      ${p.r.asks.length ? p.r.asks.map((g) => askHtml(p, g)).join('') : '<p class="muted" style="margin:12px 0 0">لا طلبات بانتظارك.</p>'}`}</div>`).join('')
+    : '<div class="empty"><h3>لا برامج بعد</h3></div>';
+  el.onclick = async (e) => {
+    const b = e.target.closest('[data-ok], [data-on]'); if (!b) return;
+    const p = A.progs.find((x) => x.id === b.closest('[data-p]').dataset.p); const pw = 'on' in b.dataset; const yes = !!(pw ? b.dataset.on : b.dataset.ok);
+    const g = pw ? null : p.r.asks.find((x) => x.id === Number(b.closest('[data-g]').dataset.g));
+    if (!(await confirmBox(pw ? (yes ? `تشغيل «${esc(p.title)}»؟ تعود أزراره إلى البطاقات.` : `إيقاف «${esc(p.title)}»؟ تختفي أزراره من كل البطاقات وتتوقف صفحاته، ولا يُحذف شيء.`)
+      : yes ? `تفعيل «${esc(p.title)}» على بطاقة «${esc(g.card_name)}»؟` : `رفض طلب «${esc(g.card_name)}»؟`, { ok: pw ? (yes ? 'شغّل' : 'أوقف') : yes ? 'انشر' : 'ارفض', danger: !yes }))) return;
+    el.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+    try {
+      const r = pw ? await progCall(p, 'power', { on: yes }) : await progCall(p, 'decide', { id: g.id, card: g.card, ok: yes });
+      if (pw && r.ok) A.settings[`prog_${p.id}`] = { ...A.settings[`prog_${p.id}`], on: yes };
+      toast(r.ok ? (pw ? (yes ? 'عاد البرنامج إلى العمل' : 'توقف البرنامج') : yes ? 'نُشر. يظهر الزر على البطاقة خلال دقائق' : 'رُفض الطلب') : r.error === 'taken' ? 'البرنامج مفعّل لهذه البطاقة من جهاز آخر' : 'تغيّر هذا الطلب. راجعه من جديد', !r.ok);
+    } catch (er) { toast(errMsg(er), true); }
+    viewProgs(el);
+  };
+}
+/** برنامج على بطاقة: رابط يفتح به صاحبها لوحته بلا موافقة ثانية، وإزالته منها */
+function progSheet(p, r) {
+  const ph = (r.phones || []).find(isMobile) || r.phones[0]; const tok = ownerToken(); const link = `${location.origin}${p.path}#c=${tok}`;
+  const sh = openSheet(esc(p.title), `<p><b>${esc(r.name)}</b></p><p>أرسل هذا الرابط لصاحب البطاقة وحده، أو افتحه بنفسك للتجربة. يظهر الزر على بطاقته حين ينتهي، بلا موافقة ثانية.</p>
+    <div class="ops mt"><button class="btn btn-primary" type="button" id="pg-copy">${I('copy', 'sm')}نسخ الرابط</button>${isMobile(ph) ? `<a class="btn btn-wa" id="pg-wa" target="_blank" rel="noopener" href="${esc(waHref(ph, `السلام عليكم 🌿\n${p.invite || p.title}\nهذا رابطكم الخاص لبطاقة «${r.name}»، لا ترسلوه لأحد:\n${link}`))}">${I('wa', 'sm')}إرسال لصاحبه</a>` : ''}</div><div class="mt" id="pg-st"></div>`);
+  const reg = () => registerOwnerLink(r.id, ph, tok);
+  sh.querySelector('#pg-copy').onclick = async () => { reg(); try { await navigator.clipboard.writeText(link); toast('نُسخ الرابط'); } catch { toast('تعذّر النسخ. استعمل زر الإرسال.', true); } };
+  if (sh.querySelector('#pg-wa')) sh.querySelector('#pg-wa').onclick = reg;
+  const get = (a) => progCall(p, a, { card: r.id }).then(({ card }) => {
+    const n = sh.querySelector('#pg-st'); n.innerHTML = card ? `<p>${esc(card.text)}. آخر تعديل ${esc(fmtDate(card.at))}.</p><button class="btn btn-soft" type="button">إزالته من البطاقة نهائياً</button>` : '<p>غير مفعّل على هذه البطاقة بعد.</p>';
+    if (card) n.querySelector('button').onclick = async () => { if (await confirmBox(`إزالة «${esc(p.title)}» من بطاقة «${esc(r.name)}»؟ تُحذف بياناته لهذه البطاقة نهائياً.`, { ok: 'أزله', danger: true })) get('off'); };
+  }).catch((e) => toast(errMsg(e), true));
+  get('card');
 }
 
 // ─────────────── النافذة (Sheet) ───────────────
@@ -1003,6 +1064,7 @@ function viewDash(el) {
         ${task('#cands?tab=rep', t.rep, 'بلاغات', t.sender ? `منها ${fmtNum(t.sender)} من جهاز المرسل لا صاحب الرقم` : 'صحّح أو أخفِ', 'flag')}
         ${t.edit ? task('#cands?tab=edit', t.edit, 'بطاقات عُدّلت', 'أشعر أصحابها بالتعديل', 'edit') : ''}
         ${task('#goods', (A.goods || []).length, 'بضاعة بانتظار موافقتك', 'محلات تريد نشر بضاعتها على بطاقتها', 'tag')}
+        ${progList().length ? task('#progs', A.progAsks || 0, 'طلبات البرامج', progList().map((p) => p.title).join('، '), 'grid') : ''}
         ${task('#listings', s.approved, 'منشور في الدليل', 'عدد الأنشطة الظاهرة للزوار', 'list')}
       </div></div>
     <div class="quick-links">
@@ -1033,6 +1095,7 @@ function viewDash(el) {
       <div class="panel"><h2>${I('search')}بحثوا ولم يجدوا</h2><p class="muted" style="margin:-6px 0 10px;font-size:13px">فرص لإضافة أنشطة ناقصة إلى الدليل.</p>${s.misses.length ? `<ol class="rank">${s.misses.map((t) => `<li><span class="grow">${esc(t.term)}</span><span class="v">${fmtNum(t.misses)} مرة</span><button class="btn btn-ghost" style="min-height:30px;padding:0 8px" data-term="${esc(t.term)}">بحث</button></li>`).join('')}</ol>` : '<p class="muted">لا توجد عمليات بحث فاشلة مسجلة.</p>'}</div>
     </div>
     <div class="panel"><h2>${I('search')}أكثر ما يُبحث عنه</h2>${s.searches.length ? `<div class="toolbar" style="margin:0">${s.searches.map((t) => `<span class="pill">${esc(t.term)} <small style="opacity:.6">${fmtNum(t.hits)}</small></span>`).join('')}</div>` : '<p class="muted">لا توجد بيانات بعد.</p>'}</div>`;
+  loadProgs().then(() => { const t = $('.task[href="#progs"]', el); if (t) { t.classList.toggle('on', A.progAsks > 0); $('b', t).textContent = fmtNum(A.progAsks); } }).catch(() => {});
   loadGoods().then((n) => { const t = $('.task[href="#goods"]', el); if (t) { t.classList.toggle('on', n > 0); $('b', t).textContent = fmtNum(n); } }).catch(() => {});
   el.querySelectorAll('[data-only]').forEach((a) => a.addEventListener('click', () => { A.f = { q: '', cat: '', status: 'approved', flag: a.dataset.only, area: '', sort: 'new' }; A.page = 0; }));
   el.querySelectorAll('[data-term]').forEach((b) => b.addEventListener('click', () => { A.f = { q: b.dataset.term, cat: '', status: 'all', flag: '', area: '', sort: 'new' }; A.page = 0; location.hash = 'listings'; }));
@@ -3084,6 +3147,7 @@ const SITE_FILES = [
   'assets/js/core.js',
   'assets/js/lajna.js',
   'assets/js/asaar.js', 'assets/js/qr.js',
+  'mawaed/index.html', 'mawaed/mawaed.js',
   'assets/js/neighbors.js',
   'assets/js/specialty.js',
   'assets/js/ocr-digits.js',
@@ -4178,6 +4242,8 @@ document.addEventListener('click', (e) => {
   if (ed) { e.preventDefault(); editListing(Number(ed.dataset.edit)); return; }
   const pr = e.target.closest('[data-prices]');
   if (pr) { e.preventDefault(); const r = A.byId.get(Number(pr.dataset.prices)); if (r) pricesSheet(r); return; }
+  const pg = e.target.closest('[data-prog]');
+  if (pg) { e.preventDefault(); const [id, n] = pg.dataset.prog.split(':'); const r = A.byId.get(Number(n)); const p = progList().find((x) => x.id === id); if (r && p) progSheet(p, r); return; }
   const mg = e.target.closest('[data-mergerow]');
   if (mg) { e.preventDefault(); mergeDialog(Number(mg.dataset.mergerow)); return; }
   const dl = e.target.closest('[data-delrow]');
