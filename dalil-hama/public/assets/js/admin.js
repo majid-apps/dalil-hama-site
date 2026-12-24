@@ -1451,13 +1451,14 @@ function adBoxInit(root, redraw) {
     while (adQueue.length && !adBusy.n) await readOne(adQueue.shift());
   };
   const readOne = async (v) => {
-    adBusy.n = 1; status('قراءة المنشور وربط عنوانه…');
+    adBusy.n = 1; txt.blur(); status('قراءة المنشور وربط عنوانه…');
     try {
       const ok = await run(v, 'نص');
       if (!ok && adOut[0] && adOut[0].kind === 'bad' && txt.isConnected && !txt.value) { txt.value = v; prev = v; txt.select(); }   // يبقى النص ليُصحَّح، واللصق التالي يحلّ محله
       adUi.drawOut();
       if (ok) adUi.done();
     } finally { adBusy.n = 0; status(''); }
+    const res = $('#ad-out .ad-r'); if (res) res.scrollIntoView({ block: 'center' });   // النتيجة أمامه دون تمرير
   };
   $('#ad-go', root).onclick = readText;
   txt.addEventListener('focus', () => { adTools().catch(() => {}); }, { once: true });   // تجهيز الربط قبل اللصق فلا ينتظره
