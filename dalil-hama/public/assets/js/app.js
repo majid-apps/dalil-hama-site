@@ -167,6 +167,16 @@ async function fullSync() {
   return rpc('sync', {});
 }
 
+/** ما تغيّر منذ نسخة معروفة (مع خمس دقائق احتياط)، ودمجه فيها */
+const syncSince = (base) => rpc('sync', { since: new Date(new Date(base.now).getTime() - 5 * 60000).toISOString() });
+function merge(base, res) {
+  if (res.full) return strip({ ...res, fullAt: Date.now() });
+  const map = new Map(base.items.map((it) => [it.i, it]));
+  for (const it of res.items) map.set(it.i, it);
+  for (const id of res.removed) map.delete(id);
+  return strip({ ...res, items: [...map.values()].sort((a, b) => a.i - b.i), fullAt: base.fullAt });
+}
+
 async function loadData() {
   let cached = await bigGet(CACHE_KEY);
   if (!cached) {
@@ -177,26 +187,21 @@ async function loadData() {
   if (cached && cached.items) applyData(cached);
   try {
     const stale = !cached || !cached.fullAt || Date.now() - cached.fullAt > FULL_SYNC_EVERY;
-    const since = stale ? null : new Date(new Date(cached.now).getTime() - 5 * 60000).toISOString();
-    const res = since ? await rpc('sync', { since }) : await fullSync();
-    let next;
-    if (res.full) {
-      next = { ...res, fullAt: Date.now() };
-    } else {
-      const map = new Map(cached.items.map((it) => [it.i, it]));
-      for (const it of res.items) map.set(it.i, it);
-      for (const id of res.removed) map.delete(id);
-      next = { ...res, items: [...map.values()].sort((a, b) => a.i - b.i), fullAt: cached.fullAt };
-      if (!res.items.length && !res.removed.length && JSON.stringify(res.cats) === JSON.stringify(cached.cats)
-        && JSON.stringify(res.areas) === JSON.stringify(cached.areas)
-        && JSON.stringify(res.settings) === JSON.stringify(cached.settings)) {
-        bigSet(CACHE_KEY, { ...strip(cached), now: res.now });
-        return;
-      }
+    const res = stale ? await fullSync() : await syncSince(cached);
+    if (!res.full && !res.items.length && !res.removed.length && JSON.stringify(res.cats) === JSON.stringify(cached.cats)
+      && JSON.stringify(res.areas) === JSON.stringify(cached.areas)
+      && JSON.stringify(res.settings) === JSON.stringify(cached.settings)) {
+      bigSet(CACHE_KEY, { ...strip(cached), now: res.now });
+      return;
     }
-    const clean = strip(next);
-    bigSet(CACHE_KEY, clean);
-    applyData(clean);
+    const save = (d) => { bigSet(CACHE_KEY, d); applyData(d); return d; };
+    const clean = save(merge(cached, res));
+    // رابط بطاقة نُشرت بعد آخر توليد للملف الجاهز (حتى 10 دقائق): يُجلب الفرق وحده قبل القول «غير موجود»
+    const l = params().l;
+    if (stale && l && !state.byId.has(l)) {
+      const d = await syncSince(clean).catch(() => null);
+      if (d && (d.full || d.items.some((it) => it.i === l))) save(merge(clean, d));
+    }
   } catch (err) {
     console.warn('sync failed', err);
     if (cached) {
