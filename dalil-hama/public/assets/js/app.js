@@ -1160,7 +1160,7 @@ let nbFor = null; let nbFn = null;
 async function drawNeighbors(id) {
   let groups; let it;
   try {
-    const { buildNeighbors } = await import('./neighbors.js?v=3');
+    const { buildNeighbors } = await import('./neighbors.js?v=4');
     if (nbFor !== state.items) { nbFor = state.items; nbFn = buildNeighbors(state.items, state.ruralNames, state.areas.map((a) => a.n)); }
     it = state.byId.get(id);   // من القائمة نفسها التي بُني منها: المزامنة قد تستبدلها كلها بعد فتح النافذة
     groups = (await nbFn)(it);

@@ -577,7 +577,7 @@ function viewDiag(el) {
   const rows = [...perf.rows].reverse();
   el.innerHTML = `<div class="panel"><p class="muted" style="margin-top:0">أزمنة آخر الطلبات من جوالك إلى الخادم (بالميلي ثانية). نفّذ الإجراء البطيء ثم ارجع هنا وصوّر الشاشة.</p>
     <p>عدد الأنشطة المحمّلة: <b>${fmtNum(A.listings.length)}</b></p>
-    <table class="tbl"><thead><tr><th>الوقت</th><th>الطلب</th><th>المسار</th><th>ms</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${r.at.toLocaleTimeString('en-GB')}</td><td>${r.m}</td><td dir="ltr">${esc(r.path)}</td><td><b${r.ms > 1500 ? ' style="color:var(--danger)"' : ''}>${fmtNum(r.ms)}</b>${r.ok ? '' : ' ✗'}</td></tr>`).join('') || '<tr><td colspan="4">لا طلبات بعد</td></tr>'}</tbody></table>
+    <table class="tbl"><thead><tr><th>الوقت</th><th>الطلب</th><th>المسار</th><th>ms</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${r.at.toLocaleTimeString('en-GB')}</td><td>${r.m}</td><td dir="ltr" style="word-break:break-all">${esc(r.path)}</td><td><b${r.ms > 1500 ? ' style="color:var(--danger)"' : ''}>${fmtNum(r.ms)}</b>${r.ok ? '' : ' ✗'}</td></tr>`).join('') || '<tr><td colspan="4">لا طلبات بعد</td></tr>'}</tbody></table>
     <a class="btn btn-soft mt" href="#cands">رجوع</a></div>`;
 }
 
@@ -604,7 +604,7 @@ function route() {
   if (dl) v = dl.v === 'rm' || dl.v === 'sig' ? 'cands' : 'listings';
   if (dl && (dl.v === 'rm' || dl.v === 'sig')) A.inboxTab = 'rep';
   if (ALIAS[v]) { if (ALIAS[v][1]) A.inboxTab = ALIAS[v][1]; v = ALIAS[v][0]; }
-  if (v === 'diag') return viewDiag($('#content'));
+  if (v === 'diag') { showFajr(false); return viewDiag($('#content')); }
   const def = VIEWS.find((x) => x[0] === v) || VIEWS[1];
   $$('#nav a').forEach((a) => (a.dataset.view === def[0] ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   const tab = TAB_OF[def[0]] || def[0];
@@ -1270,339 +1270,229 @@ function drawCandBulk(box, { curRows, redraw, el }) {
   };
 }
 
-// ─────────────── مرشح من إعلان: نص ملصوق أو صورة (قارئ الصور Tesseract محلي في assets/vendor/tesseract) ───────────────
+// ─────────────── إضافة من إعلان: النص يُضاف أو يحدّث البطاقة الموجودة فور لصقه؛ القراءة والربط في ad.js وقارئ الصور في ocr.js ───────────────
 
-const AD_URL = /https?:\/\/[^\s<>"'،]+/gi;
-const AD_MAP = /google\.[a-z.]+\/maps|goo\.gl\/maps|maps\.app\.goo\.gl|maps\.google|g\.page/i;
-const AD_LABEL = /^(العنوان|عنواننا|للتواصل|للطلب|للاستفسار|اتصل|هاتف|موبايل|واتس|تلفون|رقم|الموقع|فيسبوك|فيس|انستغرام|تلغرام|ساعات)/;
-const AD_ADDR = /(شارع|حي |بجانب|مقابل|دوار|طريق|ساحة|خلف|قرب|جانب|أوتوستراد|اوتوستراد|مفرق|بناء|كراج|ضاحية|جزيرة|حارة|تقاطع|نزلة|طلعة|منطقة)/;
-// سطر فيه اسم حي معروف في الدليل (4 أحرف فأكثر) يُعدّ عنواناً أيضاً («ضاحية أبي الفداء جزيرة السادسة»)
-const adAddr = (l) => {
-  if (AD_ADDR.test(l)) return true;
-  const n = ` ${normalize(l)} `;
-  return (A.areas || []).some((a) => { const k = normalize(a.name || ''); return k.length >= 4 && n.includes(` ${k} `); });
-};
-// سطر دعائي أو تحية لا يصلح اسماً ولا عنواناً («بسم الله نبدأ»، «عرض الثلاثية…»)
-const AD_PROMO = /^(بسم الله|السلام|بفضل|عرض|عروض|حصري|خصم|تخفيض|وصل|وصلنا|وصلت|جديد|اطلب|اطلبوا|للحجز|للطلب|للتواصل|التوصيل|توصيل|اهلا|أهلا|مرحبا|جودة|كل |رابط|لا تفوت)/;
-// «إسم المحل غود غيرل»: تصريح باسم النشاط، يُقتطع من سطر العنوان إن جاء فيه
-const AD_NAME_CLAUSE = /(?:^|\s)[اإأ]?سم\s*(?:ال)?(?:محل|نشاط|مؤسسة|مؤسسه|شركة|شركه|مركز|مطعم|مكتب|صالون|معرض)\s*[:：-]?\s*([^\n]*)/;
-// روابط مجموعات ومحادثات لا تُعدّ موقعاً للنشاط
-const AD_CHAT = /(chat\.whatsapp\.com|wa\.me|t\.me|telegram\.me|whatsapp\.com\/channel)/i;
-const AD_STOP = new Set(['خدمات', 'مركز', 'محل', 'محلات', 'شركه', 'شركات', 'موسسه', 'حماه', 'سوريا', 'مواد', 'معدات', 'ادوات', 'لوازم', 'قطع', 'بيع', 'شراء', 'تجاره', 'اخري', 'عام', 'عامه', 'جميع', 'انواع']); // بصيغة normalize
-/** كلمات النص بلا «و» و«ال» و«لل» و«بال» في أولها: «والجبس» و«للديكور» = «جبس» و«ديكور» */
-const adStem = (w) => {
-  let x = w.length > 3 && w.startsWith('و') ? w.slice(1) : w;
-  const m = /^(بال|كال|فال|لل|ال)(.{3,})$/.exec(x);
-  if (m) x = m[2];
-  return x;
-};
-const adWords = (t) => normalize(t).split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(adStem);
+let kitP = null; let kitRev = -1; let nearP = null; let nearAt = 0;
+/** عدة القراءة على بيانات هذه اللحظة، وشبكة المعالم (تُبنى مرة كل 10 دقائق: من البطاقات المنشورة وحدها كما يراها الزائر) */
+async function adTools() {
+  const { adKit } = await import('./ad.js?v=1');
+  if (!kitP || kitRev !== A.rev) { kitRev = A.rev; kitP = adKit({ listings: A.listings, cats: A.cats, areas: A.areas, parseMap, day: dayDam() }); }
+  if (!nearP || Date.now() - nearAt > 600000) {
+    nearAt = Date.now();
+    const items = A.listings.filter((r) => r.status === 'approved').map((r) => ({ i: r.id, n: r.name, a: r.area || undefined, d: r.address || undefined, c: r.category_id, t: r.tags || [], x: r.lng ?? undefined, y: r.lat ?? undefined }));
+    nearP = import('./neighbors.js?v=4').then((m) => m.buildNeighbors(items, new Set(A.areas.filter((a) => a.rural).map((a) => a.name)), A.areas.map((a) => a.name)));
+    nearP.catch(() => { nearP = null; });
+  }
+  return { kit: kitP, near: await nearP };
+}
 
-/** أرقام سورية من نص (ملصوق أو مقروء من صورة): الأرقام المتجاورة بمسافات كثيرة منفصلة، والمكتوبة متلاصقة تُقسم،
- *  والمقلوبة من قراءة سطر عربي («7362 09534») تُجرَّب بترتيب معكوس */
-const PH_OK = /^0(9\d{8}|1\d{8})$/;
-function adPhones(text) {
+let adOut = [];      // نتائج الجلسة، الأحدث أولاً: { id, kind, title, html, undo, act }
+let adSeq = 0;
+let adStatus = '';
+let adDrafts = [];   // صور لم يُقرأ منها رقم أو اسم، أو رقمها موجود: تنتظر ضغطة
+const adBusy = { n: 0 };
+let adUi = null;     // الصندوق المعروض الآن: القراءة قد تطول وتُعاد رسم الشاشة تحتها
+const adLink = (r) => `<a href="#edit/${r.id}" data-edit="${r.id}" class="ad-lk">${esc(r.name)} <small>#${r.id}</small></a>`;
+const pinLink = (r) => (r.lat != null ? `<a href="${esc(coordsUrl(r.lat, r.lng))}" target="_blank" rel="noopener" class="ad-lk">${(r.tags || []).includes(APPROX_TAG) ? 'موقع تقريبي' : 'موقع'}</a>` : '');
+
+/** سطور الربط: الحي والعنوان، ومعالم العنوان ببطاقاتها، وأقرب الجيران والصيدلية */
+function adLinksHtml(row, loc) {
   const out = [];
-  const push = (x) => { const n = normalizePhone(x); if (PH_OK.test(n) && !out.includes(n)) out.push(n); return PH_OK.test(n); };
-  for (const m of text.match(/(?:\+|00)?\d(?:[ \-.]?\d){6,30}/g) || []) {
-    const groups = m.split(/[ \-.]/).filter(Boolean);
-    if (push(m) || push([...groups].reverse().join(''))) continue;
-    const d = m.replace(/\D/g, '');
-    const runs = d.match(/0(?:9\d{8}|13\d{7})/g) || [];
-    runs.forEach(push);
+  if (row.address || row.area) out.push(`<div>📍 ${esc(row.address || row.area)}${row.lat != null ? ` · ${pinLink(row)}` : ''}</div>`);
+  const marks = loc ? loc.marks.map((m) => A.byId.get(m.row.i)).filter(Boolean) : [];
+  if (marks.length) out.push(`<div>🔗 مربوط بـ: ${marks.map(adLink).join('، ')}</div>`);
+  if (loc && loc.road && loc.road.mates.length) out.push(`<div>🛣️ ${esc(loc.road.label)}: ${fmtNum(loc.road.mates.length)} من جيرانه في الدليل</div>`);
+  if (row.lat != null) {
+    const near = A.listings.filter((x) => x.status === 'approved' && x.lat != null && x.id !== row.id && !marks.includes(x) && Math.abs(x.lat - row.lat) < 0.006 && Math.abs(x.lng - row.lng) < 0.007)
+      .map((x) => [distance(row.lat, row.lng, x.lat, x.lng), x]).sort((a, b) => a[0] - b[0]);
+    const n3 = near.filter((x) => x[0] <= 150).slice(0, 3).map((x) => x[1]); const ph = near.find(([, x]) => (x.tags || []).includes('موقع-ارتكاز'));
+    if (n3.length) out.push(`<div>🏘 بجواره: ${n3.map(adLink).join('، ')}</div>`);
+    if (ph && !n3.includes(ph[1])) out.push(`<div>💊 أقرب صيدلية: ${adLink(ph[1])}</div>`);
   }
-  return out;
-}
-// اسم النشاط: كلمة نشاط («صالون»، «ورشة»…) وما بعدها حتى 4 كلمات، ويتوقف عند حرف جر أو فعل أو رقم
-const AD_BIZ_W = 'محل|محلات|مؤسسة|مؤسسه|شركة|شركه|مركز|ورشة|ورشه|مطعم|صيدلية|صيدليه|معرض|مكتب|مكتبة|عيادة|عياده|الدكتور|مجمع|سوبر ?ماركت|فرن|حلويات|مطبعة|كافيه|مقهى|صالون|استديو|ستوديو|معمل|مصنع|مخبز|بقالية|ملحمة|جزارة|مشفى|مستوصف|مخبر|نادي|روضة|معهد|فندق|مغسلة|مشغل';
-const AD_NAME_STOP = new Set(['في', 'على', 'من', 'مع', 'عن', 'الى', 'إلى', 'يوجد', 'لدينا', 'بإدارة', 'بادارة', 'يقدم', 'تقدم', 'نقدم', 'للبيع', 'رقم', 'هاتف', 'للتواصل', 'العنوان', 'تضمن', 'يضمن', 'لكل', 'جميع', 'بأسعار', 'باسعار']);
-function adBizName(text) {
-  const m = new RegExp(`(?:^|[^\\p{L}])((?:${AD_BIZ_W})(?:\\s+[\\p{Script=Arabic}]+){0,4})`, 'u').exec(text);
-  if (!m) return '';
-  const words = m[1].split(/\s+/);
-  const keep = [words[0]];
-  for (const w of words.slice(1)) { if (AD_NAME_STOP.has(w)) break; keep.push(w); }
-  return keep.length > 1 ? keep.join(' ') : '';
-}
-const BIDI = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
-/** سطر من قراءة صورة: تبقى الكلمات العربية وحدها (القراءة تضيف رموزاً وحروفاً لاتينية من الزخارف) */
-const ocrClean = (l) => l.split(/\s+/).filter((t) => /[\u0621-\u064A]{2,}/.test(t)).join(' ').replace(/^[-–—:،.]+|[-–—:،.]+$/g, '').trim();
-const AD_GREET = /(اهلا|أهلا|أهلاً|اهلاً)\s*و?\s*سهلا?ً?|بجميع الزبائن الكرام|بأحلى الأسعار|بأحلي الاسعار/g;
-/** يستخرج من نص إعلان: الاسم، الأرقام، العنوان، رابط الموقع/الخريطة، وأقرب تصنيف.
- *  ocr: النص من قارئ الصور، فيُنظَّف من الرموز ويُفضَّل اسم يتكرر في الإعلان (يُكتب عادة أعلاه وأسفله) */
-function parseAd(raw, ocr = false) {
-  const txt = toLatinDigits(String(raw || '')).replace(/\r/g, '').replace(BIDI, '');
-  const urls = [...new Set((txt.match(AD_URL) || []).map((u) => u.replace(/[).,،]+$/, '')))];
-  const body = txt.replace(AD_URL, '\n');
-  const phones = adPhones(body);
-  const clean = (l) => l.replace(/[\p{Extended_Pictographic}️*_~#•·▪●|]+/gu, ' ').replace(/\s+/g, ' ').trim();
-  const lines = body.split(/\n+/).map(clean).filter(Boolean);
-  const hasNum = (l) => /\d[\d \-.]{6,}\d/.test(l);
-  const nameOk = (l) => l.length >= 3 && l.length <= 80 && !hasNum(l) && !AD_LABEL.test(l) && !AD_PROMO.test(l);
-  // الاسم المصرَّح به، وسطر العنوان (📍 أولاً ثم «العنوان:») قبل تخمين الاسم حتى لا يُؤخذ منه («مقابل صيدلية العلياء»)
-  const nm = AD_NAME_CLAUSE.exec(body);
-  const stated = nm ? clean(nm[1]).replace(/[^\p{L}\p{N}\s&'.()-]+/gu, ' ').split(/\s+/).filter(Boolean).slice(0, 5).join(' ') : '';
-  const pin = body.split(/\n+/).find((l) => /[📍📌]/u.test(l));
-  const pinLine = pin ? clean(pin).replace(AD_NAME_CLAUSE, '').trim() : '';
-  const labLine = lines.find((l) => /^(العنوان|عنواننا)\s*[:：-]?/.test(l)) || '';
-  const addrLine = pinLine || labLine;
-  let name = '';
-  if (ocr) {
-    const cl = lines.filter((l) => !hasNum(l)).map(ocrClean).filter((l) => l.length >= 3 && !AD_LABEL.test(l));
-    const freq = new Map();
-    for (const l of cl) for (const w of new Set(l.split(' '))) if (w.length >= 3) freq.set(w, (freq.get(w) || 0) + 1);
-    const rep = (l) => l.split(' ').some((w) => (freq.get(w) || 0) > 1);
-    const short = cl.filter((l) => l.split(' ').length <= 6);
-    name = adBizName(cl.join('\n')) || short.slice(0, 6).find(rep) || short[0] || '';
-  } else {
-    const nl = lines.filter((l) => l !== clean(pin || '') && l !== labLine && !AD_PROMO.test(l));
-    name = stated || adBizName(nl.slice(0, 4).join('\n')) || adBizName(nl.join('\n')) || (lines.length <= 2 ? lines.find(nameOk) : '') || '';
-  }
-  if (!name && lines.length && (ocr || lines.length <= 2)) {
-    // نص في سطر واحد طويل: ما قبل أول رقم بلا التحية
-    name = lines[0].split(/\d/)[0].replace(/^(السلام عليكم( ورحمة الله( وبركاته)?)?|مرحبا|يوجد|لدينا|نقدم)\s*/g, '').trim().split(/\s+/).slice(0, 6).join(' ');
-  }
-  name = name.replace(/[^\p{L}\p{N}\s&'.()-]+/gu, ' ').replace(/\s+/g, ' ').trim();
-  if (name.length > 60) name = name.slice(0, 60).replace(/\s+\S*$/, '');
-  let address = '';
-  const al = addrLine || lines.find((l) => l !== name && !hasNum(l) && !AD_PROMO.test(l) && adAddr(l) && l.length < 140);
-  if (al) {
-    address = al.replace(AD_NAME_CLAUSE, '').replace(/^(العنوان|عنواننا)\s*[:：-]?\s*/, '').replace(/^[📍📌\s]+/u, '')
-      .replace(/^حما[ةه]\s*[-–،,]?\s*/, '').replace(/\s*[-–]\s*(?=\p{L})/gu, '، ').trim().slice(0, 400);
-  }
-  if (ocr) {
-    // سطر العنوان وما قبله إن كان فيه «حماة» أو كلمة مكان (العنوان في الإعلانات يأتي على سطرين)
-    const cl = lines.map((l) => ocrClean(l.replace(AD_GREET, ' ')));
-    const i = cl.findIndex((l) => l !== name && l.length >= 6 && (adAddr(l) || /^حما[ةه]\s/.test(l)));
-    if (i >= 0) {
-      let a2 = cl[i];
-      if (/^حما[ةه]\s/.test(a2) && cl[i + 1] && AD_ADDR.test(cl[i + 1])) a2 += '، ' + cl[i + 1];
-      else if (i > 0 && /حما[ةه]/.test(cl[i - 1]) && cl[i - 1].split(' ').length <= 6) a2 = cl[i - 1] + '، ' + a2;
-      // السطر التالي «بجانب…/مقابل…» تكملة للعنوان
-      if (cl[i + 1] && /^(بجانب|جانب|مقابل|خلف|قرب|بالقرب|قبل|بعد|غرب|شرق|شمال|جنوب)\s/.test(cl[i + 1]) && !a2.includes(cl[i + 1])) a2 += '، ' + cl[i + 1];
-      address = a2.replace(/^حما[ةه]\s*[-–،,]?\s*/, '').replace(/\s+/g, ' ').trim().slice(0, 200);
-    } else address = '';
-  }
-  const map_url = urls.find((u) => AD_MAP.test(u)) || '';
-  const website = urls.find((u) => !AD_MAP.test(u) && !AD_CHAT.test(u)) || '';
-  // أقرب تصنيف: كلمات كاملة (لا أجزاء كلمات)، واسم التصنيف أثقل من كلماته المفتاحية، والكلمات العامة («مواد»، «خدمات») لا تُحسب
-  const tw = new Set(adWords(txt));
-  const nw = new Set(adWords(name));
-  let best = null, bs = 0;
-  for (const c of A.cats) {
-    const score = (t, k) => [...new Set(adWords(t))].filter((w) => w.length >= 3 && !AD_STOP.has(w) && tw.has(w)).length * k;
-    // كلمات الاسم أثقل: «معاطف عامر» تدلّ على النشاط أكثر من عبارات الإعلان («نداء لجميع الشركات»)
-    const sc = score(c.name, 2) + score(c.keywords || '', 1) + [...new Set(adWords(`${c.name} ${c.keywords || ''}`))].filter((w) => w.length >= 3 && !AD_STOP.has(w) && nw.has(w)).length * 3;
-    if (sc > bs) { bs = sc; best = c; }
-  }
-  return { name, phones, address, map_url, website, category_id: best ? best.id : null, raw: txt.trim() };
+  if (loc && loc.loose.length) out.push(`<div class="muted">🧭 بلا بطاقة بعد: ${esc([...new Set(loc.loose)].join('، '))}</div>`);
+  return out.join('');
 }
 
-/** يضيف الإعلان مرشحاً، أو ينقل الموجود في مكان آخر (طلب، مخفي، قائمة البحث) إلى المرشحين. المنشور لا يُمسّ. يُرجع سطراً للعرض */
-async function addCandFromAd(raw, via, over) {
-  // over: حقول صحّحها مجيد في مسودة الصورة (الاسم، الأرقام، العنوان، التصنيف) تغلب ما استُخرج من النص
-  const ad = { ...parseAd(raw), ...(over || {}) };
-  const day = dayDam();
-  if (!ad.phones.length) return { bad: true, html: 'لم أجد رقماً في النص. صحّح النص في الخانة (أو اكتب الرقم) ثم اضغط «إضافة».' };
-  const blocked = ad.phones.filter((p) => A.exSet.has(p));
-  const phones = ad.phones.filter((p) => !A.exSet.has(p));
-  if (!phones.length) return { bad: true, html: `«${esc(ad.name || ad.phones[0])}»: كل أرقامه في «الأرقام المستبعدة»، لم يُضف.` };
-  const hits = [...new Map(A.listings.filter((x) => (x.phones || []).some((p) => phones.includes(p))).map((x) => [x.id, x])).values()];
-  const link = (x) => `<a href="#edit/${x.id}" style="color:var(--brand)">${esc(x.name)} #${x.id}</a>`;
-  const pub = hits.find((x) => x.status === 'approved');
-  if (pub) return { bad: true, html: `${link(pub)} موجود منشوراً في الدليل، لم يُمسّ.` };
-  const fill = (r) => {
-    const p = { };
-    const all = [...new Set([...(r.phones || []), ...phones])];
-    if (all.length !== (r.phones || []).length) p.phones = all;
-    if (!r.address && ad.address) p.address = ad.address;
-    if (!r.website && safeUrl(ad.website)) p.website = safeUrl(ad.website);
-    if (!r.map_url && safeUrl(ad.map_url)) {
-      p.map_url = safeUrl(ad.map_url);
-      const m = parseMap(ad.map_url);
-      if (m.lat !== null && r.lat == null) { p.lat = m.lat; p.lng = m.lng; }
-    }
-    if (!r.category_id && ad.category_id) p.category_id = ad.category_id;
-    return p;
-  };
-  const cand = hits.find(isCand);
-  if (cand) {
-    const p = fill(cand);
-    if (Object.keys(p).length) { const [row] = await rest(`listings?id=eq.${cand.id}`, { method: 'PATCH', body: p, headers: rep }); upsertLocal(row); }
-    return { html: `${link(cand)} موجود في المرشحين${Object.keys(p).length ? ' وأُكملت بياناته' : ''}.` };
+function adPush(o) { adOut.unshift({ id: ++adSeq, ...o }); adOut = adOut.slice(0, 40); }
+
+/** ينفّذ قرار plan: يكتب في القاعدة ويسجّل النتيجة مع زر التراجع */
+async function adApply(p, ad, via) {
+  const phones = (p.body && p.body.phones) || ad.phones;
+  if (p.action === 'bad') { adPush({ kind: 'bad', html: esc(p.why) }); return false; }
+  if (p.action === 'none') {
+    adPush({ kind: 'same', title: 'موجود ولا جديد', row: p.row.id, hints: p.hints, html: `${adLink(p.row)}${p.changes.length ? `<div class="muted">${esc(p.changes.join('، '))}</div>` : ''}${adLinksHtml(p.row, p.loc)}` });
+    return true;
   }
-  if (hits.length) {
-    const h = hits[0];
-    const from = isLater(h) ? 'قائمة البحث' : h.status === 'hidden' ? 'المخفية' : 'المرفوضة';
-    const base = isLater(h) ? unlaterPatch(h) : { status: 'pending', admin_note: h.admin_note || null };
-    const [row] = await rest(`listings?id=eq.${h.id}`, { method: 'PATCH', body: { ...base, ...fill(h), source: 'admin', ...withNote(base, `📥 نُقل من ${from} إلى المرشحين ${day}`) }, headers: rep });
+  if (p.action === 'update') {
+    // البطاقة قد تكون عُدّلت من جهاز آخر أو من صاحبها بعد آخر تحديث: يُعاد القرار على نسختها الحالية
+    const [live] = await rest(`listings?id=eq.${p.row.id}&select=*`);
+    if (live && live.updated_at !== p.row.updated_at) { upsertLocal(live); const { kit, near } = await adTools(); return adApply(kit.plan(ad, near, { via, excluded: A.exSet }), ad, via); }
+    const [row] = await rest(`listings?id=eq.${p.row.id}`, { method: 'PATCH', body: p.body, headers: rep });
+    if (!row) throw new Error('لم تُحفظ البطاقة (ربما حُذفت)');
     upsertLocal(row);
-    return { html: `${link(h)} نُقل من ${from} إلى المرشحين ✓` };
+    adPush({ kind: 'upd', title: row.status === 'approved' ? 'حُدّثت بطاقة منشورة' : 'حُدّث مرشح', row: row.id, hints: p.hints, undo: { id: row.id, before: p.before, at: row.updated_at },
+      html: `${adLink(row)}<ul class="ad-ch">${p.changes.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>${adLinksHtml(row, p.loc)}` });
+    return true;
   }
-  const m = ad.map_url ? parseMap(ad.map_url) : { lat: null };
-  const body = {
-    name: ad.name || 'بلا اسم', category_id: ad.category_id, phones, address: ad.address || null,
-    website: safeUrl(ad.website) || null, map_url: safeUrl(ad.map_url) || null, lat: m.lat, lng: m.lng,
-    tags: [], status: 'pending', source: 'admin',
-    admin_note: `📥 من إعلان (${via}) ${day}${via === 'صورة' ? ' — استُخرج من صورة، راجع الاسم والأرقام' : ''}${blocked.length ? `\nأرقام مستبعدة لم تُضف: ${blocked.join('، ')}` : ''}\n${ad.raw.slice(0, 800)}`,
-  };
-  const [row] = await rest('listings', { method: 'POST', body, headers: rep });
+  const [row] = await rest('listings', { method: 'POST', body: p.body, headers: rep });
   upsertLocal(row);
-  const miss = [!ad.name && 'الاسم', !ad.address && 'العنوان'].filter(Boolean);
-  return { html: `أُضيف ${link(row)} (${esc(catName(row.category_id))}) كمرشح ✓${miss.length ? ` <span class="muted">· ينقصه: ${miss.join('، ')}</span>` : ''}` };
+  const miss = [!ad.name && 'الاسم', !row.address && 'العنوان', !phones.length && 'الرقم', !row.category_id && 'التصنيف'].filter(Boolean);
+  adPush({ kind: 'new', title: p.fam ? 'أُضيف فرع (مرشح)' : 'أُضيف مرشح', row: row.id, undo: { id: row.id, created: true, at: row.updated_at }, join: p.other && p.other.status === 'approved' ? p.other.id : null,
+    html: `${adLink(row)}<div>${esc(catName(row.category_id))}${(row.phones || []).length ? ` · ${phonesHtml(row)}` : ''}</div>${p.other ? `<div class="muted">الرقم موجود أيضاً في ${adLink(p.other)} ${p.fam ? 'بعنوان آخر' : 'باسم أو عنوان آخر'}، فبقيت كما هي.</div>` : ''}${adLinksHtml(row, p.loc)}${miss.length ? `<div class="need">ينقصه: ${miss.join('، ')}</div>` : ''}` });
+  return true;
 }
 
-const withTimeout = (ms, msg, p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(msg)), ms))]);
-let tessP = null;
-const loadTess = () => (window.Tesseract ? Promise.resolve() : tessP || (tessP = new Promise((ok, no) => {
-  const s = document.createElement('script');
-  s.src = '/assets/vendor/tesseract/tesseract.min.js?v=1';
-  s.onload = ok;
-  s.onerror = () => { tessP = null; no(new Error('تعذّر تحميل قارئ الصور')); };
-  document.head.append(s);
-})));
-/** نص الصورة بالعربية (محلي في المتصفح، لا شيء يُرسل خارج الموقع). الصورة تُصغَّر إلى 2000 بكسل لتسريع القراءة */
-async function ocrImage(file, onStatus) {
-  // سياسة أمان الموقع (CSP) تحتاج 'wasm-unsafe-eval' وإلا يتوقف القارئ بلا خطأ: نتحقق أولاً برسالة واضحة
-  try { new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])); } catch {
-    throw new Error('قراءة الصور تحتاج تحديث السيرفر: الصق أمر install-db بالسكربت الجديد (في الدليل HANDBOOK)');
+/** يقرأ نصاً ويضيفه أو يحدّث به، بكل فروعه */
+async function adRun(raw, via, { ocr = false, over = null } = {}) {
+  let { kit, near } = await adTools();
+  const ad = { ...kit.parse(raw, { ocr }), ...(over || {}) };
+  // بيانات الجوال قد تسبقها إضافة من جهاز آخر: تُجلب بطاقات هذه الأرقام من القاعدة أولاً فلا يتكرر رقم
+  const all = [...new Set([...ad.phones, ...(ad.branches || []).flatMap((b) => b.phones || [])])];
+  if (all.length) {
+    const live = await rest(`listings?phones=ov.{${all.join(',')}}&select=*`);
+    const diff = live.filter((r) => { const o = A.byId.get(r.id); return !o || o.updated_at !== r.updated_at; });
+    if (diff.length) upsertMany(diff);
   }
-  await loadTess();
-  onStatus('تجهيز الصورة…');
-  const bmp = await createImageBitmap(file);
-  // إعلان بنص فاتح على خلفية داكنة (الأكثر شيوعاً) يُقرأ مقلوب الألوان: القارئ يتوقع نصاً داكناً على أبيض.
-  // جُرّب على إعلان «معاطف عامر»: العادي لم يجد الرقم، والمقلوب قرأه كاملاً
-  const sm = document.createElement('canvas'); sm.width = 64; sm.height = 64;
-  const sx = sm.getContext('2d'); sx.drawImage(bmp, 0, 0, 64, 64);
-  const px = sx.getImageData(0, 0, 64, 64).data;
-  let lum = 0; for (let i = 0; i < px.length; i += 4) lum += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
-  const dark = lum / (64 * 64) < 115;
-  const k = Math.min(2, 2400 / Math.max(bmp.width, bmp.height));
-  const prep = async (inv) => {
-    const cv = document.createElement('canvas');
-    cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
-    const cx = cv.getContext('2d');
-    cx.filter = inv ? 'grayscale(1) invert(1) contrast(1.6)' : 'grayscale(1) contrast(1.6)';
-    cx.drawImage(bmp, 0, 0, cv.width, cv.height);
-    return new Promise((ok) => cv.toBlob(ok, 'image/png'));
-  };
-  const base = '/assets/vendor/tesseract';
-  let pass = 1;
-  const w = await withTimeout(90000, 'تعذّر تشغيل قارئ الصور (تحقق من الاتصال وأعد المحاولة)', window.Tesseract.createWorker(['ara', 'eng'], 1, {
-    workerPath: `${base}/worker.min.js`, corePath: `${base}/tesseract-core-lstm.wasm.js`, langPath: base, workerBlobURL: false, gzip: true,
-    logger: (m) => onStatus(m.status === 'recognizing text' ? `قراءة النص${pass > 1 ? ' (محاولة ثانية بألوان مقلوبة)' : ''}… ${Math.round((m.progress || 0) * 100)}%` : 'تحميل قارئ الصور (أول مرة فقط)…'),
-  }));
-  try {
-    const read = async (inv) => {
-      const job = w.recognize(await prep(inv)).then((r) => r.data.text || '');
-      const late = new Promise((_, no) => setTimeout(() => no(new Error('استغرقت القراءة أكثر من دقيقتين؛ جرّب صورة أوضح أو أصغر')), 120000));
-      return Promise.race([job, late]);
-    };
-    const t1 = await read(dark);
-    if (adPhones(toLatinDigits(t1).replace(BIDI, '')).length) return t1;
-    pass = 2;
-    const t2 = await read(!dark);
-    // نُبقي القراءتين: الأرقام قد تأتي من إحداهما والاسم من الأخرى
-    return adPhones(toLatinDigits(t2).replace(BIDI, '')).length ? `${t2}\n${t1}` : `${t1}\n${t2}`;
-  } finally { w.terminate(); }
+  if (over) { ad.branches = []; ad.area = kit.areaOf(ad.address); ad.sure = !!ad.name; }
+  let ok = true;
+  for (const one of kit.each(ad)) {
+    ({ kit, near } = await adTools());   // الفرع الثاني يرى بطاقة الأول
+    ok = (await adApply(kit.plan(one, near, { via, excluded: A.exSet }), one, via)) && ok;
+  }
+  return ok;
 }
 
-let lastAdOut = '';
-let adDrafts = []; // مسودات الصور المقروءة: تنتظر ضغط «إضافة إلى المرشحين» (لا إضافة تلقائية)
-let draftSeq = 0;
+/** تراجع: يعيد الحقول التي تغيّرت وحدها، أو يحذف البطاقة التي أُضيفت الآن. لا يمسّ بطاقة عُدّلت بعد الإضافة */
+async function adUndo(o) {
+  const [live] = await rest(`listings?id=eq.${o.undo.id}&select=*`);
+  if (!live) throw new Error('البطاقة لم تعد موجودة');
+  if (live.updated_at !== o.undo.at) throw new Error('عُدّلت البطاقة بعد الإضافة؛ افتحها وعدّلها يدوياً');
+  if (o.undo.created) { await rest(`listings?id=eq.${live.id}`, { method: 'DELETE' }); removeMany([live.id]); } else {
+    const [row] = await rest(`listings?id=eq.${live.id}`, { method: 'PATCH', body: o.undo.before, headers: rep }); upsertLocal(row);
+  }
+}
+
 const adBoxHtml = () => `<div id="ad-box" class="adbox">
-  <div class="adbox-h">${I('plus', 'sm')}<b>إضافة مرشح من إعلان</b></div>
-  <div class="adrow"><textarea class="input" id="ad-txt" rows="6" aria-label="نص الإعلان" placeholder="الصق الإعلان هنا (الاسم والأرقام والعنوان)…"></textarea>
-    <div class="adbtns"><label class="btn btn-soft adbtn" title="حمّل صورة إعلان" style="cursor:pointer">${I('upload', 'sm')}<span>صورة</span><input type="file" id="ad-img" accept="image/*" multiple hidden></label>
-    <button class="btn btn-primary adbtn" type="button" id="ad-go">${I('plus', 'sm')}<span>قراءة</span></button></div></div>
-  <div id="ad-st" class="muted" style="font-size:13px"></div>
+  <div class="adbox-h">${I('plus', 'sm')}<b>إضافة من إعلان</b><small class="muted">الصق المنشور فيُضاف ويُربط وحده</small></div>
+  <div class="adrow"><textarea class="input" id="ad-txt" rows="4" aria-label="نص الإعلان" placeholder="الصق المنشور هنا: يُضاف فوراً، وإن كان رقمه موجوداً تُحدَّث بطاقته…"></textarea>
+    <div class="adbtns"><label class="btn btn-soft adbtn" title="صور إعلانات أو لقطات شاشة" style="cursor:pointer">${I('upload', 'sm')}<span>صور</span><input type="file" id="ad-img" accept="image/*" multiple hidden></label>
+    <button class="btn btn-primary adbtn" type="button" id="ad-go">${I('plus', 'sm')}<span>إضافة</span></button></div></div>
+  <div id="ad-st" class="ad-st" role="status" aria-live="polite" hidden></div>
   <div id="ad-drafts" class="addrafts"></div>
   <div id="ad-out" class="adout"></div></div>`;
-/** مسودة صورة إعلان: الحقول مستخرجة من النص المقروء، ويصحّحها مجيد قبل الإضافة */
-function draftFields(text, ocr = true) {
-  const a = parseAd(text, ocr);
-  return { name: a.name || '', phones: a.phones.join(' '), address: a.address || '', cat: a.category_id ? String(a.category_id) : '' };
-}
-/** رقم الإعلان موجود منشوراً أو بين المرشحين: يُرفض عند القراءة قبل أي مسودة. يُرجع سطر الرفض أو null */
-function adKnown(text, ocr) {
-  const ph = parseAd(text, ocr).phones;
-  if (!ph.length) return null;
-  const rows = ph.map((p) => A.listings.find((x) => (x.phones || []).includes(p) && (x.status === 'approved' || isCand(x))));
-  if (rows.some((r) => !r)) return null;
-  const r = rows[0];
-  return `<a href="#edit/${r.id}" style="color:var(--brand)">${esc(r.name)} #${r.id}</a> ${r.status === 'approved' ? 'موجود منشوراً في الدليل' : 'موجود في المرشحين'}، لم تُنشأ له مسودة.`;
-}
+
 function adBoxInit(root, redraw) {
-  const out = $('#ad-out', root);
-  const txt = $('#ad-txt', root);
-  const dbox = $('#ad-drafts', root);
-  out.innerHTML = lastAdOut;
-  const add = (line) => { lastAdOut = `<div${line.bad ? ' style="color:var(--danger)"' : ''}>${line.html}</div>${lastAdOut}`.slice(0, 6000); out.innerHTML = lastAdOut; };
-  const done = () => { refreshStats(); redraw(); };
-  const run = async (raw, via, over) => {
-    try { const r = await addCandFromAd(raw, via, over); add(r); return !r.bad || /موجود/.test(r.html); } catch (err) { add({ bad: true, html: `لم يكتمل: ${esc(errMsg(err))}` }); return false; }
+  const out = $('#ad-out', root); const txt = $('#ad-txt', root); const dbox = $('#ad-drafts', root); const stt = $('#ad-st', root);
+  const status = (t) => { adStatus = t; const el = stt.isConnected ? stt : $('#ad-st'); if (el) { el.hidden = !t; el.textContent = t; } const g = $('#ad-go'); if (g) g.disabled = !!t; };
+  status(adStatus);
+  const done = () => { refreshStats(); renderNavCounts(); if (root.isConnected) redraw(); };
+  const drawOut = () => {
+    out.innerHTML = adOut.map((o) => `<div class="ad-r ${o.kind}" data-o="${o.id}">${o.title ? `<b class="ad-t">${{ new: '✅', upd: '🔄', same: '✔️' }[o.kind] || ''} ${o.title}</b>` : ''}${o.html}
+      ${(o.hints || []).map((h, i) => `<button class="btn btn-soft" type="button" data-hint="${i}">اجعل الاسم «${esc(h.name)}»</button>`).join('')}
+      ${o.undo || o.join ? `<div class="ad-b">${o.row && A.byId.has(o.row) ? `<button class="btn btn-soft" type="button" data-edit="${o.row}">${I('edit', 'sm')}تعديل</button>` : ''}${o.join ? `<button class="btn btn-soft" type="button" data-join>${I('merge', 'sm')}ضمّه إلى #${o.join}</button>` : ''}${o.undo ? `<button class="btn btn-ghost" type="button" data-undo>تراجع</button>` : ''}</div>` : ''}</div>`).join('');
+  };
+  drawOut();
+  out.onclick = async (e) => {
+    const box = e.target.closest('[data-o]'); const o = box && adOut.find((x) => x.id === +box.dataset.o); const b = e.target.closest('button'); if (!o || !b) return;
+    try {
+      if ('undo' in b.dataset) { b.disabled = true; await adUndo(o); adOut = adOut.filter((x) => x !== o); toast('تم التراجع ✓'); done(); drawOut(); }
+      else if ('join' in b.dataset) attachCand(o.row, o.join, () => { adOut = adOut.filter((x) => x !== o); done(); });
+      else if (b.dataset.hint) {
+        b.disabled = true; const r = A.byId.get(o.row); const name = o.hints[+b.dataset.hint].name;
+        const [row] = await rest(`listings?id=eq.${r.id}`, { method: 'PATCH', headers: rep, body: { name, tags: [...new Set([...(r.tags || []), r.name.split(' — ')[0]])], ...withNote(r, `📋 ${dayDam()} الاسم من إعلان (كان: ${r.name})`) } });
+        upsertLocal(row); o.hints = []; o.undo = null; o.html = `${adLink(row)}${adLinksHtml(row, null)}`; toast('تغيّر الاسم ✓'); done(); drawOut();
+      }
+    } catch (err) { b.disabled = false; toast(errMsg(err), true); }
+  };
+  const run = async (raw, via, opts) => {
+    try { return await adRun(raw, via, opts); } catch (err) { adPush({ kind: 'bad', html: `لم يكتمل: ${esc(errMsg(err))}` }); return false; }
   };
   const catOpts = (sel) => `<option value="">— بلا تصنيف —</option>${A.cats.map((c) => `<option value="${c.id}"${String(c.id) === sel ? ' selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}`;
-  const okPh = (v) => adPhones(toLatinDigits(v || '')).length > 0;
+  const okPh = (d) => d.kit(toLatinDigits(d.f.phones || '')).length > 0;
+  const drop = (d) => { if (d.url) URL.revokeObjectURL(d.url); adDrafts = adDrafts.filter((x) => x !== d); };
   const drawDrafts = () => {
     dbox.innerHTML = adDrafts.map((d) => `<div class="draft" data-d="${d.id}">
-      <div class="draft-top">${d.url ? `<img src="${d.url}" alt="صورة الإعلان" class="draft-img" data-zoom title="اضغط لتكبير الصورة"><div class="draft-hint"><b>📷 قُرئت الصورة</b><span>راجع الحقول وصحّحها من الصورة، ثم وافق على الترحيل.</span><small>اضغط الصورة لتكبيرها</small></div>` : `<div class="draft-hint"><b>📝 قُرئ النص</b><span>هذا ما استخرجه البرنامج؛ صحّحه إن لزم ثم وافق على الترحيل.</span></div>`}</div>
+      <div class="draft-top"><img src="${d.url}" alt="صورة الإعلان" class="draft-img" data-zoom title="اضغط لتكبير الصورة"><div class="draft-hint"><b>${d.known || d.other ? '🔄 الرقم موجود' : d.doubt.length && !d.err ? '📷 راجع الرقم' : '📷 تحتاج إكمالاً'}</b><span>${d.known ? `${adLink(d.known)}: راجع ما قُرئ ثم اضغط «تحديث البطاقة».` : d.other ? `الرقم في ${adLink(d.other)} باسم أو عنوان آخر: راجع ما قُرئ، و«إضافة» تنشئ بطاقة مستقلة.` : d.err ? esc(d.err) : d.doubt.length ? `طابق الرقم مع الصورة: <bdi dir="ltr">${esc(d.doubt.join(' '))}</bdi> قُرئ مرتين باختلاف.` : 'لم يُقرأ كل شيء من الصورة؛ أكمل الناقص منها.'}</span><small>اضغط الصورة لتكبيرها</small></div></div>
       <div class="draft-form">
         <label class="field"><span>الاسم</span><input class="input" data-f="name" value="${esc(d.f.name)}" placeholder="اسم المحل أو النشاط"></label>
-        <label class="field"><span>الرقم ${okPh(d.f.phones) ? '' : '<em class="need">لم يُقرأ، اكتبه من الصورة</em>'}</span><input class="input${okPh(d.f.phones) ? '' : ' bad'}" data-f="phones" dir="ltr" inputmode="tel" value="${esc(d.f.phones)}" placeholder="09xxxxxxxx"></label>
-        <label class="field"><span>العنوان</span><input class="input" data-f="address" value="${esc(d.f.address)}" placeholder="اختياري"></label>
+        <label class="field"><span>الرقم ${okPh(d) ? '' : '<em class="need">لم يُقرأ، اكتبه من الصورة</em>'}</span><input class="input${okPh(d) ? '' : ' bad'}" data-f="phones" dir="ltr" inputmode="tel" value="${esc(d.f.phones)}" placeholder="09xxxxxxxx"></label>
+        <label class="field"><span>العنوان</span><input class="input" data-f="address" value="${esc(d.f.address)}" placeholder="الحي، الشارع، جانب…"></label>
         <label class="field"><span>التصنيف</span><select class="input" data-f="cat">${catOpts(d.f.cat)}</select></label>
       </div>
-      <details class="draft-raw"><summary>النص المقروء من الصورة</summary><div>${esc(d.text)}</div></details>
-      <div class="draft-btns"><button class="btn btn-primary" type="button" data-dadd>${I('plus', 'sm')}<span>موافق — رحّل إلى المرشحين</span></button><button class="btn btn-ghost" type="button" data-ddel>تجاهل</button></div></div>`).join('');
+      ${d.text ? `<details class="draft-raw"><summary>النص المقروء من الصورة</summary><div>${esc(d.text)}</div></details>` : ''}
+      <div class="draft-btns"><button class="btn btn-primary" type="button" data-dadd>${I(d.known ? 'check' : 'plus', 'sm')}<span>${d.known ? 'تحديث البطاقة' : 'إضافة'}</span></button><button class="btn btn-ghost" type="button" data-ddel>تجاهل</button></div></div>`).join('');
     dbox.querySelectorAll('.draft').forEach((n) => {
       const d = adDrafts.find((x) => x.id === +n.dataset.d);
-      n.querySelectorAll('[data-f]').forEach((inp) => inp.addEventListener('input', () => {
-        d.f[inp.dataset.f] = inp.value;
-        if (inp.dataset.f === 'phones') inp.classList.toggle('bad', !okPh(inp.value));
-      }));
-      const z = $('[data-zoom]', n); if (z) z.onclick = () => n.classList.toggle('big');
-      $('[data-ddel]', n).onclick = () => { if (d.url) URL.revokeObjectURL(d.url); adDrafts = adDrafts.filter((x) => x !== d); drawDrafts(); };
+      n.querySelectorAll('[data-f]').forEach((inp) => inp.addEventListener('input', () => { d.f[inp.dataset.f] = inp.value; if (inp.dataset.f === 'phones') inp.classList.toggle('bad', !okPh(d)); }));
+      $('[data-zoom]', n).onclick = () => n.classList.toggle('big');
+      $('[data-ddel]', n).onclick = () => { drop(d); drawDrafts(); };
       $('[data-dadd]', n).onclick = async (e) => {
-        const phones = adPhones(toLatinDigits(d.f.phones || ''));
-        if (!phones.length) { toast('اكتب الرقم من الصورة أولاً', true); $('[data-f="phones"]', n).focus(); return; }
-        const btn = e.currentTarget;
-        btn.disabled = true;
-        const over = { name: d.f.name.trim(), phones, address: d.f.address.trim(), category_id: d.f.cat ? +d.f.cat : null };
-        if (await run(d.text, d.url ? 'صورة' : 'نص', over)) { if (d.url) URL.revokeObjectURL(d.url); adDrafts = adDrafts.filter((x) => x !== d); done(); } else { btn.disabled = false; }
+        const phones = d.kit(toLatinDigits(d.f.phones || '')); const name = d.f.name.trim(); const address = d.f.address.trim();
+        if (!phones.length && !(name && address)) { toast('اكتب الرقم، أو الاسم مع العنوان', true); $('[data-f="phones"]', n).focus(); return; }
+        const btn = e.currentTarget; btn.disabled = true;
+        if (await run(d.text, 'صورة', { ocr: true, over: { name, phones, address, category_id: d.f.cat ? +d.f.cat : null } })) { drop(d); done(); } else btn.disabled = false;
+        drawOut(); if (n.isConnected) drawDrafts();
       };
     });
   };
   drawDrafts();
-  // النص الملصوق يُقرأ فوراً إلى مسودة تنتظر «موافق — رحّل إلى المرشحين» (لا إضافة تلقائية)
-  const readText = () => {
+  adUi = { drawOut, drawDrafts, done };
+
+  const readText = async () => {
     const v = txt.value.trim();
     if (!v) { toast('الصق نص الإعلان أولاً', true); return; }
-    const known = adKnown(v, false);
-    if (known) { txt.value = ''; add({ bad: true, html: known }); toast('الرقم موجود سابقاً', true); return; }
-    adDrafts.push({ id: ++draftSeq, url: '', text: v, f: draftFields(v, false) });
-    txt.value = '';
-    drawDrafts();
-    const last = dbox.lastElementChild;
-    if (last) last.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (adBusy.n) return;   // لصقة واحدة لا تُضاف مرتين
+    adBusy.n = 1; txt.value = ''; status('قراءة المنشور وربط عنوانه…');
+    try {
+      const ok = await run(v, 'نص');
+      if (!ok && adOut[0] && adOut[0].kind === 'bad' && txt.isConnected) txt.value = v;   // يبقى النص ليُصحَّح
+      adUi.drawOut();
+      if (ok) adUi.done();
+    } finally { adBusy.n = 0; status(''); }
   };
   $('#ad-go', root).onclick = readText;
-  txt.addEventListener('paste', () => setTimeout(() => { if (txt.value.trim().length >= 20) readText(); }, 50));
-  $('#ad-img', root).onchange = async (e) => {
-    const files = [...e.target.files];
-    e.target.value = '';
-    for (const f of files) {
-      try {
-        const t = await ocrImage(f, (s) => { $('#ad-st', root).textContent = s; });
-        $('#ad-st', root).textContent = '';
-        const known = adKnown(t, true);
-        if (known) { add({ bad: true, html: known }); continue; }
-        // حتى لو لم يُقرأ شيء تظهر المسودة بالصورة لتكتب الاسم والرقم منها بنفسك
-        adDrafts.push({ id: ++draftSeq, url: URL.createObjectURL(f), text: t.trim(), f: draftFields(t) });
-        drawDrafts();
-      } catch (err) { $('#ad-st', root).textContent = ''; add({ bad: true, html: `تعذّرت قراءة الصورة: ${esc(errMsg(err))}` }); }
-    }
+  txt.addEventListener('focus', () => { adTools().catch(() => {}); }, { once: true });   // تجهيز الربط قبل اللصق فلا ينتظره
+
+  /** الصور واحدة بعد أخرى: ما قُرئ اسمه ورقمه يُضاف فوراً، والرقم الموجود يُعرض للتأكيد لأن قراءة الصورة قد تخطئ */
+  const readImages = async (files) => {
+    if (!files.length) return;
+    if (adBusy.n) { toast('انتظر انتهاء القراءة الجارية', true); return; }
+    adBusy.n = 1; let added = 0;
+    try {
+      const [{ readImage }, { adPhones }] = await Promise.all([import('./ocr.js?v=1'), import('./ad.js?v=1')]);
+      for (const [i, f] of files.entries()) {
+        const tag = files.length > 1 ? `صورة ${i + 1} من ${files.length}: ` : '';
+        let text = ''; let a = null; let err = ''; let doubt = [];
+        try {
+          status(`${tag}تجهيز الصورة…`);
+          const { kit, near } = await adTools();
+          ({ text, doubt } = await readImage(f, (s) => status(tag + s), (t) => { const q = kit.parse(t, { ocr: true }); return q.phones.length > 0 && !!q.name && !!q.address; }));
+          a = kit.parse(text, { ocr: true });
+          const p = kit.plan(a, near, { via: 'صورة', excluded: A.exSet });
+          if (a.phones.length && a.name && p.action === 'new' && !p.other && !doubt.length) {
+            status(`${tag}إضافة…`);
+            if (await run(text, 'صورة', { ocr: true })) { added++; adUi.drawOut(); continue; }
+          }
+          if (p.action === 'none' || p.action === 'bad' && a.phones.length) { await adApply(p, a, 'صورة'); adUi.drawOut(); continue; }
+          a.known = p.row || null; a.other = p.other || null;
+        } catch (e2) { err = `تعذّرت قراءة الصورة: ${errMsg(e2)}`; }
+        adDrafts.push({ doubt, id: ++adSeq, url: URL.createObjectURL(f), text, err, known: a && a.known, other: a && a.other, kit: adPhones, f: { name: (a && a.name) || '', phones: a ? a.phones.join(' ') : '', address: (a && a.address) || '', cat: a && a.category_id ? String(a.category_id) : '' } });
+        adUi.drawDrafts();
+      }
+    } catch (e) { toast(errMsg(e), true); } finally { adBusy.n = 0; status(''); adUi.drawOut(); }
+    if (added) adUi.done();
   };
+  $('#ad-img', root).onchange = (e) => { const files = [...e.target.files]; e.target.value = ''; readImages(files); };
+  const imagesOf = (dt) => [...((dt && dt.files) || [])].filter((f) => /^image\//.test(f.type));
+  txt.addEventListener('paste', (e) => {
+    const im = imagesOf(e.clipboardData);
+    if (im.length && !(e.clipboardData.getData('text/plain') || '').trim()) { e.preventDefault(); readImages(im); return; }
+    const before = txt.value.trim();
+    setTimeout(() => { if (!before && txt.value.trim().length >= 12) readText(); }, 50);   // لصق فوق نص يكتبه مجيد: ينتظر زر «إضافة»
+  });
+  const box = $('#ad-box', root);
+  box.addEventListener('dragover', (e) => e.preventDefault());
+  box.addEventListener('drop', (e) => { const im = imagesOf(e.dataTransfer); if (im.length) { e.preventDefault(); readImages(im); } });
 }
 
 /** ملاحظة إدارية طويلة (نص إعلان مثلاً) تُطوى في سطرها الأول */
@@ -1624,7 +1514,7 @@ function viewPending(el) {
   const later = newest(isLater);
   const edits = newest(isEdit);
   if (!all.length && !later.length && !edits.length) {
-    el.innerHTML = `<div class="empty"><div class="big">📋</div><h3>لا يوجد مرشحون</h3><p>الأرقام التي تستوردها «كمرشحين» تظهر هنا للتواصل مع أصحابها قبل النشر.</p></div>${top}`;
+    el.innerHTML = `${top}<div class="empty"><div class="big">📋</div><h3>لا يوجد مرشحون</h3><p>الصق منشوراً أو اختر صورة في الأعلى فيُضاف هنا مرشحاً قبل النشر.</p></div>`;
     bindTop();
     return;
   }
@@ -2421,11 +2311,16 @@ function editListing(id, preset = {}) {
   const sh = openSheet(id ? `تعديل: ${esc(r.name)}` : 'نشاط جديد', body);
   const form = sh.querySelector('#edit-form');
   const pasteGo = sh.querySelector('#paste-go');
-  if (pasteGo) pasteGo.onclick = () => {
-    const ad = parseAd(sh.querySelector('#paste-ad').value);
-    for (const k of ['name', 'address', 'category_id', 'website', 'map_url']) if (!form.elements[k].value && ad[k]) form.elements[k].value = ad[k];
-    if (ad.phones.length) sh.querySelector('#phones').innerHTML = ad.phones.map((x) => phoneInput(x)).join('');
-    toast(ad.phones.length ? `استُخرج ${fmtNum(ad.phones.length)} رقم ✓ راجع الاسم والعنوان` : 'لم أجد رقماً في النص', !ad.phones.length);
+  if (pasteGo) pasteGo.onclick = async () => {
+    try {
+      const { kit, near } = await adTools();
+      const ad = kit.parse(sh.querySelector('#paste-ad').value); const p = kit.plan(ad, near, { excluded: A.exSet }); const b = p.body && p.action === 'new' ? p.body : { ...ad, area: p.loc && p.loc.area };
+      for (const k of ['name', 'address', 'area', 'category_id', 'website', 'map_url']) if (form.elements[k] && !form.elements[k].value && b[k]) form.elements[k].value = b[k];
+      const own = p.loc && p.loc.spot && !p.loc.spot.approx ? p.loc.spot : null;
+      if (own && !form.elements.lat.value) { form.elements.lat.value = own.lat; form.elements.lng.value = own.lng; form.elements.coords.value = `${own.lat},${own.lng}`; }
+      if (ad.phones.length) sh.querySelector('#phones').innerHTML = ad.phones.map((x) => phoneInput(x)).join('');
+      toast(ad.phones.length ? `استُخرج ${fmtNum(ad.phones.length)} رقم ✓ راجع الاسم والعنوان` : 'لم أجد رقماً في النص', !ad.phones.length);
+    } catch (err) { toast(errMsg(err), true); }
   };
   sh.querySelector('#add-phone').onclick = () => sh.querySelector('#phones').insertAdjacentHTML('beforeend', phoneInput(''));
   sh.querySelector('#phones').onclick = (e) => { const b = e.target.closest('[data-rm]'); if (b) b.closest('.ph').remove(); };
@@ -2757,25 +2652,21 @@ function viewQuality(el) {
   const dupPhones = dupPhonesAll.filter(([, rs]) => !ok.has(dupKey(rs)));
   const dupNames = dupNamesAll.filter((rs) => !ok.has(dupKey(rs)));
   const acceptedN = dupPhonesAll.filter(([, rs]) => ok.has(dupKey(rs))).length + dupNamesAll.filter((rs) => ok.has(dupKey(rs))).length;
-  const odd = live.filter(oddPhone);
   const count = (fn) => live.filter(fn).length;
   const nGuess = count((r) => !r.area && r.address && guessArea(r.address));
   const group = (rs, title) => `<div class="dup-group"><b>${title}</b> <button class="btn btn-primary" type="button" data-mergegroup="${rs.map((r) => r.id).join(',')}" style="min-height:32px;padding:0 10px;margin-inline-start:8px">${I('merge', 'sm')}دمج المجموعة</button><button class="btn btn-soft" type="button" data-acceptgroup="${rs.map((r) => r.id).join(',')}" title="فروع مستقلة: لا تعرض هذه المجموعة ثانية" style="min-height:32px;padding:0 10px;margin-inline-start:6px">${I('check', 'sm')}قبول (فروع مستقلة)</button><div class="rows">${rs.map((r) => listingRow(r, { select: false, ops: `<button class="btn btn-soft" data-edit="${r.id}">${I('edit', 'sm')}تعديل</button><button class="btn btn-soft" data-merge="${r.id}">${I('merge', 'sm')}دمج</button>` })).join('')}</div></div>`;
   const rv = new Map(); let rvAny = 0;
   for (const r of live) { const is = reviewIssues(r); if (is.length) rvAny++; for (const k of is) rv.set(k, (rv.get(k) || 0) + 1); }
   el.innerHTML = `<div class="panel" style="margin-top:0"><h2>${I('check')}بوابة المراجعة</h2><p class="muted" style="margin:0 0 10px">بطاقات فيها إشكاليات محتملة (تنبيهات آلية قد تُخطئ). افتح كل نوع وراجعه.</p><div class="kpis"><button class="kpi warn" data-flag="review"><small>كل ما يحتاج مراجعة</small><b>${fmtNum(rvAny)}</b></button>${REVIEW_FLAGS.map(([k, l]) => `<button class="kpi" data-flag="${k}"><small>${l}</small><b>${fmtNum(rv.get(k) || 0)}</b></button>`).join('')}</div></div>
-    <div class="kpis">
-      <button class="kpi" data-flag="nophone"><small>بلا رقم</small><b>${fmtNum(count((r) => !(r.phones || []).length))}</b></button>
+    <div class="kpis mt">
       <button class="kpi" data-flag="noloc"><small>بلا موقع</small><b>${fmtNum(count((r) => !r.lat && !r.map_url))}</b></button>
       <button class="kpi" data-flag="noarea"><small>بلا حي</small><b>${fmtNum(count((r) => !r.area))}</b></button>
-      <button class="kpi" data-flag="odd"><small>أرقام غير اعتيادية</small><b>${fmtNum(odd.length)}</b></button>
-      <button class="kpi" data-flag="latin"><small>اسم لاتيني فقط</small><b>${fmtNum(count(isLatinName))}</b></button>
       <div class="kpi ${dupPhones.length ? 'warn' : ''}"><small>أرقام مكررة</small><b>${fmtNum(dupPhones.length)}</b></div>
       <div class="kpi"><small>أسماء مكررة</small><b>${fmtNum(dupNames.length)}</b></div>
     </div>
     ${nGuess ? `<div class="panel"><h2>${I('pin')}أحياء مقترحة من العناوين</h2><p class="muted" style="margin:0 0 10px">${fmtNum(nGuess)} بطاقة بلا حي وعنوانها يذكر حياً معروفاً.</p><button class="btn btn-primary" type="button" data-areasug>${I('check', 'sm')}مراجعة الاقتراحات وحفظها</button></div>` : ''}
-    <div class="panel"><h2>${I('merge')}أرقام مكررة بين أكثر من نشاط</h2>${dupPhones.length ? dupPhones.map(([p, rs]) => group(rs, `<bdi dir="ltr">${esc(formatPhone(p))}</bdi>`)).join('') : '<p class="muted">لا توجد أرقام مكررة 👌</p>'}</div>
-    <div class="panel"><h2>${I('copy')}أسماء متطابقة في نفس التصنيف</h2>${dupNames.length ? dupNames.slice(0, 60).map((rs) => group(rs, esc(rs[0].name))).join('') : '<p class="muted">لا توجد أسماء مكررة 👌</p>'}</div>
+    <details class="panel dups"><summary><h2>${I('merge')}أرقام مكررة بين أكثر من نشاط (${fmtNum(dupPhones.length)})</h2></summary>${dupPhones.length ? dupPhones.slice(0, 100).map(([p, rs]) => group(rs, `<bdi dir="ltr">${esc(formatPhone(p))}</bdi>`)).join('') : '<p class="muted">لا توجد أرقام مكررة 👌</p>'}${dupPhones.length > 100 ? `<p class="muted">تظهر أول 100 مجموعة؛ البقية بعد مراجعة هذه.</p>` : ''}</details>
+    <details class="panel dups"><summary><h2>${I('copy')}أسماء متطابقة في نفس التصنيف (${fmtNum(dupNames.length)})</h2></summary><p class="muted" style="margin:0 0 10px">تشابه الاسم طبيعي (أفرع وأقرباء)؛ للاطلاع فقط.</p>${dupNames.length ? dupNames.slice(0, 60).map((rs) => group(rs, esc(rs[0].name))).join('') : '<p class="muted">لا توجد أسماء مكررة 👌</p>'}</details>
     ${acceptedN ? `<div class="panel"><h2>${I('check')}مجموعات مقبولة (${fmtNum(acceptedN)})</h2><p class="muted" style="margin:0 0 10px">قبلتَها كفروع مستقلة فلا تظهر أعلاه. إن دخلت بطاقة جديدة على مجموعة منها عادت للظهور.</p><button class="btn btn-soft" type="button" data-resetdup>إعادة عرض المجموعات المقبولة</button></div>` : ''}`;
   el.onclick = async (e) => {
     const ac = e.target.closest('[data-acceptgroup]');
@@ -3015,12 +2906,15 @@ const SITE_FILES = [
   'assets/img/icons.svg',
   'assets/img/og.jpg',
   'assets/img/og-fajr.jpg',
+  'assets/js/ad.js',
   'assets/js/admin.js',
   'assets/js/app.js',
   'assets/js/config.js',
   'assets/js/core.js',
   'assets/js/lajna.js',
   'assets/js/neighbors.js',
+  'assets/js/ocr-digits.js',
+  'assets/js/ocr.js',
   'assets/js/owner.js',
   'assets/js/salawat.js',
   'assets/js/search.js',
@@ -3030,6 +2924,7 @@ const SITE_FILES = [
   'assets/vendor/tesseract/ara.traineddata.gz',
   'assets/vendor/tesseract/eng.traineddata.gz',
   'assets/vendor/tesseract/tesseract-core-lstm.wasm.js',
+  'assets/vendor/tesseract/tesseract-core-simd-lstm.wasm.js',
   'assets/vendor/tesseract/tesseract.min.js',
   'assets/vendor/tesseract/worker.min.js',
   'assets/vendor/leaflet/images/layers-2x.png',
