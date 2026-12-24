@@ -96,8 +96,8 @@ async function showQr(name, token) {
   open('رمز QR', `<img class="qr" alt="رمز QR لأسعار ${esc(name)}" src="${png}"><div class="acts"><a class="b main" download="qr-asaar.png" href="${png}">حفظ الصورة</a><button class="b" type="button" id="qr-print">طباعة</button><button class="b" type="button" data-x>إغلاق</button></div>`);
   $('#qr-print').onclick = () => print(`<img class="qr" alt="" src="${png}">`);
 }
-/** بطاقة مطعم: «قائمة طعامك» بدل «بضاعتك» */
-const goods = (food) => (food ? 'قائمة طعامك' : 'بضاعتك');
+/** بطاقة مطعم: «قائمة وجباتك» بدل «بضاعتك» */
+const goods = (food) => (food ? 'قائمة وجباتك' : 'بضاعتك');
 const waShare = (t) => `https://wa.me/?text=${encodeURIComponent(t)}`;
 
 function open(title, html, onSubmit) {
