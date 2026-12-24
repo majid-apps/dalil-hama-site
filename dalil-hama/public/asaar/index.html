@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>قائمة الأسعار</title>
+<meta name="description" content="الأسعار بالليرة السورية، تتحدّث وحدها.">
+<meta property="og:title" content="قائمة الأسعار">
+<meta property="og:description" content="الأسعار بالليرة السورية، تتحدّث وحدها.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a3a35">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/css/app.css?v=36">
+<style>
+  body { padding-bottom: 0; }
+  .as { max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 14px calc(90px + env(safe-area-inset-bottom)); }
+  .as h1 { font-family: var(--font-display); font-size: 25px; line-height: 1.4; margin: 0; overflow-wrap: anywhere; }
+  .as h2 { font-size: 17px; margin: 0; }
+  .as p { margin: 0; }
+  .as .mut { color: var(--muted); font-size: 14px; }
+  .as .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 2px 14px; }
+  .as .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; box-shadow: var(--shadow-1); }
+  .as .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .as label { display: block; font-size: 14px; font-weight: 700; margin-bottom: 12px; }
+  .as input, .as select, .as textarea { width: 100%; margin-top: 5px; min-height: 48px; padding: 10px 14px; font-size: 16px; font-weight: 400; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); }
+  .as input:focus, .as select:focus, .as textarea:focus { outline: 2px solid var(--brand); outline-offset: 0; }
+  .as .b { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 0 16px; border: 0; border-radius: 14px; font-weight: 700; background: var(--brand-soft); color: var(--brand); text-decoration: none; }
+  .as .b.main { background: var(--brand); color: var(--brand-ink); }
+  .as .b.wa { background: var(--wa-soft); color: var(--wa-ink); }
+  .as .b.bad { background: var(--danger-soft); color: var(--danger); }
+  .as .b.sm { min-height: 42px; padding: 0 12px; font-size: 14px; }
+  .as .b.full { width: 100%; }
+  .as .b:disabled { opacity: .5; }
+  .as .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .as .rate { background: linear-gradient(165deg, var(--hero-1), var(--hero-3)); color: #fff; border: 0; }
+  .as .rate .row { display: flex; gap: 8px; align-items: stretch; margin-top: 8px; }
+  .as .rate input { flex: 1; min-width: 0; margin: 0; direction: ltr; text-align: center; font-size: 27px; font-weight: 700; background: #fff; color: #0f2420; border: 0; }
+  .as .rate .b { background: #e2b65a; color: #2b1f05; }
+  .as .rate .mut { color: rgba(255,255,255,.8); margin-top: 8px; }
+  .as .it { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; width: 100%; padding: 12px 2px; background: none; border: 0; border-top: 1px solid var(--line); text-align: start; }
+  .as .it:first-child { border-top: 0; }
+  .as .it.two { grid-template-columns: minmax(0, 1fr) auto; }
+  .as .nm { font-weight: 700; overflow-wrap: anywhere; }
+  .as .nm small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
+  .as .usd { direction: ltr; color: var(--muted); font-size: 15px; white-space: nowrap; }
+  .as .syp { font-weight: 700; font-size: 18px; color: var(--brand); white-space: nowrap; }
+  .as .syp small { font-size: 12px; font-weight: 400; color: var(--muted); }
+  .as .cu { border-top: 1px solid var(--line); padding-bottom: 10px; }
+  .as .cu:first-child { border-top: 0; }
+  .as .cu .it { border: 0; padding: 10px 2px 8px; }
+  .as .cq { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; }
+  .as .qty { display: inline-flex; align-items: center; border: 1px solid var(--line-2); border-radius: 14px; overflow: hidden; }
+  .as .qty button { width: 46px; height: 44px; border: 0; background: var(--brand-soft); color: var(--brand); font-size: 22px; font-weight: 700; }
+  .as .qty input { width: 62px; min-height: 44px; margin: 0; padding: 0; border: 0; border-radius: 0; text-align: center; font-weight: 700; }
+  .as .sum { font-weight: 700; white-space: nowrap; }
+  .as .sum small { font-weight: 400; color: var(--muted); font-size: 12px; }
+  .as .sumbar { position: sticky; bottom: calc(10px + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 18px; background: var(--hero-1); color: #fff; font-size: 14px; box-shadow: var(--shadow-2); }
+  .as .sumbar b { display: block; font-size: 20px; line-height: 1.3; }
+  .as .sumbar .b { background: #e2b65a; color: #2b1f05; }
+  .inv { width: 100%; border-collapse: collapse; font-size: 15px; }
+  .inv th, .inv td { padding: 8px 4px; border-bottom: 1px solid var(--line-2); text-align: start; overflow-wrap: anywhere; }
+  .inv th { font-size: 13px; color: var(--muted); }
+  .inv td + td { white-space: nowrap; }
+  .inv td > small { display: block; color: var(--muted); }
+  .inv tfoot td { font-weight: 700; font-size: 18px; border: 0; }
+  .inv tfoot td > small { display: inline; font-weight: 400; font-size: 13px; }
+  .as img.qr { width: 100%; max-width: 380px; margin: 0 auto 14px; border-radius: 14px; border: 1px solid var(--line); }
+  #paper { display: none; }
+  @media print {
+    body, html { background: #fff; color: #000; }
+    .as { display: none; }
+    #paper { display: block; padding: 8mm; color: #000; }
+    #paper h1 { margin: 0 0 6px; font-size: 24px; }
+    #paper p { margin: 0 0 4px; }
+    #paper .inv { margin-top: 12px; }
+    #paper .inv * { color: #000; }
+    #paper .qr { width: 150mm; max-width: 100%; margin: 0 auto; }
+  }
+  .as .cols { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+  .as .lk { padding: 12px 0; border-top: 1px solid var(--line); }
+  .as .lk > b { display: block; margin-bottom: 8px; overflow-wrap: anywhere; }
+  .as .note { background: var(--gold-soft); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; font-size: 15px; }
+  .as .note .acts { margin-top: 10px; }
+  .as .err { color: var(--danger); font-size: 14px; font-weight: 700; }
+  .as .err:empty { display: none; }
+  .as details summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+  .as details[open] summary { margin-bottom: 12px; }
+  .as dialog { width: min(520px, calc(100vw - 24px)); border: 0; border-radius: 20px; padding: 18px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-3); }
+  .as dialog::backdrop { background: rgba(5,25,22,.5); }
+  .as dialog h2 { margin-bottom: 12px; }
+  .as dialog p { margin-bottom: 14px; }
+  .as .say { position: fixed; inset-inline: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); margin: 0 auto; width: fit-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: 14px; background: var(--ink); color: var(--bg); font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .as .say.on { opacity: 1; }
+</style>
+</head>
+<body>
+<main class="as"><div id="box"><p class="mut">جارٍ التحميل…</p></div><dialog id="dlg"></dialog><div class="say" id="say" role="status" aria-live="polite"></div></main>
+<div id="paper"></div>
+<script type="module" src="/assets/js/asaar.js?v=1"></script>
+</body>
+</html>
