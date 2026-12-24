@@ -1,5 +1,6 @@
 // «جيران العنوان»: يربط كل بطاقة بما حولها، من نص العنوان أولاً ثم من الموقع (مجيد 22/12 و23/12: «محل خلف محل»).
 // بالترتيب: المعلم المذكور في العنوان ومن يذكره معها، ثم شارعها بمحلاته محلاً بعد محل، ثم المكان المسمّى، ثم الأقرب على الخريطة، ثم الحي.
+// ومعها أقرب صيدلية ثابتة الموقع: الصيدليات هي المرجع الأساسي لعناوين المدينة (مجيد 23/12).
 // يعمل دون إنترنت ولا يكتب شيئاً في القاعدة. يستورده app.js عند فتح أول بطاقة.
 import { normalize } from './core.js';
 
@@ -33,7 +34,7 @@ const centre = (l, at = (x) => x) => {
 };
 const token = (r) => {
   let l = memo.get(r);
-  if (!l) memo.set(r, l = normalize(r).replace(/عبدال/g, 'عبد ال').split(' ').filter((w) => w && !TITLE.has(w)).map((w) => SAME[w] || w));
+  if (!l) memo.set(r, l = normalize(r).replace(/عبدال/g, 'عبد ال').split(' ').filter((w) => w && !TITLE.has(w)).map((w) => SAME[w] || (w[0] === 'و' && SAME[w.slice(1)] ? `و${SAME[w.slice(1)]}` : w)));
   return l;
 };
 const words = (s) => centre(String(s || '').split(/\s+/).flatMap(token));
@@ -45,8 +46,8 @@ const kind = (w) => { const b = bare(w || ''); return ROAD.has(b) ? 'road' : TYP
 const segments = (s) => String(s || '').replace(/\(([^)]*)\)?/g, '،¦$1،').replace(/(^|\s)د\s*\./g, '$1').split(/[-–—،,؛;/\\|+\n.:_]+/);
 
 /** معالم العنوان وشوارعه وأماكنه: [{ k: المفتاح, w: الكلمات, head: كلمات النوع, road, place, build, main, label }].
- *  skip: مفاتيح أسماء الأحياء؛ known: هل المفتاح اسم معلم له بطاقة؟ */
-function addressKeys(address, skip, known) {
+ *  skip: مفاتيح أسماء الأحياء؛ known: هل المفتاح اسم معلم له بطاقة؟ named: هل هو اسم أي بطاقة؟ */
+function addressKeys(address, skip, known, named) {
   const out = [];
   const add = (o) => { if (!out.some((x) => x.k === o.k)) out.push(o); };
   let town = '';   // آخر مكان ذُكر قبل «الشارع العام»
@@ -94,11 +95,13 @@ function addressKeys(address, skip, known) {
       const w = kd ? [bare(t)] : []; const head = w.length; const road = kd === 'road';
       if (!head) while (/^(?:من|محل|محلات|باب|مدخل)$/.test(ws[j] || '') && ws[j + 1] && !STOP.has(ws[j + 1])) j++;
       const start = j;
-      while (j < ws.length && w.length - head < 3 && !STOP.has(ws[j]) && !REL.has(ws[j]) && !ROAD.has(ws[j]) && !(w.length > head && (kind(ws[j]) || andOf(ws[j])))) w.push(ws[j++]);
+      // «دوار المحطة وصيدلية الكيال» معلمان، و«مطعم وملحمة الحاج» اسم واحد إن كانت له بطاقة
+      const pair = () => w.length === head && [2, 3].some((n) => named(keyOf([...w, ...ws.slice(j, j + n)])));
+      while (j < ws.length && w.length - head < 3 && !STOP.has(ws[j]) && !REL.has(ws[j]) && !ROAD.has(ws[j]) && (!andOf(ws[j]) || pair()) && !(w.length > head && kind(ws[j]))) w.push(ws[j++]);
       while (w.length > head && EXT.has(w[w.length - 1])) { w.pop(); j--; }
       const core = w.slice(head);
       if (!core.length && t === 'القلعه') { add({ k: 'قلعه', w, head: 0, label: 'القلعة' }); continue; }
-      if (!core.length || (core.length === 1 && (NEVER.has(core[0]) || kind(core[0]) || (core[0].length < 3 && !(road && /^\d+$/.test(core[0])))))) continue;
+      if (!core.length || (core.length === 1 && (NEVER.has(core[0]) || (kind(core[0]) && !(head && known(keyOf(w)))) || (core[0].length < 3 && !(road && /^\d+$/.test(core[0])))))) continue;
       const k = ALIAS[keyOf(w)] || keyOf(w);
       if (!skip.has(k)) add({ k, w, head, road, build, label: raw(rel && !build ? start - head : i, j) });
       i = j - 1;
@@ -108,10 +111,11 @@ function addressKeys(address, skip, known) {
     // معلم ورد اسمه كاملاً بلا «جانب» ولا «مقابل»: «مشفى حماة الوطني، قسم الأشعة»
     const bs = ws.map(bare);
     for (let n = Math.min(5, ws.length); n > 1; n--) for (let i = 0; i + n <= ws.length; i++) {
-      const k = bs.slice(i, i + n).join(' ');
+      const and = i > 0 && /^و..../.test(ws[i]) && !known(bs.slice(i, i + n).join(' ')) ? 1 : 0;   // «… وبيت الكهرباء»
+      const w = [ws[i].slice(and), ...ws.slice(i + 1, i + n)]; const k = keyOf(w);
       if (!known(k) || skip.has(k) || out.some((o) => o.k.includes(k))) continue;
       for (let x = out.length - 1; x >= 0; x--) if (!out[x].road && k.includes(out[x].k.replace('@', ''))) out.splice(x, 1);
-      out.push({ k, w: ws.slice(i, i + n), head: 0, label: raw(i, i + n) });
+      out.push({ k, w, head: 0, label: raw(i, i + n).slice(and) });
     }
   }
   return out;
@@ -120,6 +124,7 @@ function addressKeys(address, skip, known) {
 const LAT = 111320; const LNG = 91050;   // أمتار الدرجة عند خط عرض حماة
 const dist = (a, b) => Math.hypot((a[0] - b[0]) * LNG, (a[1] - b[1]) * LAT);
 const pos = (it) => [it.x, it.y];
+const FAR = 600;   // أبعد صيدلية تصلح مرجعاً للعنوان
 const GAP = 500;   // محلان متتاليان في الشارع نفسه لا يفصلهما أكثر من هذه الأمتار
 const RANK = { mark: 0, road: 1, place: 2 };
 
@@ -202,14 +207,17 @@ export async function buildNeighbors(items, rural = new Set(), areas = []) {
   await each(items, (it) => {
     const [n, ...rest] = String(it.n || '').split(/\s*(?:[—|(]| - )\s*/);
     addName(n, it);
-    if (PLACES.has(it.c)) for (const r of rest) if (!/^فرع /.test(r)) addName(r.replace(/\)/g, ''), it);   // «حلويات القحف — فرع القصور»
+    if (PLACES.has(it.c)) for (const r of rest) if (!/^فرع /.test(r)) {   // «حلويات القحف — فرع القصور»
+      addName(r.replace(/\)/g, ''), it);
+      if (it.c === 4) addName(`صيدلية ${r.replace(/\)/g, '')}`, it, true);   // «صيدلية الحديثة (نور الريس)» تُكتب أيضاً «صيدلية نور الريس»
+    }
     for (const t of it.t || []) if (!FN_TAG.test(t)) addName(t, it, true);
   });
 
   const keys = new Map(); const count = new Map();
   await each(items, (it) => {
     const own = marks.size && it.d ? (k) => marks.has(k) && names.get(k).some((x) => x !== it) : null;
-    const l = own ? addressKeys(it.d, skip, own) : [];
+    const l = own ? addressKeys(it.d, skip, own, (k) => names.has(k) || short.has(k)) : [];
     const ra = roadArea.get(it.a);
     if (ra && !l.some((o) => o.k === ra)) l.push({ k: ra, w: words(it.a), head: 1, road: true, label: it.a });
     if (l.length) keys.set(it, l);
@@ -243,6 +251,12 @@ export async function buildNeighbors(items, rural = new Set(), areas = []) {
   /** أقرب من a متراً بدبوسيهما، أو من b متراً بوسط الحيّ لمن لا دبوس له؛ وما لا يُعرف مكانه يُقبل */
   const within = (x, y, a, b) => { const p = about(x); const q = about(y); return !p || !q || dist(p, q) < (x.y && y.y ? a : b); };
 
+  /** محلات بالاسم نفسه (فروع أو أقرباء): الأقرب إلى البطاقة إن كان قريباً ولا يلتبس بغيره */
+  const nearest = (l, it) => {
+    if (!it.y || l.some((x) => !x.y && x.a === it.a)) return null;
+    const s = l.filter((x) => x.y).map((x) => [dist(pos(x), pos(it)), x]).sort((a, b) => a[0] - b[0]);
+    return s.length && s[0][0] < 200 && (s.length < 2 || s[1][0] > s[0][0] * 2 + 50) ? s[0][1] : null;
+  };
   /** واحدة من بطاقات تحمل الاسم نفسه: وحيدة، أو هو اسمها لا وسمها، أو كلها في مكان واحد (مدرستان في مبنى) */
   const one = (l, k) => {
     if (l.length < 2) return l[0] || null;
@@ -258,16 +272,19 @@ export async function buildNeighbors(items, rural = new Set(), areas = []) {
     const fit = (x) => x !== it && isR(x) === r && (r || h.includes(x.a) || within(x, it, 1000, 1500));
     // «بناء السلام» لا يعني محلاً اسمه «سلام»: كلمة واحدة بعد «بناء» تطابق بناءً فقط
     const l = (names.get(k) || []).filter((x) => fit(x) && (!build || many || words(x.n).some((w) => BUILD.has(w))));
+    if (l.length > 1) { const n = nearest(l, it); if (n) return n; }
     if (l.length) {
       const same = l.filter((x) => h.includes(x.a));
       if (same.length) return one(same, k);
       if (cut) return one(l.filter(by), k);
-      return one(l.filter((x) => by(x) || k === 'قلعه' || (many && SURE.has(ws[0])) || ((many || !h.length || !x.a) && within(x, it, 500, 800))), k);
+      // «بناء الأمير» في المغيلة غير «مجمع الأمير» في ساحة العاصي: كلمة واحدة بعد «بناء» في حيّ آخر تحتاج موقعاً قريباً
+      const weak = build && h.length && ws.filter((w) => !BUILD.has(w)).length < 2;
+      return one(l.filter((x) => by(x) || k === 'قلعه' || (many && SURE.has(ws[0])) || (!(weak && x.a) && (many || !h.length || !x.a) && within(x, it, 500, 800))), k);
     }
     // اسم مختصر: في الحي نفسه، وإلا فباسمين مميّزين أو بموقع قريب
     const s = (short.get(plain(k)) || []).filter(fit); const here = s.filter((x) => h.includes(x.a));
     const sure = SURE.has(ws[0]) && ws.filter((w) => !EXT.has(w)).length > 2;
-    return one(here.length ? here : s.filter((x) => sure || by(x)), k);
+    return (s.length > 1 && nearest(s, it)) || one(here.length ? here : s.filter((x) => sure || by(x)), k);
   };
 
   const groups = new Map(); const mine = new Map(); const pin = new Map(); const marked = new Set();
@@ -308,7 +325,16 @@ export async function buildNeighbors(items, rural = new Set(), areas = []) {
     return { items: part.filter((x) => x !== it), at: part.indexOf(it), loose: g.m.filter((x) => x !== it && !spot(x) && (!x.a || !it.a || ok.has(x.a))) };
   };
 
-  /** جيران بطاقة: [{ type: 'mark' | 'road' | 'place' | 'near' | 'area', label, mark, self, items, at, loose, far }] */
+  // الصيدليات المرجعية: وردت في لوائح النقابة ودبوسها هو موقعها
+  const anchors = items.filter((x) => x.y && (x.t || []).includes('موقع-ارتكاز'));
+  const pharmacy = (it, p, mid) => {
+    let m = FAR; let a = null;
+    for (const x of anchors) { const d = x === it ? FAR : dist(pos(x), p); if (d < m) { m = d; a = x; } }
+    return a && { type: 'pharm', items: [a], far: [m], about: !it.y || (it.t || []).includes('موقع-تقريبي'), mid };
+  };
+
+  /** جيران بطاقة: [{ type: 'mark' | 'road' | 'place' | 'near' | 'area' | 'pharm', label, mark, self, items, at, loose, far, about, mid }]
+   *  وأقرب صيدلية (pharm) في الآخر، إلا إن كان العنوان يذكر صيدلية لها بطاقة؛ about: مسافتها تقريبية، mid: موقع البطاقة تقريبي في وسط شارعها فلا تُذكر المسافة */
   return (it) => {
     const gs = mine.get(it) || [];
     const out = gs.map((g) => {
@@ -322,8 +348,10 @@ export async function buildNeighbors(items, rural = new Set(), areas = []) {
     }).filter((g) => g.items.length || g.mark || (g.loose && g.loose.length))
       .sort((a, b) => RANK[a.type] - RANK[b.type] || !!b.mark - !!a.mark || a.items.length - b.items.length);
     const p = spot(it);
+    const c = p || (it.y ? pos(it) : null);   // موقع تقريبي في وسط الشارع
+    const ph = c && !isR(it) && !out.some((g) => g.mark && g.mark.c === 4) ? pharmacy(it, c, !p) : null;
     if (p) {
-      const seen = new Set([it, ...out.flatMap((g) => (g.type === 'mark' ? [g.mark, ...g.items] : g.at >= 0 ? g.items.slice(Math.max(0, g.at - 4), g.at + 4) : []))]);
+      const seen = new Set([it, ph && ph.items[0], ...out.flatMap((g) => (g.type === 'mark' ? [g.mark, ...g.items] : g.at >= 0 ? g.items.slice(Math.max(0, g.at - 4), g.at + 4) : []))]);
       const l = items.filter((x) => x.y && !seen.has(x) && Math.abs(x.y - p[1]) < 0.0014 && Math.abs(x.x - p[0]) < 0.0017)
         .map((x) => [dist(pos(x), p), x]).filter((x) => x[0] <= 150).sort((a, b) => a[0] - b[0]).slice(0, 8);
       if (l.length) out.push({ type: 'near', items: l.map((x) => x[1]), far: l.map((x) => x[0]) });
@@ -332,6 +360,7 @@ export async function buildNeighbors(items, rural = new Set(), areas = []) {
       const l = items.filter((x) => x.a === it.a && x !== it).sort((a, b) => (b.c === it.c) - (a.c === it.c) || (b.k || 0) - (a.k || 0));
       if (l.length) out.push({ type: 'area', label: it.a, items: l.slice(0, 8) });
     }
+    if (ph) out.push(ph);
     return out;
   };
 }
