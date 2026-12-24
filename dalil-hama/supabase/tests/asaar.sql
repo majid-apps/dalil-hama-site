@@ -1,4 +1,4 @@
--- اختبار «أسعار المحل» (0041) على قاعدة تجريبية محلية فقط. كل شيء داخل معاملة تُلغى (rollback)،
+-- اختبار «أسعار المحل» (0041) و«اطلب بضاعتك» (0042) على قاعدة تجريبية محلية فقط. كل شيء داخل معاملة تُلغى (rollback)،
 -- ويطبع «ALL ASAAR TESTS PASSED» إن نجح.
 \set ON_ERROR_STOP 1
 set client_min_messages = notice;
@@ -7,6 +7,7 @@ create schema tt;
 create function tt.ok(b boolean, what text) returns void language plpgsql as $$
 begin if b is distinct from true then raise exception 'FAIL: %', what; end if; raise notice 'ok: %', what; end $$;
 delete from private.rate_hits;
+update asaar.config set max_items = 50;
 do $$
 declare a jsonb; b jsonb; ta text; tb text; ka text; r jsonb; v jsonb; id1 bigint; old text; l1 bigint;
 begin
@@ -80,6 +81,49 @@ begin
   begin perform 1 from asaar.shops; raise exception 'FAIL: anon قرأ الجدول'; exception when insufficient_privilege then null; end;
   begin perform asaar.state(1); raise exception 'FAIL: anon استدعى state'; exception when insufficient_privilege then null; end;
   reset role; perform tt.ok(true, 'الزائر لا يصل إلى الجداول ولا الدوال الداخلية');
+end $$;
+-- «اطلب بضاعتك» (0042)
+do $$
+declare l1 bigint; l2 bigint; r jsonb; v jsonb; t1 text; t2 text; adm uuid := gen_random_uuid(); sid int; pr jsonb;
+begin
+  delete from private.rate_hits;
+  insert into public.categories (id, name, icon) values (7, 'مطاعم', '🍽') on conflict do nothing;
+  insert into public.listings (name, phones, status, category_id) values ('مطعم تجربة', '{0944000021}', 'approved', 7) returning id into l2;
+  perform tt.ok((public.pr_ask(l2)->>'food')::boolean and (public.pr_ask(l2, null, true, '0944000021')->>'food')::boolean, 'بطاقة مطعم');
+  insert into public.listings (name, phones, status) values ('بقالية تجربة', '{0944000011}', 'approved') returning id into l1;
+  insert into public.listings (name, phones, status) values ('بطاقة مرشحة', '{0944000012}', 'pending') returning id into l2;
+  insert into auth.users (id, email) values (adm, 't@example.com'); insert into public.admins (user_id, email, role) values (adm, 't@example.com', 'owner');
+  perform tt.ok(public.pr_ask(l2)->>'error' = 'card_gone', 'بطاقة غير منشورة لا تُطلب');
+  r := public.pr_ask(l1); perform tt.ok(r->>'mode' = 'new' and not exists (select 1 from asaar.shops where want_id = l1), 'وصف الطلب دون إنشاء');
+  perform tt.ok(public.pr_ask(l1, null, true, '013222')->>'error' = 'mobile', 'رقم الجوال لازم');
+  t1 := public.pr_ask(l1, null, true, '0944000011')->>'token'; t2 := public.pr_ask(l1, null, true, '0999999999')->>'token';
+  perform tt.ok(public.pr_send(t1)->>'error' = 'empty', 'لا يُرسل بلا بضاعة');
+  r := public.pr_items(t1, '[{"name":"رز","unit":"كيلو","lira":"18500"},{"name":"زيت","usd":"2"}]');
+  perform tt.ok((r->'items'->0->>'syp')::numeric = 18500 and r->'items'->1->'syp' = 'null'::jsonb, 'سعر بالليرة مباشرة بلا سعر صرف');
+  v := public.pr_view(r->>'key'); perform tt.ok(jsonb_array_length(v->'items') = 1 and (v->>'ready')::boolean, 'مادة الدولار بلا سعر صرف لا تظهر للزبون');
+  perform public.pr_rate(t1, 13500); perform public.pr_shop(t1, 'بقالية تجربة', '0944000011', 1000, 'ل.س'); v := public.pr_view(r->>'key');
+  perform tt.ok((v->'items'->0->>'syp')::numeric = 18500 and (v->'items'->1->>'syp')::numeric = 27000, 'سعر الصرف والتقريب لا يغيّران سعر الليرة');
+  perform tt.ok((v - 'at')::text !~ 'usd|lira|rate|step|13500|want|token', 'لا دولار ولا بيانات داخلية في جواب الزبون');
+  perform tt.ok(public.pr_items(t1, '[{"name":"س","lira":"0"}]')->>'error' = 'usd' and public.pr_items(t1, '[{"name":"س","lira":"-5"}]')->>'error' = 'usd', 'سعر ليرة خاطئ');
+  r := public.pr_items(t1, '[{"name":"زيت","lira":"30000"}]'); perform tt.ok(r->'items'->1->'usd' = 'null'::jsonb and (r->'items'->1->>'syp')::numeric = 30000, 'تحويل مادة من الدولار إلى الليرة');
+  perform tt.ok(public.pr_order(t1, true, ' داخل  المدينة ', 'ab12 cd34', 'أحمد')->>'sham' = 'ab12cd34' and public.pr_order(t1, true, '', '<b>', '')->>'error' = 'order_bad', 'التوصيل وشام كاش');
+  v := public.pr_view(r->>'key'); perform tt.ok((v->>'deliver')::boolean and v->>'deliver_note' = 'داخل المدينة' and v->>'sham' = 'ab12cd34', 'يصلان إلى الزبون');
+
+  pr := (select value from public.settings where key = 'prices');
+  r := public.pr_send(t1); perform tt.ok(r->>'sent_at' is not null and r->'listing' = 'null'::jsonb, 'أُرسل للإدارة');
+  perform tt.ok(not (coalesce((select value from public.settings where key = 'prices'), '{}') ? l1::text), 'لا يظهر على البطاقة قبل الموافقة');
+  begin perform public.admin_goods(); raise exception 'FAIL: admin_goods بلا إدارة'; exception when insufficient_privilege then null; end;
+  begin perform public.admin_goods_decide(1, l1, true); raise exception 'FAIL: decide بلا إدارة'; exception when insufficient_privilege then null; end;
+  perform public.pr_items(t2, '[{"name":"غش","lira":"1"}]'); perform public.pr_send(t2);
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', adm, 'role', 'authenticated')::text, true);
+  v := public.admin_goods(); perform tt.ok(jsonb_array_length(v) = 2 and v->0->>'phone' = '0944000011' and v->0->'card_phones' ? '0944000011' and (v->0->>'items')::int = 2, 'الإدارة ترى الطلبين والرقمين');
+  sid := (v->0->>'id')::int;
+  perform tt.ok(public.admin_goods_decide(sid, l2, true)->>'error' = 'gone', 'بطاقة غير التي رآها مجيد مرفوضة');
+  r := public.admin_goods_decide(sid, l1, true); perform tt.ok((r->>'ok')::boolean and (select value->>l1::text from public.settings where key = 'prices') = public.pr_me(t1)->>'key', 'بعد الموافقة يظهر الزر');
+  perform tt.ok(public.pr_me(t1)->'want' = 'null'::jsonb and (public.pr_me(t1)->>'listing')::bigint = l1, 'والطلب انتهى');
+  perform tt.ok(public.admin_goods_decide((v->1->>'id')::int, l1, true)->>'error' = 'taken' and (public.admin_goods()->0->>'taken')::boolean, 'لوحة ثانية للبطاقة نفسها لا تُنشر');
+  r := public.admin_goods_decide((v->1->>'id')::int, l1, false); perform tt.ok((r->>'ok')::boolean and (public.pr_me(t2)->>'refused')::boolean and jsonb_array_length(public.admin_goods()) = 0, 'الرفض يصل إلى صاحب الطلب');
+  perform tt.ok(public.pr_ask(l1)->>'error' = 'taken' and public.pr_send(t2)->>'error' = 'taken' and (public.pr_ask(l1, t1)->>'listing')::bigint = l1, 'بطاقة لها بضاعة: صاحبها يفتحها وغيره لا');
 end $$;
 \echo ALL ASAAR TESTS PASSED
 rollback;

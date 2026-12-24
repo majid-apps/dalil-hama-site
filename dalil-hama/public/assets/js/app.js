@@ -449,9 +449,12 @@ function siteOf(it) {
   return u ? { href: u, mail: false, text: w.replace(/^https?:\/\//, '').replace(/\/$/, '') } : null;
 }
 
-/** برنامج صاحب البطاقة (settings.apps = {رقم البطاقة: اسم الزر}، ورابطه موقع البطاقة نفسه): زر عريض أسفلها بدل أيقونة الموقع */
-const appLabel = (it) => { const s = siteOf(it); const n = (state.settings.apps || {})[it.i]; return s && !s.mail && typeof n === 'string' ? n : ''; };
-const appBtn = (it) => `<a class="btn btn-primary btn-block" href="${esc(siteOf(it).href)}" target="_blank" rel="noopener" data-act="web">${I('chart', 'sm')}${esc(appLabel(it))}</a>`;
+/** زر الشراء واحد في كل البطاقات (مجيد 24/12)، سواء فتح «أسعار المحل» أو برنامج صاحب البطاقة */
+const orderLabel = (it) => (it.c === FOOD_CAT ? 'اطلب وجبتك' : 'اطلب بضاعتك');
+const FOOD_CAT = 7;   // مطاعم: «وجبتك» و«قائمة طعامك» بدل «بضاعتك»
+/** برنامج صاحب البطاقة (settings.apps = {رقم البطاقة: أي نص}، ورابطه موقع البطاقة نفسه): زر عريض أسفلها بدل أيقونة الموقع */
+const appLabel = (it) => { const s = siteOf(it); const n = (state.settings.apps || {})[it.i]; return s && !s.mail && typeof n === 'string' && n ? orderLabel(it) : ''; };
+const appBtn = (it) => `<a class="btn btn-primary btn-block" href="${esc(siteOf(it).href)}" target="_blank" rel="noopener" data-act="web">${I('tag', 'sm')}${esc(appLabel(it))}</a>`;
 
 /** أسماء المستورَدة بصيغة «الاسم — المهنة»: الاسم عنوان البطاقة والمهنة سطر ثانوي (البيانات نفسها لا تتغير) */
 function splitName(n) {
@@ -510,7 +513,7 @@ function card(it, terms = []) {
       <button class="btn btn-soft share" type="button" data-act="share" aria-label="مشاركة">${I('share', 'sm')}</button>
       ${adminOn() ? `<a class="btn btn-soft" href="/admin/#edit/${it.i}" aria-label="تعديل في الإدارة" title="تعديل في الإدارة">${I('edit', 'sm')}</a>` : ''}
     </div>
-    ${appLabel(it) ? `<div style="margin-top:8px">${appBtn(it)}</div>` : ''}
+    ${appLabel(it) ? `<div style="margin-top:8px">${appBtn(it)}</div>` : pricesKey(it.i) ? `<div style="margin-top:8px"><a class="btn btn-primary btn-block" href="/asaar/#${pricesKey(it.i)}">${I('tag', 'sm')}${orderLabel(it)}</a></div>` : ''}
   </article>`;
 }
 
@@ -1259,10 +1262,15 @@ async function drawNeighbors(id) {
 
 /** «أسعار المحل» (settings.prices = {رقم البطاقة: رمز العرض}، migration 0041): زر للزوار، و«محلي» لصاحبها على جهازه */
 const pricesKey = (id) => { const k = (state.settings.prices || {})[id]; return /^[\w-]{22}$/.test(k || '') ? k : ''; };
-const pricesHtml = (id) => {
+const pricesHtml = (it) => {
+  const id = it.i;
   const k = pricesKey(id); const mine = store.get('dh:asaar-card') === id;
-  return k || mine ? `<div class="block" style="display:flex;gap:8px;flex-wrap:wrap">${k ? `<a class="btn btn-primary btn-lg" style="flex:1" href="/asaar/#${k}">${I('tag', 'sm')}أسعار المحل</a>` : ''}${mine ? `<a class="btn btn-soft btn-lg" style="flex:1" href="/asaar/">${I('edit', 'sm')}محلي</a>` : ''}</div>` : '';
+  return k || mine ? `<div class="block" style="display:flex;gap:8px;flex-wrap:wrap">${k ? `<a class="btn btn-primary btn-lg" style="flex:1" href="/asaar/#${k}">${I('tag', 'sm')}${orderLabel(it)}</a>` : ''}${mine ? `<a class="btn btn-soft btn-lg" style="flex:1" href="/asaar/">${I('edit', 'sm')}محلي</a>` : ''}</div>` : '';
 };
+/** تصنيفات يُعرض على أصحابها إضافة بضاعتهم من البطاقة: مطاعم، وبقاليات، وشركات ومكاتب */
+const GOODS_CATS = new Set([FOOD_CAT, 10, 36]);
+const goodsAsk = (it) => (GOODS_CATS.has(it.c) && !pricesKey(it.i) && !appLabel(it) && store.get('dh:asaar-card') !== it.i
+  ? `<div class="owner-note">${I('tag')}<span style="flex:1">${it.c === FOOD_CAT ? 'صاحب المطعم؟ هل تريد إضافة قائمة طعامك' : 'صاحب المحل؟ هل تريد إضافة بضاعتك'} ليطلبها الزبائن؟</span><a class="btn btn-soft" href="/asaar/#n=${it.i}">أضفها</a></div>` : '');
 // تفاصيل النشاط
 let shownItem = '';   // ما رُسم في النافذة المفتوحة
 const itemKey = (it) => (it ? JSON.stringify([it.n, it.c, it.p, it.w, it.nw, it.a, it.d, it.m, it.g, it.y, it.x, it.s, it.e, it.t, it.v, it.f, pricesKey(it.i), appLabel(it)]) : `بلا بطاقة ${state.fresh}`);
@@ -1311,7 +1319,7 @@ function openItem(id) {
     <div class="block"><p class="block-title">أرقام التواصل</p>
       ${phones || `<div class="no-phone" style="min-height:52px"><span>لا يوجد رقم لهذا النشاط بعد</span><button type="button" data-act="addphone">تعرفه؟ أضفه</button></div>`}${waExtra}
     </div>
-    ${ownerBox ? '' : pricesHtml(it.i)}
+    ${ownerBox ? '' : pricesHtml(it)}
     ${fj ? `<div class="block"><p class="block-title">حملة الفجر في هذا المسجد</p><div style="display:flex;gap:8px">${fj}</div></div>` : ''}
     ${it.d || it.a || map ? `<div class="block"><p class="block-title">العنوان والموقع</p>
       ${(() => { const o = openStatus(it); return o ? `<div class="info-row"><span aria-hidden="true">${o.open ? '🟢' : '🔴'}</span><div class="grow"><b>${esc(o.text)}</b>${o.range ? `<div class="meta"><span>ساعات العمل: ${esc(o.range)}</span></div>` : ''}</div></div>` : ''; })()}
@@ -1329,7 +1337,7 @@ function openItem(id) {
       <button class="qa" type="button" data-act="report">${I('flag')}إبلاغ</button>
       ${adminOn() ? `<a class="qa" href="/admin/#edit/${it.i}">${I('edit')}تعديل (إدارة)</a>` : ''}
     </div>
-    <div class="owner-note">${I('edit')}<span style="flex:1">هل هذا نشاطك؟ حدّث بياناته أو أضف رقماً.</span><button type="button" data-act="report" data-kind="wrong_info">طلب تعديل</button></div>`}
+    <div class="owner-note">${I('edit')}<span style="flex:1">هل هذا نشاطك؟ حدّث بياناته أو أضف رقماً.</span><button type="button" data-act="report" data-kind="wrong_info">طلب تعديل</button></div>${goodsAsk(it)}`}
   </div>`;
   showSheet(`item:${id}`, cat ? `${cat.ic} ${esc(cat.n)}` : 'التفاصيل', body, { label: it.n });
   if (!ownerBox) setTimeout(() => drawNeighbors(id), 60);
