@@ -1,12 +1,14 @@
 // عامل الخدمة: يجعل الدليل يعمل بسرعة وحتى دون إنترنت بعد أول زيارة.
-const VERSION = 'dh-v176';
+const VERSION = 'dh-v177';
+/** قارئ صور الإعلانات (نحو 9 ميغابايت): يبقى على الجهاز بين الإصدارات فلا يُنزَّل مع كل تحديث. يتغير الرقم مع ocr.js إن تغيّرت ملفاته */
+const VAULT = 'dh-ocr-1';
 const SHELL = [
   '/',
   '/assets/css/app.css?v=36',
   '/assets/js/theme.js?v=3',
-  '/assets/js/app.js?v=92',
+  '/assets/js/app.js?v=93',
   '/assets/js/salawat.js?v=5',
-  '/assets/js/neighbors.js?v=3',
+  '/assets/js/neighbors.js?v=4',
   '/assets/js/core.js',
   '/assets/js/search.js',
   '/assets/js/config.js',
@@ -25,7 +27,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== VAULT).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -35,6 +37,8 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
+
+  if (url.pathname.startsWith('/assets/vendor/tesseract/')) { e.respondWith(cacheFirst(req, VAULT)); return; }
 
   // لوحة الإدارة: تُعرض النسخة المحفوظة فوراً ثم تُحدَّث في الخلفية (تظهر النسخة الجديدة عند الفتح التالي)
   if (url.pathname === '/admin' || url.pathname === '/admin/' || url.pathname === '/admin/index.html') {
@@ -100,8 +104,8 @@ async function fromAdmin(e) {
   return /\/admin\.(?:js|css)$/.test(new URL(e.request.url).pathname);
 }
 
-async function cacheFirst(req) {
-  const cache = await caches.open(VERSION);
+async function cacheFirst(req, box = VERSION) {
+  const cache = await caches.open(box);
   const hit = await cache.match(req);
   if (hit) return hit;
   const res = await fetch(req);

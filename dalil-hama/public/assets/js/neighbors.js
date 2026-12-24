@@ -335,7 +335,7 @@ export async function buildNeighbors(items, rural = new Set(), areas = []) {
 
   /** جيران بطاقة: [{ type: 'mark' | 'road' | 'place' | 'near' | 'area' | 'pharm', label, mark, self, items, at, loose, far, about, mid }]
    *  وأقرب صيدلية (pharm) في الآخر، إلا إن كان العنوان يذكر صيدلية لها بطاقة؛ about: مسافتها تقريبية، mid: موقع البطاقة تقريبي في وسط شارعها فلا تُذكر المسافة */
-  return (it) => {
+  const around = (it) => {
     const gs = mine.get(it) || [];
     const out = gs.map((g) => {
       if (g.road) return { type: 'road', label: g.label, ...street(g, it) };
@@ -363,4 +363,11 @@ export async function buildNeighbors(items, rural = new Set(), areas = []) {
     if (ph) out.push(ph);
     return out;
   };
+  /** يقرأ عنوان بطاقة ليست في القائمة (إعلان قبل حفظه، من الإدارة): [{ label, type: 'mark' | 'road' | 'place', mark: بطاقة المعلم أو null، mates: بطاقات الشارع نفسه }] */
+  around.link = (it) => addressKeys(it.d, skip, (k) => marks.has(k), (k) => names.has(k) || short.has(k)).map((o) => {
+    const k = canon(o); const place = k[0] === '@'; const road = !place && (!!o.road || !!o.place);
+    const g = road ? groups.get(`${isR(it)}|${k}`) : null;
+    return { label: o.label, type: place ? 'place' : road ? 'road' : 'mark', mark: road || place ? null : resolve(k, it, o), mates: g ? g.m : [] };
+  });
+  return around;
 }
