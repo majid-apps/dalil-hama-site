@@ -1149,19 +1149,20 @@ function ownerEditText(it, ph, fd) {
   return lines.join('\n');
 }
 
-// «جيران العنوان» (v1.28.0): المعلم المذكور في العنوان، ثم الشارع محلاً بعد محل، ثم الأقرب على الخريطة.
+// «جيران العنوان» (v1.28.0): أقرب صيدلية، ثم المعلم المذكور في العنوان، ثم الشارع محلاً بعد محل، ثم الأقرب على الخريطة.
 // تُحسب الروابط مرة واحدة عند فتح أول بطاقة، وتعمل دون إنترنت
 let nbFor = null; let nbFn = null;
 async function drawNeighbors(id) {
   let groups; let it;
   try {
-    const { buildNeighbors } = await import('./neighbors.js?v=2');
+    const { buildNeighbors } = await import('./neighbors.js?v=3');
     if (nbFor !== state.items) { nbFor = state.items; nbFn = buildNeighbors(state.items, state.ruralNames, state.areas.map((a) => a.n)); }
     it = state.byId.get(id);   // من القائمة نفسها التي بُني منها: المزامنة قد تستبدلها كلها بعد فتح النافذة
     groups = (await nbFn)(it);
   } catch { return; }
   const box = $(`[data-nb="${id}"]`);
   if (!box || !groups.length) return;
+  const near = groups.find((g) => g.type === 'pharm'); groups = groups.filter((g) => g !== near);
   const STEP = 4; const MORE = 20;
   const row = (x, note = '', mark = false) => { const c = catOf(x); return `<a class="nb${mark ? ' mark' : ''}" href="/?l=${x.i}"><span aria-hidden="true">${mark ? '📌' : c ? c.ic : '📍'}</span><span class="grow"><b>${esc(splitName(x.n)[0])}</b>${mark || !c ? '' : `<small>${esc(c.n)}</small>`}</span>${note ? `<small class="far">${note}</small>` : ''}</a>`; };
   const more = (k, n, text) => (n > 0 ? `<button class="nb-more" type="button" data-more="${k}">${text} (${fmtNum(n)})</button>` : '');
@@ -1174,8 +1175,10 @@ async function drawNeighbors(id) {
     const loose = g.loose && g.loose.length ? (v.loose ? `<p class="nb-sub">في الشارع نفسه، ولم يُحدَّد ترتيبها بعد</p>${g.loose.slice(0, v.loose).map((x) => row(x)).join('')}${more('loose', g.loose.length - v.loose, 'المزيد')}` : more('loose', g.loose.length, 'في الشارع نفسه بلا ترتيب')) : '';
     return `${g.mark ? row(g.mark, '', true) : ''}${more('a', v.a, 'المزيد قبله')}${rows.join('')}${more('b', n - v.b, g.at >= 0 ? 'المزيد بعده' : 'المزيد')}${loose}`;
   };
+  // الصيدليات هي المرجع الأساسي لعناوين المدينة: أقربها إلى البطاقة في سطر واحد
+  const pharm = near ? `<a class="nb-g nb" href="/?l=${near.items[0].i}"><span aria-hidden="true">💊</span><span class="grow"><b>${esc(splitName(near.items[0].n)[0])}</b><small>${near.mid ? 'أقرب صيدلية إلى موقعه التقريبي' : it.c === 4 ? 'أقرب صيدلية أخرى' : 'أقرب صيدلية'}</small></span>${near.mid ? '' : `<small class="far">${fmtDistance(near.far[0])}${near.about ? ' تقريباً' : ''}</small>`}</a>` : '';
   box.className = 'block';
-  box.innerHTML = `<p class="block-title">جيرانه</p>${groups.slice(0, 5).map((g, i) => {
+  box.innerHTML = `<p class="block-title">جيرانه</p>${pharm}${groups.slice(0, 5).map((g, i) => {
     const n = g.items.length + (g.loose ? g.loose.length : 0);
     return `<details class="nb-g${g.type === 'road' ? ' road' : ''}" data-g="${i}"${i === 0 || (g.type === 'road' && g.at >= 0) ? ' open' : ''}><summary>${esc(title(g))}${n && g.type !== 'near' && g.type !== 'area' ? ` <span class="meta">(${fmtNum(n)})</span>` : ''}</summary><div>${inside(g, views[i])}</div></details>`;
   }).join('')}`;
