@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>قائمة الأسعار</title>
-<meta name="description" content="الأسعار بالليرة السورية، تتحدّث وحدها.">
+<meta name="description" content="اختر بضاعتك واعرف قيمة فاتورتك بالليرة السورية، ثم أرسل طلبك.">
 <meta property="og:title" content="قائمة الأسعار">
 <meta property="og:description" content="الأسعار بالليرة السورية، تتحدّث وحدها.">
 <meta name="robots" content="noindex, nofollow">
@@ -80,6 +80,14 @@
     #paper .qr { width: 150mm; max-width: 100%; margin: 0 auto; }
   }
   .as .cols { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+  .as [hidden] { display: none !important; }
+  .as h3 { font-size: 15px; margin: 16px 0 4px; }
+  .as label.opt { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0; padding: 4px 0; font-size: 16px; font-weight: 400; }
+  .as label.opt input { flex: none; width: 22px; height: 22px; min-height: 0; margin: 0; accent-color: var(--brand); }
+  .as label.opt small { display: block; color: var(--muted); font-size: 13px; }
+  .as .pair { display: grid; grid-template-columns: minmax(0, 1fr) 110px; gap: 10px; }
+  .as .code { font-weight: 700; overflow-wrap: anywhere; user-select: all; }
+  .as .note p { margin: 4px 0 8px; }
   .as .lk { padding: 12px 0; border-top: 1px solid var(--line); }
   .as .lk > b { display: block; margin-bottom: 8px; overflow-wrap: anywhere; }
   .as .note { background: var(--gold-soft); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; font-size: 15px; }
@@ -99,6 +107,6 @@
 <body>
 <main class="as"><div id="box"><p class="mut">جارٍ التحميل…</p></div><dialog id="dlg"></dialog><div class="say" id="say" role="status" aria-live="polite"></div></main>
 <div id="paper"></div>
-<script type="module" src="/assets/js/asaar.js?v=1"></script>
+<script type="module" src="/assets/js/asaar.js?v=2"></script>
 </body>
 </html>
