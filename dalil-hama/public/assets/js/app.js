@@ -1267,8 +1267,8 @@ const pricesHtml = (it) => {
   const k = pricesKey(id); const mine = store.get('dh:asaar-card') === id;
   return k || mine ? `<div class="block" style="display:flex;gap:8px;flex-wrap:wrap">${k ? `<a class="btn btn-primary btn-lg" style="flex:1" href="/asaar/#${k}">${I('tag', 'sm')}${orderLabel(it)}</a>` : ''}${mine ? `<a class="btn btn-soft btn-lg" style="flex:1" href="/asaar/">${I('edit', 'sm')}محلي</a>` : ''}</div>` : '';
 };
-/** تصنيفات يُعرض على أصحابها إضافة بضاعتهم من البطاقة: مطاعم، وبقاليات، وشركات ومكاتب */
-const GOODS_CATS = new Set([FOOD_CAT, 10, 36]);
+/** تصنيفات يُعرض على أصحابها إضافة بضاعتهم من البطاقة: مطاعم، كافيهات، مخابز وحلويات، بقاليات، لحوم ودواجن، بن وضيافة، أجبان وألبان، وشركات ومكاتب */
+const GOODS_CATS = new Set([FOOD_CAT, 8, 9, 10, 11, 62, 104, 36]);
 const goodsAsk = (it) => (GOODS_CATS.has(it.c) && !pricesKey(it.i) && !appLabel(it) && store.get('dh:asaar-card') !== it.i
   ? `<div class="owner-note">${I('tag')}<span style="flex:1">${it.c === FOOD_CAT ? 'صاحب المطعم؟ هل تريد إضافة قائمة طعامك' : 'صاحب المحل؟ هل تريد إضافة بضاعتك'} ليطلبها الزبائن؟</span><a class="btn btn-soft" href="/asaar/#n=${it.i}">أضفها</a></div>` : '');
 // تفاصيل النشاط
