@@ -3149,6 +3149,7 @@ const SITE_FILES = [
   'assets/js/asaar.js', 'assets/js/qr.js',
   'mawaed/index.html', 'mawaed/mawaed.js',
   'tahalil/index.html', 'tahalil/tahalil.js', 'tahalil/catalog.js',
+  'dawa/index.html', 'dawa/dawa.js',
   'assets/js/neighbors.js',
   'assets/js/specialty.js',
   'assets/js/ocr-digits.js',

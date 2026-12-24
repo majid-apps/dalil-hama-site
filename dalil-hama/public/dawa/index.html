@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>طلب الدواء</title>
+<meta name="description" content="اكتب أدويتك واسأل الصيدلية عنها على واتساب.">
+<meta property="og:title" content="طلب الدواء">
+<meta property="og:description" content="اكتب أدويتك واسأل الصيدلية عنها.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a3a35">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/css/app.css?v=36">
+<style>
+  body { padding-bottom: 0; }
+  .dw { max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 14px calc(90px + env(safe-area-inset-bottom)); }
+  .dw h1 { font-family: var(--font-display); font-size: 25px; line-height: 1.4; margin: 0; overflow-wrap: anywhere; }
+  .dw h2 { font-size: 17px; margin: 0; }
+  .dw p { margin: 0; }
+  .dw .mut { color: var(--muted); font-size: 14px; }
+  .dw .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 2px 14px; }
+  .dw .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; box-shadow: var(--shadow-1); }
+  .dw .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .dw label { display: block; font-size: 14px; font-weight: 700; margin-bottom: 12px; }
+  .dw input, .dw select, .dw textarea { width: 100%; margin-top: 5px; min-height: 48px; padding: 10px 14px; font-size: 16px; font-weight: 400; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); }
+  .dw input:focus, .dw select:focus, .dw textarea:focus { outline: 2px solid var(--brand); outline-offset: 0; }
+  .dw .b { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 0 16px; border: 0; border-radius: 14px; font-weight: 700; background: var(--brand-soft); color: var(--brand); text-decoration: none; }
+  .dw .b.main { background: var(--brand); color: var(--brand-ink); }
+  .dw .b.wa { background: var(--wa-soft); color: var(--wa-ink); }
+  .dw .b.bad { background: var(--danger-soft); color: var(--danger); }
+  .dw .b.sm { min-height: 42px; padding: 0 12px; font-size: 14px; }
+  .dw .b.full { width: 100%; }
+  .dw .b:disabled { opacity: .5; }
+  .dw .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .dw [hidden] { display: none !important; }
+  .dw h3 { font-size: 15px; margin: 16px 0 4px; }
+  .dw label.opt { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0; padding: 4px 0; font-size: 16px; font-weight: 400; }
+  .dw label.opt input { flex: none; width: 22px; height: 22px; min-height: 0; margin: 0; accent-color: var(--brand); }
+  .dw label.opt small { display: block; color: var(--muted); font-size: 13px; }
+  .dw .note p { margin: 4px 0 8px; }
+  .dw .note { background: var(--gold-soft); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; font-size: 15px; }
+  .dw .note .acts { margin-top: 10px; }
+  .dw .err { color: var(--danger); font-size: 14px; font-weight: 700; }
+  .dw .err:empty { display: none; }
+  .dw details summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+  .dw details[open] summary { margin-bottom: 12px; }
+  .dw dialog { width: min(520px, calc(100vw - 24px)); border: 0; border-radius: 20px; padding: 18px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-3); }
+  .dw dialog::backdrop { background: rgba(5,25,22,.5); }
+  .dw dialog h2 { margin-bottom: 12px; }
+  .dw dialog p { margin-bottom: 14px; }
+  .dw .say { position: fixed; inset-inline: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); margin: 0 auto; width: fit-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: 14px; background: var(--ink); color: var(--bg); font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .dw .say.on { opacity: 1; }
+  .dw .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 0; border-top: 1px solid var(--line); }
+  .dw .row:first-of-type { border-top: 0; }
+  .dw .row b small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
+  .dw .stack > * + * { margin-top: 10px; }
+  .dw .med { display: grid; grid-template-columns: 1fr 84px; gap: 10px; align-items: end; }
+  .dw .med label { margin-bottom: 10px; }
+  .dw .med select { padding-inline: 8px; }
+  .dw .list { margin: 8px 0 0; padding: 0; list-style: none; }
+  .dw .list li { padding: 8px 0; border-top: 1px solid var(--line); }
+  .dw .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0 10px; }
+  .dw .seg label { margin: 0; }
+  .dw .seg input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; padding: 0; }
+  .dw .seg span { display: flex; align-items: center; justify-content: center; min-height: 46px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); font-size: 15px; }
+  .dw .seg input:checked + span { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); font-weight: 700; }
+  .dw .seg input:focus-visible + span { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .dw .item { border-top: 1px solid var(--line); padding: 14px 0 6px; }
+  .dw .item:first-child { border-top: 0; }
+  .dw .out { display: block; padding: 12px 0; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+  .dw .out small { display: block; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main class="dw"><div id="box"><p class="mut">جارٍ التحميل…</p></div><dialog id="dlg"></dialog><div class="say" id="say" role="status" aria-live="polite"></div></main>
+<script type="module" src="/dawa/dawa.js?v=1"></script>
+</body>
+</html>
