@@ -4,6 +4,7 @@ import {
   distance, fmtDistance, mapHref, normalizePhone, safeUrl, normalize, toLatinDigits,
 } from './core.js';
 import { SearchIndex, highlight, stem } from './search.js';
+import { SPECS, DOCTOR_CAT, DENTIST_CAT, specOf, specsOf, specCounts, specQuery } from './specialty.js?v=1';
 
 const ICONS = '/assets/img/icons.svg';
 const I = (name, cls = '') => `<svg class="ico ${cls}" aria-hidden="true"><use href="${ICONS}#${name}"/></svg>`;
@@ -222,10 +223,14 @@ function track(id, ev) {
 
 // ─────────────── التنقل عبر الرابط ───────────────
 
+/** الاختصاص (t=heart) يعمل مع تصنيف الأطباء أو «أقرب طبيب» فقط، ويُهمل مع غيرهما */
+const specParam = (t, c, e) => (specOf(t) && (c === DOCTOR_CAT || e === 'doctor') ? t : '');
+
 function params() {
   const u = new URL(location.href);
   const g = (k) => u.searchParams.get(k) || '';
   return {
+    t: specParam(g('t'), Number(g('c')), g('e')),
     q: g('q'), c: Number(g('c')) || null, a: g('a'), v: g('v'), s: g('s'), m: g('m') === '1',
     e: nearKind(g('e')) ? g('e') : '', l: Number(g('l')) || null, hash: routerHash(u.hash),
   };
@@ -244,6 +249,7 @@ function urlFor(p) {
   if (p.a) u.searchParams.set('a', p.a);
   if (p.v) u.searchParams.set('v', p.v);
   if (p.e) u.searchParams.set('e', p.e);
+  if (specParam(p.t, p.c, p.e)) u.searchParams.set('t', p.t);
   if (p.s) u.searchParams.set('s', p.s);
   if (p.m) u.searchParams.set('m', '1');
   if (p.l) u.searchParams.set('l', p.l);
@@ -253,7 +259,7 @@ function urlFor(p) {
 /** تغيير الحالة في الرابط ثم إعادة الرسم. push = إضافة خطوة للرجوع. */
 function go(changes, { push = true, keep = false } = {}) {
   const cur = params();
-  const base = keep ? cur : { q: '', c: null, a: '', v: '', e: '', s: '', m: false, l: null, hash: '' };
+  const base = keep ? cur : { q: '', c: null, a: '', v: '', e: '', t: '', s: '', m: false, l: null, hash: '' };
   const next = { ...base, ...changes };
   const url = urlFor(next);
   if (url === location.pathname + location.search + location.hash) return sync();
@@ -271,7 +277,7 @@ function closeSheet() {
 
 function sync() {
   const p = params();
-  const key = JSON.stringify([p.q, p.c, p.a, p.v, p.e, p.s, p.m, state.loaded, !!state.geo]);
+  const key = JSON.stringify([p.q, p.c, p.a, p.v, p.e, p.t, p.s, p.m, state.loaded, !!state.geo]);
   if (key !== state.viewKey) {
     state.viewKey = key;
     render(p);
@@ -589,6 +595,7 @@ function renderHome() {
   if (emergency.length) h += sosHtml(emergency);
   h += dutyHtml();
   h += nearHtml();
+  h += specHomeHtml();
   if (state.hasRural) h += ruralCard();
   if (recent.length) h += `<section class="section">${sectionHead('شاهدتها مؤخراً')}<div class="rail">${recent.map((it) => card(it)).join('')}</div></section>`;
   h += `<section class="section">${sectionHead('تصفّح حسب التصنيف', 'اختر ما تحتاجه وابدأ الاتصال مباشرة', `<a class="more-link" href="/?v=cats" data-nav="cats">الكل ${I('chev', 'sm')}</a>`)}
@@ -638,6 +645,24 @@ function nearHtml() {
   if (!ks.length) return '';
   return `<section class="section">${sectionHead('📍 الأقرب إليك الآن', 'للحالات الطارئة · يعمل حتى دون إنترنت')}<div class="near-grid">${ks.map((nk) => `<a class="near-tile" href="/?v=near&amp;e=${nk.k}" data-near="${nk.k}"><span class="em" aria-hidden="true">${nk.ic}</span><small>أقرب</small><b>${nk.n}</b></a>`).join('')}<a class="near-tile" href="/?v=near" data-near=""><span class="em" aria-hidden="true">📍</span><small>كل</small><b>الأماكن</b></a></div></section>`;
 }
+// اختصاصات الأطباء (v1.33.0، طلب مجيد 24/12): في الرئيسية، وشريط فوق قائمة الأطباء و«أقرب طبيب»
+const specHref = (k, a = '', rural = false) => urlFor({ c: DOCTOR_CAT, t: k, a, v: rural ? 'rural' : '' });
+function specHomeHtml() {
+  const n = specCounts(state.city.filter((it) => it.c === DOCTOR_CAT));
+  const ks = SPECS.filter((s) => n.get(s.k)).sort((a, b) => n.get(b.k) - n.get(a.k));
+  if (!ks.length) return '';
+  const dent = state.catById.get(DENTIST_CAT);
+  const pill = (href, ic, label, k) => `<a class="pill" href="${esc(href)}">${ic} ${esc(label)} <small style="opacity:.6">${fmtNum(k)}</small></a>`;
+  return `<section class="section">${sectionHead('🩺 أطباء حسب الاختصاص', 'اختر الاختصاص، أو اكتبه في البحث: «غدد سكري»، «قلبية الحاضر»')}<div class="filters" id="spec-home" style="flex-wrap:wrap;overflow:visible;margin:0;padding:0">${ks.map((s) => pill(specHref(s.k), s.ic, s.n, n.get(s.k))).join('')}${dent && state.counts.get(DENTIST_CAT) ? pill(`/?c=${DENTIST_CAT}`, dent.ic, 'أسنان', state.counts.get(DENTIST_CAT)) : ''}</div></section>`;
+}
+/** list: الأطباء قبل تصفية الاختصاص (بالحي والبحث نفسيهما) كي تصدق الأعداد */
+function specChips(p, list) {
+  const n = specCounts(list);
+  const ks = SPECS.filter((s) => n.get(s.k) || s.k === p.t);
+  if (!ks.length) return '';
+  const chip = (t, label, k) => `<a class="pill${(p.t || '') === t ? ' on' : ''}" href="${esc(urlFor({ ...p, t, l: null, hash: '' }))}"${(p.t || '') === t ? ' aria-current="true"' : ''}>${label} <small style="opacity:.6">${fmtNum(k)}</small></a>`;
+  return `<div class="filters near-chips" id="spec-chips" role="group" aria-label="الاختصاص">${chip('', 'كل الاختصاصات', list.length)}${ks.map((s) => chip(s.k, `${s.ic} ${esc(s.n)}`, n.get(s.k) || 0)).join('')}</div>`;
+}
 // شريط الاختيار في شاشة «القريب»
 function nearChips(p) {
   return `<div class="filters near-chips" role="group" aria-label="ماذا تحتاج؟">${[{ k: '', ic: '📍', n: 'الكل' }, ...NEAR_KINDS].map((nk) => `<a class="pill${p.e === nk.k ? ' on' : ''}" href="/?v=near${nk.k ? `&amp;e=${nk.k}` : ''}" data-near="${nk.k}"${p.e === nk.k ? ' aria-current="true"' : ''}>${nk.ic} ${nk.n}</a>`).join('')}</div>`;
@@ -672,6 +697,28 @@ function renderList(p, mode) {
       title = rural ? `نواحي حماة · ${esc(p.a)}` : esc(areaTitle(p.a));
     } else if (rural) {
       title = 'نواحي حماة';
+    }
+  }
+  // الاختصاص: شريط الاختيار فوق قائمة الأطباء؛ وكتابته في البحث («غدد سكري»، «دكتور قلبية الحاضر») تضع أطباءه أول النتائج
+  let specBar = '';
+  if (mode !== 'favs' && (p.c === DOCTOR_CAT || p.e === 'doctor')) {
+    specBar = specChips(p, list);
+    if (p.t) list = list.filter((it) => specsOf(it).includes(p.t));
+    if (p.t && !p.q && p.c) title = `${rural ? 'نواحي حماة · ' : ''}${specOf(p.t).ic} أطباء ${esc(specOf(p.t).n)}`;
+  }
+  const sq = p.q && !p.c && (mode === 'search' || rural) ? specQuery(p.q, state.areas.map((a) => a.n)) : null;
+  let specHits = [];
+  let specRural = false;
+  if (sq) {
+    const area = p.a || sq.area;
+    const pick = (src) => src.filter((it) => it.c === DOCTOR_CAT && specsOf(it).includes(sq.spec.k) && (!area || it.a === area))
+      .sort((a, b) => (b.f || 0) - (a.f || 0) || (b.k || 0) - (a.k || 0) || (b.p ? 1 : 0) - (a.p ? 1 : 0) || a.n.localeCompare(b.n, 'ar'));
+    specRural = rural || state.ruralNames.has(area);
+    specHits = pick(specRural ? state.rural : state.city);
+    if (sq.strong && specHits.length) {
+      const seen = new Set(specHits);
+      list = [...specHits, ...(res.fuzzy || res.widened ? [] : list.filter((it) => !seen.has(it)))];
+      res = { ...res, fuzzy: false, widened: false };
     }
   }
   const sort = mode === 'near' ? 'near' : p.s;
@@ -721,10 +768,14 @@ function renderList(p, mode) {
     state.dutyAfter = !!(nk && nk.k === 'pharmacy');
     if (nk && (nk.k === 'hospital' || nk.k === 'doctor')) { const sos = emergencyFor('اسعاف'); if (sos.length) extra = sosHtml(sos, true) + extra; }
     if (nk && !waitGeo && list.length && !list.some((it) => it.y)) extra += `<p class="notice">لا مواقع محددة بعد لـ«${nk.n}» في الدليل، فهذه أرقامهم دون ترتيب بالمسافة:</p>`;
-    extra = nearChips(p) + extra;
+    extra = nearChips(p) + (waitGeo ? '' : specBar) + extra;
   }
   // اقتراحات: تصنيفات وأحياء تطابق كلمة البحث، وعدد النتائج في نواحي حماة إن وُجد
   const sug = [];
+  if (sq && specHits.length) {
+    const area = p.a || sq.area;
+    sug.push(`<a href="${esc(specHref(sq.spec.k, area, specRural))}">${sq.spec.ic} أطباء ${esc(sq.spec.n)}${area ? ` — ${esc(area)}` : ''} <small>(${fmtNum(specHits.length)})</small></a>`);
+  }
   if (p.q && !p.c) {
     for (const id of res.cats || []) {
       const c = state.catById.get(id);
@@ -741,6 +792,7 @@ function renderList(p, mode) {
     const rr = state.index.search(p.q, { cat: p.c, scope: 'rural', noFuzzy: true }).results.length;
     if (rr) sug.push(`<a href="/?v=rural&q=${encodeURIComponent(p.q)}${p.c ? `&c=${p.c}` : ''}">🌾 ${fmtNum(rr)} نتيجة في نواحي حماة</a>`);
   }
+  if (mode !== 'near') extra += specBar;
   // اسم بلدة ريفية بحرفه («سلمية»): عرض بوابتها أولاً بدل نتائج المدينة المتشابهة بالاسم
   if (mode === 'search' && p.q && !p.a) {
     const qn = normalize(p.q).replace(/^(حي|بلده|مدينه)\s+/, '');
@@ -765,8 +817,12 @@ function renderList(p, mode) {
     ${extra}
     ${waitGeo ? '' : p.m && mode !== 'favs' ? '<div class="map-box" id="map"></div>' : '<div class="list" id="list"></div><div class="sentinel" id="sentinel"></div>'}`;
 
+  // الاختصاص المختار قد يكون خارج الشاشة في الشريط الأفقي
+  const on = $('#spec-chips .on');
+  if (on && p.t) { const box = on.parentElement; box.scrollLeft += on.getBoundingClientRect().left - box.getBoundingClientRect().left - (box.clientWidth - on.offsetWidth) / 2; }
+
   if (waitGeo) return;
-  if (p.q && !res.phone) noteSearch(p.q, () => state.index.search(p.q).results.length);
+  if (p.q && !res.phone) noteSearch(p.q, () => Math.max(state.index.search(p.q).results.length, specHits.length));
   if (!list.length) {
     ($('#list') || $('#map')).outerHTML = nameHits.length ? '' : emptyState(mode, p);
     return;
@@ -944,8 +1000,9 @@ function updateHead(p, rural) {
   } else if (p.q) {
     title = `نتائج «${p.q}» — دليل حماة`;
   } else if (c) {
-    title = `${c.n} في حماة — دليل حماة`;
-    desc = `أرقام وعناوين ${c.n} في مدينة حماة${state.counts.get(c.i) ? ` (${fmtNum(state.counts.get(c.i))} نشاطاً)` : ''}: ابحث واتصل أو راسل بلمسة واحدة.`;
+    const cn = p.t ? `أطباء ${specOf(p.t).n}` : c.n;
+    title = `${cn} في حماة — دليل حماة`;
+    desc = p.t ? `أرقام وعناوين ${cn} في مدينة حماة: ابحث واتصل أو راسل بلمسة واحدة.` : `أرقام وعناوين ${c.n} في مدينة حماة${state.counts.get(c.i) ? ` (${fmtNum(state.counts.get(c.i))} نشاطاً)` : ''}: ابحث واتصل أو راسل بلمسة واحدة.`;
   } else if (p.a) {
     title = `أنشطة ${areaTitle(p.a)} في حماة — دليل حماة`;
     desc = `أرقام وعناوين العيادات والصيدليات والمحلات والخدمات في ${areaTitle(p.a)} بمدينة حماة.`;
@@ -1764,6 +1821,7 @@ document.addEventListener('click', (e) => {
       q: sp.get('q') || '', c: Number(sp.get('c')) || null, a: sp.get('a') || '', v: sp.get('v') || '',
       s: sp.get('s') || '', m: sp.get('m') === '1', l: Number(sp.get('l')) || null, hash: routerHash(u.hash),
       e: nearKind(sp.get('e')) ? sp.get('e') : '',
+      t: sp.get('t') || '',
     };
     if (u.hash && !u.search && a.getAttribute('href').startsWith('#')) {
       go({ hash: routerHash(u.hash), l: null }, { keep: true, push: !history.state?.sheet });
@@ -1789,7 +1847,7 @@ document.addEventListener('change', (e) => {
   const k = f.dataset.filter;
   const v = f.value;
   if (k === 's' && v === 'near' && geoStale()) { state.geoTried = true; locate(); }
-  go({ [k]: k === 'c' ? (Number(v) || null) : v }, { keep: true, push: false });
+  go({ [k]: k === 'c' ? (Number(v) || null) : v, ...(k === 'c' ? { t: '' } : {}) }, { keep: true, push: false });
 });
 
 // ─────────────── البحث ───────────────
