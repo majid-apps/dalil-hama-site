@@ -1275,7 +1275,7 @@ function drawCandBulk(box, { curRows, redraw, el }) {
 let kitP = null; let kitRev = -1; let nearP = null; let nearAt = 0;
 /** عدة القراءة على بيانات هذه اللحظة، وشبكة المعالم (تُبنى مرة كل 10 دقائق: من البطاقات المنشورة وحدها كما يراها الزائر) */
 async function adTools() {
-  const { adKit } = await import('./ad.js?v=1');
+  const { adKit } = await import('./ad.js?v=2');
   if (!kitP || kitRev !== A.rev) { kitRev = A.rev; kitP = adKit({ listings: A.listings, cats: A.cats, areas: A.areas, parseMap, day: dayDam() }); }
   if (!nearP || Date.now() - nearAt > 600000) {
     nearAt = Date.now();
@@ -1289,8 +1289,10 @@ async function adTools() {
 let adOut = [];      // نتائج الجلسة، الأحدث أولاً: { id, kind, title, html, undo, act }
 let adSeq = 0;
 let adStatus = '';
+const adQueue = [];   // منشورات لُصقت أثناء قراءة ما قبلها
 let adDrafts = [];   // صور لم يُقرأ منها رقم أو اسم، أو رقمها موجود: تنتظر ضغطة
 const adBusy = { n: 0 };
+const adPhoneIn = (t) => /(?:09|\+?9639|\b9)\d[\d ]{6,}/.test(toLatinDigits(t));
 let adUi = null;     // الصندوق المعروض الآن: القراءة قد تطول وتُعاد رسم الشاشة تحتها
 const adLink = (r) => `<a href="#edit/${r.id}" data-edit="${r.id}" class="ad-lk">${esc(r.name)} <small>#${r.id}</small></a>`;
 const pinLink = (r) => (r.lat != null ? `<a href="${esc(coordsUrl(r.lat, r.lng))}" target="_blank" rel="noopener" class="ad-lk">${(r.tags || []).includes(APPROX_TAG) ? 'موقع تقريبي' : 'موقع'}</a>` : '');
@@ -1438,14 +1440,21 @@ function adBoxInit(root, redraw) {
   drawDrafts();
   adUi = { drawOut, drawDrafts, done };
 
+  let prev = ''; let timer = 0;   // ما كان في الصندوق قبل آخر تغيير
   const readText = async () => {
+    clearTimeout(timer); timer = 0;
     const v = txt.value.trim();
     if (!v) { toast('الصق نص الإعلان أولاً', true); return; }
-    if (adBusy.n) return;   // لصقة واحدة لا تُضاف مرتين
-    adBusy.n = 1; txt.value = ''; status('قراءة المنشور وربط عنوانه…');
+    prev = ''; txt.value = '';
+    if (adBusy.n) { adQueue.push(v); return; }
+    await readOne(v);
+    while (adQueue.length && !adBusy.n) await readOne(adQueue.shift());
+  };
+  const readOne = async (v) => {
+    adBusy.n = 1; status('قراءة المنشور وربط عنوانه…');
     try {
       const ok = await run(v, 'نص');
-      if (!ok && adOut[0] && adOut[0].kind === 'bad' && txt.isConnected) txt.value = v;   // يبقى النص ليُصحَّح
+      if (!ok && adOut[0] && adOut[0].kind === 'bad' && txt.isConnected && !txt.value) { txt.value = v; prev = v; txt.select(); }   // يبقى النص ليُصحَّح، واللصق التالي يحلّ محله
       adUi.drawOut();
       if (ok) adUi.done();
     } finally { adBusy.n = 0; status(''); }
@@ -1459,7 +1468,7 @@ function adBoxInit(root, redraw) {
     if (adBusy.n) { toast('انتظر انتهاء القراءة الجارية', true); return; }
     adBusy.n = 1; let added = 0;
     try {
-      const [{ readImage }, { adPhones }] = await Promise.all([import('./ocr.js?v=1'), import('./ad.js?v=1')]);
+      const [{ readImage }, { adPhones }] = await Promise.all([import('./ocr.js?v=2'), import('./ad.js?v=2')]);
       for (const [i, f] of files.entries()) {
         const tag = files.length > 1 ? `صورة ${i + 1} من ${files.length}: ` : '';
         let text = ''; let a = null; let err = ''; let doubt = [];
@@ -1487,8 +1496,28 @@ function adBoxInit(root, redraw) {
   txt.addEventListener('paste', (e) => {
     const im = imagesOf(e.clipboardData);
     if (im.length && !(e.clipboardData.getData('text/plain') || '').trim()) { e.preventDefault(); readImages(im); return; }
-    const before = txt.value.trim();
-    setTimeout(() => { if (!before && txt.value.trim().length >= 12) readText(); }, 50);   // لصق فوق نص يكتبه مجيد: ينتظر زر «إضافة»
+    pasted = true;
+  });
+  // لوحات مفاتيح الجوال تُدخل النص من حافظتها كتابةً بلا حدث paste، وقد تُدخله سطراً سطراً: يُعرف اللصق من نص طويل
+  // دخل بسرعة لا تبلغها الكتابة. لصق فوق نص يكتبه مجيد ينتظر زر «إضافة»، واللصق الذي يحلّ محل النص كله يُضاف
+  let pasted = false; let speech = false; let from = ''; let t0 = 0; let t1 = 0;
+  txt.addEventListener('input', (e) => {
+    const now = performance.now();
+    if (!timer) { from = prev; t0 = now; speech = false; }
+    prev = txt.value; t1 = now;
+    if (/^insertFrom(?:Paste|Drop)/.test(e.inputType || '')) pasted = true;
+    if (e.isComposing) speech = true;   // إملاء صوتي أو كلمة قيد التركيب
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = 0; const wasPaste = pasted; pasted = false;
+      const v = txt.value; let a = 0; let b = 0; const m = Math.min(v.length, from.length);
+      while (a < m && v[a] === from[a]) a++;
+      while (b < m - a && v[v.length - 1 - b] === from[from.length - 1 - b]) b++;
+      const put = v.slice(a, v.length - b); const phone = adPhoneIn(put);
+      const over = !from.trim() || from.length - a - b >= from.length * 0.8;   // الصندوق كان فارغاً أو استُبدل ما فيه
+      const fast = put.length / Math.max(t1 - t0, 100) > 0.06;
+      if (over && put.trim().length >= 12 && (wasPaste || (fast && (phone || (put.length >= 25 && !speech))))) readText();
+    }, 250);
   });
   const box = $('#ad-box', root);
   box.addEventListener('dragover', (e) => e.preventDefault());
