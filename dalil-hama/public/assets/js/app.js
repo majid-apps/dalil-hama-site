@@ -450,8 +450,9 @@ function siteOf(it) {
 }
 
 /** زر الشراء واحد في كل البطاقات (مجيد 24/12)، سواء فتح «أسعار المحل» أو برنامج صاحب البطاقة */
-const orderLabel = (it) => (it.c === FOOD_CAT ? 'اطلب وجبتك' : 'اطلب بضاعتك');
+const orderLabel = (it) => (it.c === FOOD_CAT ? 'اطلب وجبتك' : FOODS.has(it.c) ? 'اطلب الآن' : 'اطلب بضاعتك');
 const FOOD_CAT = 7;   // مطاعم: «وجبتك» و«قائمة وجباتك» بدل «بضاعتك»
+const FOODS = new Set([8, 9, 11, 62, 104]);   // محلات طعام أخرى: «أصنافك» و«اطلب الآن» (مثلها asaar.kind في 0043)
 /** برنامج صاحب البطاقة (settings.apps = {رقم البطاقة: أي نص}، ورابطه موقع البطاقة نفسه): زر عريض أسفلها بدل أيقونة الموقع */
 const appLabel = (it) => { const s = siteOf(it); const n = (state.settings.apps || {})[it.i]; return s && !s.mail && typeof n === 'string' && n ? orderLabel(it) : ''; };
 const appBtn = (it) => `<a class="btn btn-primary btn-block" href="${esc(siteOf(it).href)}" target="_blank" rel="noopener" data-act="web">${I('tag', 'sm')}${esc(appLabel(it))}</a>`;
@@ -1271,7 +1272,7 @@ const pricesHtml = (it) => {
  *  بلا الخدمات والعيادات والصيدليات والدوائر */
 const GOODS_CATS = new Set([FOOD_CAT, 8, 9, 10, 11, 62, 104, 6, 12, 13, 14, 15, 16, 17, 18, 19, 20, 36, 37, 44, 99, 101, 103, 105, 106, 107, 109]);
 const canAsk = (it) => GOODS_CATS.has(it.c) && !pricesKey(it.i) && !appLabel(it) && store.get('dh:asaar-card') !== it.i;
-const askText = (it) => (it.c === FOOD_CAT ? 'أضف قائمة وجباتك واعرض أسعارك' : 'هل تريد إضافة بضاعتك؟');
+const askText = (it) => (it.c === FOOD_CAT ? 'أضف قائمة وجباتك واعرض أسعارك' : FOODS.has(it.c) ? 'أضف أصنافك واعرض أسعارك' : 'هل تريد إضافة بضاعتك؟');
 const goodsAsk = (it) => (canAsk(it)
   ? `<div class="owner-note">${I('tag')}<span style="flex:1"><b>${askText(it)}</b><br>لصاحب ${it.c === FOOD_CAT ? 'المطعم' : 'المحل'}: يراها الزبائن مع أسعارها ويطلبون منك.</span><a class="btn btn-soft" href="/asaar/#n=${it.i}">أضفها</a></div>` : '');
 /** في القائمة: زر عريض مكان زر الطلب (مجيد 24/12: «تحت البطاقة مثل مؤسسة شعيرة»)، بلون هادئ ليبقى «اتصال» و«اطلب» أوضح منه */

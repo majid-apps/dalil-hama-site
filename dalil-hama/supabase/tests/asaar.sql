@@ -89,7 +89,7 @@ begin
   delete from private.rate_hits;
   insert into public.categories (id, name, icon) values (7, 'مطاعم', '🍽') on conflict do nothing;
   insert into public.listings (name, phones, status, category_id) values ('مطعم تجربة', '{0944000021}', 'approved', 7) returning id into l2;
-  perform tt.ok((public.pr_ask(l2)->>'food')::boolean and (public.pr_ask(l2, null, true, '0944000021')->>'food')::boolean, 'بطاقة مطعم');
+  perform tt.ok(public.pr_ask(l2)->>'kind' = 'meal' and public.pr_ask(l2, null, true, '0944000021')->>'kind' = 'meal' and asaar.kind(9) = 'food' and asaar.kind(null) = 'goods', 'نوع البطاقة');
   insert into public.listings (name, phones, status) values ('بقالية تجربة', '{0944000011}', 'approved') returning id into l1;
   insert into public.listings (name, phones, status) values ('بطاقة مرشحة', '{0944000012}', 'pending') returning id into l2;
   insert into auth.users (id, email) values (adm, 't@example.com'); insert into public.admins (user_id, email, role) values (adm, 't@example.com', 'owner');
@@ -108,6 +108,19 @@ begin
   r := public.pr_items(t1, '[{"name":"زيت","lira":"30000"}]'); perform tt.ok(r->'items'->1->'usd' = 'null'::jsonb and (r->'items'->1->>'syp')::numeric = 30000, 'تحويل مادة من الدولار إلى الليرة');
   perform tt.ok(public.pr_order(t1, true, ' داخل  المدينة ', 'ab12 cd34', 'أحمد')->>'sham' = 'ab12cd34' and public.pr_order(t1, true, '', '<b>', '')->>'error' = 'order_bad', 'التوصيل وشام كاش');
   v := public.pr_view(r->>'key'); perform tt.ok((v->>'deliver')::boolean and v->>'deliver_note' = 'داخل المدينة' and v->>'sham' = 'ab12cd34', 'يصلان إلى الزبون');
+  -- صورة شام كاش (0043)
+  perform tt.ok(v->'sham_pic' = 'null'::jsonb and public.pr_sham(r->>'key')->>'error' = 'not_found', 'لا صورة بعد');
+  perform tt.ok(public.pr_sham_set(t1, 'data:image/svg+xml;base64,AAAA')->>'error' = 'pic' and public.pr_sham_set(t1, 'data:image/png;base64,AA"onerror=')->>'error' = 'pic'
+    and public.pr_sham_set(t1, 'https://example.com/x.png')->>'error' = 'pic' and public.pr_sham_set(t1, 'data:image/png;base64,' || repeat('A', 200000))->>'error' = 'pic'
+    and public.pr_sham_set('AAAAAAAAAAAAAAAAAAAAAA', '')->>'error' = 'not_found', 'صورة غير صالحة أو كبيرة أو بلا رمز صاحبها');
+  perform tt.ok((public.pr_sham_set(t1, 'data:image/png;base64,AAAA')->>'ok')::boolean, 'حفظ الصورة');
+  perform tt.ok(public.pr_sham(r->>'key')->>'img' = 'data:image/png;base64,AAAA', 'الصورة تصل إلى الزبون');
+  v := public.pr_view(r->>'key'); perform tt.ok(length(v->>'sham_pic') = 12 and v::text !~ 'base64' and public.pr_me(t1)::text !~ 'base64', 'لا تُرسل مع قائمة الأسعار');
+  perform tt.ok(public.pr_items(t1, '[{"name":"رز","sect":" حبوب ","lira":"18500"}]')->'items'->0->>'sect' = 'حبوب', 'قسم الصنف');
+  perform tt.ok(public.pr_items(t1, '[{"name":"رز","lira":"18500"}]')->'items'->0->>'sect' = 'حبوب' and public.pr_view(r->>'key')->'items'->0->>'sect' = 'حبوب', 'قائمة بلا قسم لا تمسحه، ويصل إلى الزبون');
+  perform tt.ok(public.pr_items(t1, jsonb_build_array(jsonb_build_object('name', 'س', 'lira', '5', 'sect', repeat('س', 31))))->>'error' = 'item_name', 'قسم طويل');
+  perform tt.ok(public.pr_sham_set(t1, '')->'sham_pic' = 'null'::jsonb, 'إزالة الصورة');
+  perform tt.ok(public.pr_sham(r->>'key')->>'error' = 'not_found', 'ولا تصل بعدها');
 
   pr := (select value from public.settings where key = 'prices');
   r := public.pr_send(t1); perform tt.ok(r->>'sent_at' is not null and r->'listing' = 'null'::jsonb, 'أُرسل للإدارة');

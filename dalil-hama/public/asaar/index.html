@@ -68,6 +68,7 @@
   .inv tfoot td { font-weight: 700; font-size: 18px; border: 0; }
   .inv tfoot td > small { display: inline; font-weight: 400; font-size: 13px; }
   .as img.qr { width: 100%; max-width: 380px; margin: 0 auto 14px; border-radius: 14px; border: 1px solid var(--line); }
+  .as img.sham { display: block; width: 100%; max-width: 280px; max-height: 60vh; object-fit: contain; margin: 0 auto 10px; border-radius: 14px; border: 1px solid var(--line); background: #fff; }
   #paper { display: none; }
   @media print {
     body, html { background: #fff; color: #000; }
@@ -82,6 +83,9 @@
   .as .cols { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
   .as [hidden] { display: none !important; }
   .as h3 { font-size: 15px; margin: 16px 0 4px; }
+  .as h3.sect { margin: 0; padding: 14px 2px 6px; color: var(--brand); font-size: 17px; border-top: 1px solid var(--line); }
+  .as h3.sect:first-child { border-top: 0; padding-top: 2px; }
+  .as h3.sect + * { border-top: 0; }
   .as label.opt { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0; padding: 4px 0; font-size: 16px; font-weight: 400; }
   .as label.opt input { flex: none; width: 22px; height: 22px; min-height: 0; margin: 0; accent-color: var(--brand); }
   .as label.opt small { display: block; color: var(--muted); font-size: 13px; }
@@ -107,6 +111,6 @@
 <body>
 <main class="as"><div id="box"><p class="mut">جارٍ التحميل…</p></div><dialog id="dlg"></dialog><div class="say" id="say" role="status" aria-live="polite"></div></main>
 <div id="paper"></div>
-<script type="module" src="/assets/js/asaar.js?v=3"></script>
+<script type="module" src="/assets/js/asaar.js?v=4"></script>
 </body>
 </html>
