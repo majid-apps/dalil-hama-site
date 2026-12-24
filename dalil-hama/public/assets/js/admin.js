@@ -3053,6 +3053,7 @@ const SITE_FILES = [
   'assets/js/lajna.js',
   'assets/js/asaar.js', 'assets/js/qr.js',
   'assets/js/neighbors.js',
+  'assets/js/specialty.js',
   'assets/js/ocr-digits.js',
   'assets/js/ocr.js',
   'assets/js/owner.js',
