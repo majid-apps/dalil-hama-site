@@ -443,6 +443,10 @@ function siteOf(it) {
   return u ? { href: u, mail: false, text: w.replace(/^https?:\/\//, '').replace(/\/$/, '') } : null;
 }
 
+/** برنامج صاحب البطاقة (settings.apps = {رقم البطاقة: اسم الزر}، ورابطه موقع البطاقة نفسه): زر عريض أسفلها بدل أيقونة الموقع */
+const appLabel = (it) => { const s = siteOf(it); const n = (state.settings.apps || {})[it.i]; return s && !s.mail && typeof n === 'string' ? n : ''; };
+const appBtn = (it) => `<a class="btn btn-primary btn-block" href="${esc(siteOf(it).href)}" target="_blank" rel="noopener" data-act="web">${I('chart', 'sm')}${esc(appLabel(it))}</a>`;
+
 /** أسماء المستورَدة بصيغة «الاسم — المهنة»: الاسم عنوان البطاقة والمهنة سطر ثانوي (البيانات نفسها لا تتغير) */
 function splitName(n) {
   const i = n.indexOf(' — ');
@@ -496,10 +500,11 @@ function card(it, terms = []) {
     : `<div class="no-phone"><span>بلا رقم</span><button type="button" data-act="addphone">أضف الرقم</button></div>`)}
       ${fj ? '' : wa ? `<a class="btn btn-wa wa" href="${waHref(wa, waMsg(it, wa))}" target="_blank" rel="noopener" data-act="whatsapp" data-ph="${esc(wa)}">${I('wa', 'sm')}واتساب</a>` : ''}
       ${map ? `<a class="btn btn-soft map" href="${esc(map)}" target="_blank" rel="noopener" data-act="map">${I('pin', 'sm')}الموقع</a>` : ''}
-      ${site ? `<a class="btn btn-soft web" href="${esc(site.href)}"${site.mail ? '' : ' target="_blank" rel="noopener"'} data-act="web" aria-label="${site.mail ? 'البريد الإلكتروني' : 'الموقع الإلكتروني'}" title="${esc(site.text)}">${site.mail ? '✉️' : I('globe', 'sm')}</a>` : ''}
+      ${site && !appLabel(it) ? `<a class="btn btn-soft web" href="${esc(site.href)}"${site.mail ? '' : ' target="_blank" rel="noopener"'} data-act="web" aria-label="${site.mail ? 'البريد الإلكتروني' : 'الموقع الإلكتروني'}" title="${esc(site.text)}">${site.mail ? '✉️' : I('globe', 'sm')}</a>` : ''}
       <button class="btn btn-soft share" type="button" data-act="share" aria-label="مشاركة">${I('share', 'sm')}</button>
       ${adminOn() ? `<a class="btn btn-soft" href="/admin/#edit/${it.i}" aria-label="تعديل في الإدارة" title="تعديل في الإدارة">${I('edit', 'sm')}</a>` : ''}
     </div>
+    ${appLabel(it) ? `<div style="margin-top:8px">${appBtn(it)}</div>` : ''}
   </article>`;
 }
 
@@ -1203,7 +1208,7 @@ const pricesHtml = (id) => {
 };
 // تفاصيل النشاط
 let shownItem = '';   // ما رُسم في النافذة المفتوحة
-const itemKey = (it) => (it ? JSON.stringify([it.n, it.c, it.p, it.w, it.nw, it.a, it.d, it.m, it.g, it.y, it.x, it.s, it.e, it.t, it.v, it.f, pricesKey(it.i)]) : `بلا بطاقة ${state.fresh}`);
+const itemKey = (it) => (it ? JSON.stringify([it.n, it.c, it.p, it.w, it.nw, it.a, it.d, it.m, it.g, it.y, it.x, it.s, it.e, it.t, it.v, it.f, pricesKey(it.i), appLabel(it)]) : `بلا بطاقة ${state.fresh}`);
 /** بعد المزامنة: بطاقة مفتوحة من نسخة الجهاز وصلت الآن أو تغيّرت تُرسم من جديد، إلا إن كان الزائر يكتب فيها */
 function refreshItem() {
   const id = Number(((openSheetKey || '').match(/^item:(\d+)$/) || [])[1]);
@@ -1255,7 +1260,7 @@ function openItem(id) {
       ${(() => { const o = openStatus(it); return o ? `<div class="info-row"><span aria-hidden="true">${o.open ? '🟢' : '🔴'}</span><div class="grow"><b>${esc(o.text)}</b>${o.range ? `<div class="meta"><span>ساعات العمل: ${esc(o.range)}</span></div>` : ''}</div></div>` : ''; })()}
       <div class="info-row">${I('pin')}<div class="grow">${it.d ? linkify(it.d) : esc(it.a ? `${isRural ? 'نواحي حماة' : 'حماة'}، ${it.a}` : 'الموقع على الخريطة')}${d !== null ? `<div class="meta"><span class="dist">يبعد عنك ${distText(it, d)}</span></div>` : ''}${it.y && (it.t || []).includes('موقع-تقريبي') ? `<div class="meta"><span>📍 الموقع على الخريطة تقريبي (بجوار معلم قريب)</span></div>` : ''}${it.y && it.x ? `<div class="meta"><button type="button" data-act="copy" data-val="${it.y},${it.x}" data-msg="تم نسخ الإحداثيات" aria-label="نسخ الإحداثيات" style="background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;display:inline-flex;gap:6px;align-items:center"><bdi dir="ltr">${it.y},${it.x}</bdi>${I('copy', 'sm')}</button></div>` : ''}</div>
       ${map ? `<a class="btn btn-soft" href="${esc(map)}" target="_blank" rel="noopener" data-act="map">${I('map', 'sm')}الخريطة</a>` : ''}</div></div>` : ''}
-    ${site ? `<div class="block"><div class="info-row">${site.mail ? '<span aria-hidden="true">✉️</span>' : I('globe')}<div class="grow"><a class="lnk" href="${esc(site.href)}"${site.mail ? '' : ' target="_blank" rel="noopener"'} dir="ltr">${esc(site.text)}</a></div></div></div>` : ''}
+    ${appLabel(it) ? `<div class="block">${appBtn(it)}</div>` : site ? `<div class="block"><div class="info-row">${site.mail ? '<span aria-hidden="true">✉️</span>' : I('globe')}<div class="grow"><a class="lnk" href="${esc(site.href)}"${site.mail ? '' : ' target="_blank" rel="noopener"'} dir="ltr">${esc(site.text)}</a></div></div></div>` : ''}
     ${it.e ? `<div class="block"><p class="block-title">نبذة</p><div class="info-row">${I('info')}<div class="grow">${linkify(it.e)}</div></div></div>` : ''}
     ${ownerBox ? '' : `<div data-nb="${it.i}"></div>`}
     ${ownerBox ? `<div style="margin-top:14px">${ownerBox}</div>` : `<div class="detail-actions">
