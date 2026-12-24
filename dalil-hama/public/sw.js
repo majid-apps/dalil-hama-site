@@ -6,7 +6,7 @@ const SHELL = [
   '/',
   '/assets/css/app.css?v=36',
   '/assets/js/theme.js?v=3',
-  '/assets/js/app.js?v=93',
+  '/assets/js/app.js?v=94',
   '/assets/js/salawat.js?v=5',
   '/assets/js/neighbors.js?v=4',
   '/assets/js/core.js',

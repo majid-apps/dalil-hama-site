@@ -3,6 +3,8 @@
 -- الخصوصية:
 --  • مخطط asaar مستقل لا يعرضه PostgREST ولا سياسة قراءة لأحد. كل محل يُفتح برمز في رابط صاحبه (يُخزَّن SHA-256 له).
 --  • رابط الزبون لا يعيد الدولار ولا سعر الصرف: التحويل يجري هنا لا في الصفحة. رمزه محفوظ كما هو ليعيد صاحبه نسخه (قراءة فقط).
+--  • ربط المحل ببطاقته في الدليل: لا يتم إلا برابط صاحب الرقم (owner_links) الذي ترسله الإدارة. بعدها يصل إلى الزوار في
+--    settings.prices = {رقم البطاقة: رمز عرضها} مع المزامنة المعتادة، فيظهر زر «أسعار المحل» في البطاقة.
 --  • الجداول خارج نسخة الإدارة الكاملة. الحدود (عدد المحلات والمواد والروابط) في asaar.config وتُعدَّل بأمر واحد (docs/HANDBOOK.md 7-س).
 
 create schema if not exists asaar;
@@ -26,6 +28,8 @@ create table if not exists asaar.shops (
   rate_at    timestamptz,
   step       int  not null default 1 check (step in (1, 5, 10, 25, 50, 100, 500, 1000)),
   cur        text not null default 'ل.س' check (cur in ('ل.س', 'ل.س قديمة', 'ل.س جديدة')),
+  card_key   text not null unique,           -- رمز عرض ثابت (قراءة فقط) لبطاقة الدليل وفاتورة صاحب المحل؛ لا يُحسب من الروابط
+  listing_id bigint unique references public.listings (id) on delete set null,
   ver        bigint not null default 1,      -- يزيد مع كل تغيير يراه الزبون: صفحته لا تنزّل القائمة إلا إن تغيّر
   updated_at timestamptz not null default now(),
   created_at timestamptz not null default now()
@@ -89,6 +93,7 @@ end $$;
 create or replace function asaar.state(p_shop int)
 returns jsonb language sql stable security definer set search_path = public as $$
   select jsonb_build_object('ok', true, 'name', s.name, 'phone', s.phone, 'rate', s.rate, 'rate_at', s.rate_at,
+    'key', s.card_key, 'listing', s.listing_id, 'listing_name', (select l.name from public.listings l where l.id = s.listing_id),
     'step', s.step, 'cur', s.cur, 'max_items', c.max_items, 'max_links', c.max_links,
     'items', (select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'name', i.name, 'unit', i.unit, 'usd', i.usd,
                 'syp', asaar.syp(i.usd, s.rate, s.step)) order by i.id), '[]'::jsonb) from asaar.items i where i.shop_id = s.id),
@@ -97,10 +102,21 @@ returns jsonb language sql stable security definer set search_path = public as $
   from asaar.shops s, asaar.config c where s.id = p_shop
 $$;
 
+-- بطاقات لها أسعار جاهزة ← settings.prices (تصل مع المزامنة). لا يُكتب الصف إلا إن تغيّر
+create or replace function asaar.publish()
+returns void language sql security definer set search_path = public as $$
+  insert into public.settings as t (key, value, is_public)
+    select 'prices', coalesce(jsonb_object_agg(s.listing_id::text, s.card_key), '{}'::jsonb), true
+    from asaar.shops s where s.listing_id is not null and s.rate is not null and exists (select 1 from asaar.items i where i.shop_id = s.id)
+  on conflict (key) do update set value = excluded.value, is_public = true
+    where t.value is distinct from excluded.value or not t.is_public
+$$;
+
 create or replace function asaar.touch(p_shop int)
 returns jsonb language plpgsql security definer set search_path = public as $$
 begin
   update asaar.shops set ver = ver + 1, updated_at = now() where id = p_shop;
+  perform asaar.publish();
   return asaar.state(p_shop);
 end $$;
 
@@ -116,8 +132,8 @@ returns jsonb language sql stable security definer set search_path = public as $
         'items', case when s.rate is null then '[]'::jsonb else
           (select coalesce(jsonb_agg(jsonb_build_object('name', i.name, 'unit', i.unit, 'syp', asaar.syp(i.usd, s.rate, s.step)) order by i.id), '[]'::jsonb)
              from asaar.items i where i.shop_id = s.id) end) end
-    from asaar.links l join asaar.shops s on s.id = l.shop_id
-    where l.token = p_key), jsonb_build_object('ok', false, 'error', 'not_found'))
+    from asaar.shops s
+    where s.id = coalesce((select l.shop_id from asaar.links l where l.token = p_key), (select k.id from asaar.shops k where k.card_key = p_key))), jsonb_build_object('ok', false, 'error', 'not_found'))
 $$;
 
 -- ───────────────────────── صاحب المحل ─────────────────────────
@@ -134,7 +150,7 @@ begin
   -- حساب فُتح ولم تُكتب فيه مادة خلال شهر لا يحجز مكاناً
   delete from asaar.shops s where s.updated_at < now() - interval '30 days' and not exists (select 1 from asaar.items i where i.shop_id = s.id);
   if not c.open or (select count(*) from asaar.shops) >= c.max_shops then return jsonb_build_object('ok', false, 'error', 'closed'); end if;
-  insert into asaar.shops (token_hash, name, phone) values (asaar.hash(tok), nm, coalesce(p_phone, '')) returning id into v_id;
+  insert into asaar.shops (token_hash, card_key, name, phone) values (asaar.hash(tok), asaar.new_token(), nm, coalesce(p_phone, '')) returning id into v_id;
   insert into asaar.links (shop_id, token, label) values (v_id, asaar.new_token(), 'الزبائن');
   return asaar.state(v_id) || jsonb_build_object('token', tok);
 end $$;
@@ -250,22 +266,84 @@ declare s asaar.shops;
 begin
   s := asaar.shop_of(p_token);
   delete from asaar.shops where id = s.id;
+  perform asaar.publish();
   return jsonb_build_object('ok', true);
 exception when sqlstate 'AS001' then return jsonb_build_object('ok', false, 'error', sqlerrm);
+end $$;
+
+-- ───────────────────────── بطاقة الدليل ─────────────────────────
+
+-- p_owner رمز صاحب الرقم من الإدارة، وp_token لوحة محفوظة على الجهاز إن وُجدت. دون p_go يصف ما سيحدث فقط:
+--   open لوحة هذه البطاقة نفسها | link ربط لوحة الجهاز بالبطاقة | new لوحة جديدة باسم البطاقة | take للبطاقة لوحة على جهاز آخر (رمز جديد يوقفه)
+create or replace function public.pr_card(p_owner text, p_token text default null, p_go boolean default false)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare k public.owner_links; l public.listings; mine asaar.shops; cur asaar.shops; md text; r jsonb; v_id int; tok text;
+begin
+  if not private.allow('asaar', 3000, interval '1 hour') then return jsonb_build_object('ok', false, 'error', 'rate'); end if;
+  select * into k from public.owner_links where token = private.tok_hash(p_owner);
+  if not found or k.action = 'reject' then return jsonb_build_object('ok', false, 'error', 'owner'); end if;
+  if k.expires_at < now() then return jsonb_build_object('ok', false, 'error', 'expired'); end if;
+  select * into l from public.listings where id = k.listing_id for update;   -- جهازان معاً لا ينشئان لوحتين
+  if not found or not (k.phone = any(l.phones)) then return jsonb_build_object('ok', false, 'error', 'owner'); end if;
+  select * into cur from asaar.shops where listing_id = l.id;
+  select * into mine from asaar.shops where token_hash = asaar.hash(p_token);
+  md := case when cur.id is not null and cur.id = mine.id then 'open' when cur.id is not null then 'take'
+             when mine.id is not null and mine.listing_id is null then 'link' else 'new' end;
+  if not coalesce(p_go, false) and md <> 'open' then
+    return jsonb_build_object('ok', true, 'mode', md, 'card', l.name, 'shop', mine.name); end if;
+  if md = 'open' then return asaar.state(cur.id);
+  elsif md = 'link' then
+    update asaar.shops set listing_id = l.id where id = mine.id;
+    return asaar.touch(mine.id);
+  elsif md = 'take' then
+    tok := asaar.new_token();
+    update asaar.shops set token_hash = asaar.hash(tok) where id = cur.id;
+    return asaar.state(cur.id) || jsonb_build_object('token', tok);
+  end if;
+  r := public.pr_new(left(l.name, 60), case when k.phone ~ '^[0-9]{1,15}$' then k.phone else '' end);
+  if not (r->>'ok')::boolean then return r; end if;
+  update asaar.shops set listing_id = l.id where token_hash = asaar.hash(r->>'token') returning id into v_id;
+  return asaar.touch(v_id) || jsonb_build_object('token', r->>'token');
+end $$;
+
+-- صاحب المحل يزيل الزر من بطاقته (لوحته وروابطه تبقى)
+create or replace function public.pr_card_off(p_token text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare s asaar.shops;
+begin
+  s := asaar.shop_of(p_token);
+  update asaar.shops set listing_id = null where id = s.id;
+  return asaar.touch(s.id);
+exception when sqlstate 'AS001' then return jsonb_build_object('ok', false, 'error', sqlerrm);
+end $$;
+
+-- الإدارة: هل للبطاقة لوحة أسعار؟ وp_off يفصلها
+create or replace function public.admin_prices(p_listing bigint, p_off boolean default false)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare r jsonb;
+begin
+  if not public.is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
+  if p_off then update asaar.shops set listing_id = null where listing_id = p_listing; perform asaar.publish(); end if;
+  select jsonb_build_object('name', s.name, 'items', (select count(*) from asaar.items i where i.shop_id = s.id), 'at', s.updated_at) into r
+    from asaar.shops s where s.listing_id = p_listing;
+  return coalesce(r, '{}'::jsonb);
 end $$;
 
 -- ───────────────────────── المنح ─────────────────────────
 do $$
 declare f text;
 begin
-  foreach f in array array['new_token()', 'hash(text)', 'syp(numeric,numeric,int)', 'clean(text)', 'shop_of(text)', 'state(int)', 'touch(int)'] loop
+  foreach f in array array['new_token()', 'hash(text)', 'syp(numeric,numeric,int)', 'clean(text)', 'shop_of(text)', 'state(int)', 'touch(int)', 'publish()'] loop
     execute format('revoke all on function asaar.%s from public, anon, authenticated', f);
   end loop;
   foreach f in array array['pr_view(text,bigint)', 'pr_new(text,text)', 'pr_me(text)', 'pr_rate(text,numeric)', 'pr_shop(text,text,text,int,text)',
-    'pr_items(text,jsonb)', 'pr_item_del(text,bigint)', 'pr_link_add(text,text)', 'pr_link_del(text,bigint)', 'pr_rotate(text)', 'pr_delete(text)'] loop
+    'pr_items(text,jsonb)', 'pr_item_del(text,bigint)', 'pr_link_add(text,text)', 'pr_link_del(text,bigint)', 'pr_rotate(text)', 'pr_delete(text)', 'pr_card(text,text,boolean)', 'pr_card_off(text)'] loop
     execute format('revoke all on function public.%s from public', f);
     execute format('grant execute on function public.%s to anon, authenticated', f);
   end loop;
 end $$;
+
+revoke all on function public.admin_prices(bigint, boolean) from public, anon;
+grant execute on function public.admin_prices(bigint, boolean) to authenticated;
 
 notify pgrst, 'reload schema';

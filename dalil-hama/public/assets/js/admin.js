@@ -772,6 +772,7 @@ function rowOps(r) {
   const notice = mob ? ib(waHref(mob, CONSENT_MSG(r, ownerLink(tok))), 'megaphone', 'إشعار صاحب الرقم', `target="_blank" rel="noopener" data-owner="${r.id}" data-ph="${esc(mob)}" data-tok="${tok}"`) : '';
   return `${ph ? ib(telHref(ph), 'phone', 'اتصال') : ''}${wa ? ib(waHref(wa), 'wa', 'واتساب', 'target="_blank" rel="noopener"') : ''}${notice}${map ? ib(esc(map), 'map', 'الخريطة', 'target="_blank" rel="noopener"') : ''}`
     + `${ib(`/?l=${r.id}`, 'eye', 'عرض في الدليل')}`
+    + (ph && r.status === 'approved' ? `<button class="icon-btn" type="button" data-prices="${r.id}" aria-label="أسعار المحل" title="أسعار المحل">${I('tag', 'sm')}</button>` : '')
     + `<button class="icon-btn" type="button" data-mergerow="${r.id}" aria-label="دمج مع بطاقة أخرى" title="دمج">${I('merge', 'sm')}</button>`
     + `<button class="icon-btn danger" type="button" data-delrow="${r.id}" aria-label="حذف" title="حذف">${I('trash', 'sm')}</button>`
     + `<button class="btn btn-soft" type="button" data-edit="${r.id}">${I('edit', 'sm')}تعديل</button>`;
@@ -785,6 +786,25 @@ function listingRow(r, { select = true, ops = '' } = {}) {
       <div class="sub"><span>#${r.id}</span><span>${esc(catName(r.category_id))}</span>${r.area ? `<span>${esc(r.area)}</span>` : ''}<span>${phonesHtml(r)}</span>${r.status !== 'approved' ? st(r.status) : ''}</div></div>
     <div class="ops">${ops || rowOps(r)}</div>
   </div>`;
+}
+
+/** «أسعار المحل» على بطاقة: رابط يفتح به صاحبها لوحته (برمز صاحب الرقم نفسه)، وفصلها عن البطاقة */
+async function pricesSheet(r) {
+  const ph = (r.phones || []).find(isMobile) || r.phones[0];
+  const link = `${location.origin}/asaar/#c=${ownerToken()}`;
+  const reg = () => registerOwnerLink(r.id, ph, link.split('#c=')[1]);
+  const sh = openSheet('أسعار المحل', `<p><b>${esc(r.name)}</b></p><p>أرسل هذا الرابط لصاحب المحل وحده، أو افتحه بنفسك للتجربة. يكتب مواده وسعر الصرف، فيظهر في بطاقته زر «أسعار المحل» بالليرة فقط.</p>
+    <div class="ops mt"><button class="btn btn-primary" type="button" id="pr-copy">${I('copy', 'sm')}نسخ الرابط</button>${isMobile(ph) ? `<a class="btn btn-wa" id="pr-wa" target="_blank" rel="noopener" href="${esc(waHref(ph, `السلام عليكم 🌿\nصار بإمكانكم عرض أسعار «${r.name}» بالليرة على بطاقتكم في دليل حماة. تكتبون أسعاركم بالدولار وسعر الصرف، والزبون يرى الليرة فقط.\nهذا رابطكم الخاص، لا ترسلوه لأحد:\n${link}`))}">${I('wa', 'sm')}إرسال لصاحبه</a>` : ''}</div><div class="mt" id="pr-st"></div>`);
+  sh.querySelector('#pr-copy').onclick = async () => { reg(); try { await navigator.clipboard.writeText(link); toast('نُسخ الرابط'); } catch { toast('تعذّر النسخ. استعمل زر الإرسال.', true); } };
+  if (sh.querySelector('#pr-wa')) sh.querySelector('#pr-wa').onclick = reg;
+  const show = (s) => {
+    const n = sh.querySelector('#pr-st');
+    n.innerHTML = s.name ? `<p>لوحة «${esc(s.name)}» مربوطة بالبطاقة، وفيها ${fmtNum(s.items)} مادة. آخر تحديث ${esc(fmtDate(s.at))}.</p><button class="btn btn-soft" type="button">إزالة الأسعار من البطاقة</button>` : '<p>لا توجد لوحة أسعار لهذه البطاقة بعد.</p>';
+    const b = n.querySelector('button');
+    if (b) b.onclick = async () => { b.disabled = true; await get(true); };
+  };
+  const get = (off) => api('/rest/v1/rpc/admin_prices', { method: 'POST', body: { p_listing: r.id, p_off: off } }).then(show).catch((e) => toast(errMsg(e), true));
+  get(false);
 }
 
 // ─────────────── النافذة (Sheet) ───────────────
@@ -3031,7 +3051,7 @@ const SITE_FILES = [
   'assets/js/config.js',
   'assets/js/core.js',
   'assets/js/lajna.js',
-  'assets/js/asaar.js',
+  'assets/js/asaar.js', 'assets/js/qr.js',
   'assets/js/neighbors.js',
   'assets/js/ocr-digits.js',
   'assets/js/ocr.js',
@@ -4123,6 +4143,8 @@ document.addEventListener('click', (e) => {
   if (own) registerOwnerLink(Number(own.dataset.owner), own.dataset.ph, own.dataset.tok);
   const ed = e.target.closest('[data-edit]');
   if (ed) { e.preventDefault(); editListing(Number(ed.dataset.edit)); return; }
+  const pr = e.target.closest('[data-prices]');
+  if (pr) { e.preventDefault(); const r = A.byId.get(Number(pr.dataset.prices)); if (r) pricesSheet(r); return; }
   const mg = e.target.closest('[data-mergerow]');
   if (mg) { e.preventDefault(); mergeDialog(Number(mg.dataset.mergerow)); return; }
   const dl = e.target.closest('[data-delrow]');

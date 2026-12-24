@@ -1195,9 +1195,15 @@ async function drawNeighbors(id) {
   };
 }
 
+/** «أسعار المحل» (settings.prices = {رقم البطاقة: رمز العرض}، migration 0041): زر للزوار، و«محلي» لصاحبها على جهازه */
+const pricesKey = (id) => { const k = (state.settings.prices || {})[id]; return /^[\w-]{22}$/.test(k || '') ? k : ''; };
+const pricesHtml = (id) => {
+  const k = pricesKey(id); const mine = store.get('dh:asaar-card') === id;
+  return k || mine ? `<div class="block" style="display:flex;gap:8px;flex-wrap:wrap">${k ? `<a class="btn btn-primary btn-lg" style="flex:1" href="/asaar/#${k}">${I('tag', 'sm')}أسعار المحل</a>` : ''}${mine ? `<a class="btn btn-soft btn-lg" style="flex:1" href="/asaar/">${I('edit', 'sm')}محلي</a>` : ''}</div>` : '';
+};
 // تفاصيل النشاط
 let shownItem = '';   // ما رُسم في النافذة المفتوحة
-const itemKey = (it) => (it ? JSON.stringify([it.n, it.c, it.p, it.w, it.nw, it.a, it.d, it.m, it.g, it.y, it.x, it.s, it.e, it.t, it.v, it.f]) : `بلا بطاقة ${state.fresh}`);
+const itemKey = (it) => (it ? JSON.stringify([it.n, it.c, it.p, it.w, it.nw, it.a, it.d, it.m, it.g, it.y, it.x, it.s, it.e, it.t, it.v, it.f, pricesKey(it.i)]) : `بلا بطاقة ${state.fresh}`);
 /** بعد المزامنة: بطاقة مفتوحة من نسخة الجهاز وصلت الآن أو تغيّرت تُرسم من جديد، إلا إن كان الزائر يكتب فيها */
 function refreshItem() {
   const id = Number(((openSheetKey || '').match(/^item:(\d+)$/) || [])[1]);
@@ -1243,6 +1249,7 @@ function openItem(id) {
     <div class="block"><p class="block-title">أرقام التواصل</p>
       ${phones || `<div class="no-phone" style="min-height:52px"><span>لا يوجد رقم لهذا النشاط بعد</span><button type="button" data-act="addphone">تعرفه؟ أضفه</button></div>`}${waExtra}
     </div>
+    ${ownerBox ? '' : pricesHtml(it.i)}
     ${fj ? `<div class="block"><p class="block-title">حملة الفجر في هذا المسجد</p><div style="display:flex;gap:8px">${fj}</div></div>` : ''}
     ${it.d || it.a || map ? `<div class="block"><p class="block-title">العنوان والموقع</p>
       ${(() => { const o = openStatus(it); return o ? `<div class="info-row"><span aria-hidden="true">${o.open ? '🟢' : '🔴'}</span><div class="grow"><b>${esc(o.text)}</b>${o.range ? `<div class="meta"><span>ساعات العمل: ${esc(o.range)}</span></div>` : ''}</div></div>` : ''; })()}

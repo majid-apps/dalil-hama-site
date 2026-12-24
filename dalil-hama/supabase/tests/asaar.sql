@@ -8,7 +8,7 @@ create function tt.ok(b boolean, what text) returns void language plpgsql as $$
 begin if b is distinct from true then raise exception 'FAIL: %', what; end if; raise notice 'ok: %', what; end $$;
 delete from private.rate_hits;
 do $$
-declare a jsonb; b jsonb; ta text; tb text; ka text; r jsonb; v jsonb; id1 bigint; old text;
+declare a jsonb; b jsonb; ta text; tb text; ka text; r jsonb; v jsonb; id1 bigint; old text; l1 bigint;
 begin
   a := public.pr_new('  محل   أ ', '0944000001'); b := public.pr_new('محل ب'); ta := a->>'token'; tb := b->>'token';
   perform tt.ok(a->>'name' = 'محل أ' and ta ~ '^[A-Za-z0-9_-]{22}$' and jsonb_array_length(a->'links') = 1, 'حساب جديد ومعه رابط زبائن');
@@ -34,6 +34,7 @@ begin
   perform tt.ok(jsonb_array_length(public.pr_me(ta)->'items') = 2 and (public.pr_view(ka)->>'ok')::boolean, 'ولا يحذف منه');
   perform tt.ok(jsonb_array_length(public.pr_me(tb)->'items') = 0, 'ولا يرى مواده');
   perform tt.ok(public.pr_me(ka)->>'error' = 'not_found' and public.pr_rate(ka, 1)->>'error' = 'not_found', 'رمز الزبون لا يفتح اللوحة');
+  perform tt.ok((public.pr_view(a->>'key')->>'ok')::boolean and public.pr_me(a->>'key')->>'error' = 'not_found', 'رمز البطاقة يعرض ولا يفتح اللوحة');
   perform tt.ok(public.pr_view(ta)->>'error' = 'not_found' and public.pr_me(null)->>'error' = 'not_found', 'رمز المالك ليس رابط زبون، والفارغ مرفوض');
 
   perform tt.ok(public.pr_items(ta, '[{"name":"جديد","usd":"3"},{"name":"خطأ","usd":"-3"}]')->>'error' = 'usd'
@@ -55,6 +56,25 @@ begin
   perform tt.ok(public.pr_me(old)->>'error' = 'not_found' and (public.pr_me(ta)->>'ok')::boolean, 'تغيير رابط اللوحة');
   perform public.pr_delete(ta); perform tt.ok(not exists (select 1 from asaar.items where name = 'زائدة') and public.pr_me(ta)->>'error' = 'not_found', 'حذف الحساب يحذف مواده');
   update asaar.config set open = false; perform tt.ok(public.pr_new('ثالث')->>'error' = 'closed', 'إيقاف المحلات الجديدة');
+
+  -- بطاقة الدليل
+  update asaar.config set open = true;
+  insert into public.listings (name, phones, status) values ('بطاقة تجربة', '{0944000009}', 'approved') returning id into l1;
+  insert into public.owner_links (token, listing_id, phone) values (private.tok_hash('AAAAAAAAAAAAAAAAAAAAAA'), l1, '0944000009');
+  perform tt.ok(public.pr_card('BBBBBBBBBBBBBBBBBBBBBB')->>'error' = 'owner' and public.pr_card(null)->>'error' = 'owner', 'رمز صاحب رقم خاطئ مرفوض');
+  r := public.pr_card('AAAAAAAAAAAAAAAAAAAAAA', tb); perform tt.ok(r->>'mode' = 'link' and (select count(*) from asaar.shops where listing_id = l1) = 0, 'وصف الربط دون تنفيذه');
+  r := public.pr_card('AAAAAAAAAAAAAAAAAAAAAA', tb, true); perform tt.ok((r->>'listing')::bigint = l1 and not (coalesce((select value from public.settings where key = 'prices'), '{}') ? l1::text), 'رُبط، ولا زر قبل وجود أسعار');
+  perform public.pr_items(tb, '[{"name":"سكر","usd":"1"}]'); r := public.pr_rate(tb, 10000);
+  perform tt.ok((select value->>l1::text from public.settings where key = 'prices' and is_public) = r->>'key', 'الزر يصل الزوار مع أول أسعار');
+  perform tt.ok((public.pr_view(r->>'key')->'items'->0->>'syp')::numeric = 10000, 'زر البطاقة يعرض الليرة');
+  perform tt.ok(public.pr_card('AAAAAAAAAAAAAAAAAAAAAA')->>'mode' = 'take' and public.pr_card('AAAAAAAAAAAAAAAAAAAAAA', tb)->>'mode' is null, 'جهاز آخر: يُسأل، وجهازه: يفتح مباشرة');
+  old := tb; tb := public.pr_card('AAAAAAAAAAAAAAAAAAAAAA', null, true)->>'token';
+  perform tt.ok(public.pr_me(old)->>'error' = 'not_found' and jsonb_array_length(public.pr_me(tb)->'items') = 1, 'استعادة اللوحة برابط صاحب الرقم مع موادها');
+  perform public.pr_card_off(tb); perform tt.ok(not ((select value from public.settings where key = 'prices') ? l1::text), 'إزالة الزر من البطاقة');
+  r := public.pr_card('AAAAAAAAAAAAAAAAAAAAAA', null, true); perform tt.ok(r->>'name' = 'بطاقة تجربة' and r->>'phone' = '0944000009' and (r->>'token') is not null, 'لوحة جديدة باسم البطاقة ورقمها');
+  update public.owner_links set expires_at = now() - interval '1 day' where listing_id = l1; perform tt.ok(public.pr_card('AAAAAAAAAAAAAAAAAAAAAA')->>'error' = 'expired', 'رابط منتهٍ');
+  begin perform public.admin_prices(l1, true); raise exception 'FAIL: admin_prices بلا إدارة'; exception when insufficient_privilege then null; end;
+  delete from public.listings where id = l1; perform tt.ok((public.pr_me(r->>'token')->>'ok')::boolean, 'حذف البطاقة لا يحذف اللوحة');
 
   set local role anon;
   begin perform 1 from asaar.shops; raise exception 'FAIL: anon قرأ الجدول'; exception when insufficient_privilege then null; end;

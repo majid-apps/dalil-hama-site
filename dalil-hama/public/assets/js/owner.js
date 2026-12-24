@@ -58,7 +58,7 @@ function render() {
        <p class="o-note" style="margin:0 0 12px">وإن كان الرقم أو أي معلومة خاطئة فاختاروا من الأزرار التالية:</p>`
     : `<p>حصلنا على رقمكم باسم «${esc(info.name)}» من تطبيق «دليل حماة»، الدليل الإلكتروني لأهل المدينة. فإن كان الرقم أو أي معلومة خاطئة أو تغيّرت، فعدّلوها أو احذفوا الرقم أو أبلغونا برسالة.</p>`}
     ${tools()}
-    ${info.published ? `<div class="o-acts" style="margin-top:10px"><a class="btn btn-soft" href="/?l=${info.id}">عرض البطاقة في الدليل</a></div>` : ''}`;
+    ${info.published ? `<div class="o-acts" style="margin-top:10px"><a class="btn btn-soft" href="/asaar/#c=${esc(token)}">أسعار محلي بالليرة على بطاقتي</a><a class="btn btn-soft" href="/?l=${info.id}">عرض البطاقة في الدليل</a></div>` : ''}`;
 }
 
 function askReject() {
