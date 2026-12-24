@@ -1275,10 +1275,11 @@ function progsOf(it) {
   }
   return out;
 }
-const progLine = (it) => progsOf(it).map(({ p, open, mine, icon }) => (open ? `<div style="margin-top:8px"><a class="btn btn-primary btn-block" href="${p.path}#${open}">${I(icon, 'sm')}${esc(p.open)}</a></div>`
+const progOpen = (p, it) => esc((p.opens || {})[it.i] || p.open);   // نص خاص ببطاقة (مركز أشعة ضمن المخابر)
+const progLine = (it) => progsOf(it).map(({ p, open, mine, icon }) => (open ? `<div style="margin-top:8px"><a class="btn btn-primary btn-block" href="${p.path}#${open}">${I(icon, 'sm')}${progOpen(p, it)}</a></div>`
   : mine ? '' : `<div style="margin-top:8px"><a class="btn btn-soft btn-block" href="${p.path}#n=${it.i}">${I(icon, 'sm')}${esc(p.ask)}</a></div>`)).join('');
 const progHtml = (it) => progsOf(it).map(({ p, open, mine, icon }) => (open || mine
-  ? `<div class="block" style="display:flex;gap:8px;flex-wrap:wrap">${open ? `<a class="btn btn-primary btn-lg" style="flex:1" href="${p.path}#${open}">${I(icon, 'sm')}${esc(p.open)}</a>` : ''}${mine ? `<a class="btn btn-soft btn-lg" style="flex:1" href="${p.path}#n=${it.i}">${I('edit', 'sm')}${esc(p.mine)}</a>` : ''}</div>`
+  ? `<div class="block" style="display:flex;gap:8px;flex-wrap:wrap">${open ? `<a class="btn btn-primary btn-lg" style="flex:1" href="${p.path}#${open}">${I(icon, 'sm')}${progOpen(p, it)}</a>` : ''}${mine ? `<a class="btn btn-soft btn-lg" style="flex:1" href="${p.path}#n=${it.i}">${I('edit', 'sm')}${esc(p.mine)}</a>` : ''}</div>`
   : `<div class="owner-note">${I(icon)}<span style="flex:1"><b>${esc(p.ask)}</b><br>${esc(p.askNote)}</span><a class="btn btn-soft" href="${p.path}#n=${it.i}">ابدأ</a></div>`)).join('');
 /** «أسعار المحل» (settings.prices = {رقم البطاقة: رمز العرض}، migration 0041): زر للزوار، و«محلي» لصاحبها على جهازه */
 const pricesKey = (id) => { const k = (state.settings.prices || {})[id]; return /^[\w-]{22}$/.test(k || '') ? k : ''; };

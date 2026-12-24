@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>طلب التحاليل</title>
+<meta name="description" content="اختر تحاليلك ووقتاً يناسبك، ثم أرسل طلبك إلى المخبر على واتساب.">
+<meta property="og:title" content="طلب التحاليل">
+<meta property="og:description" content="اختر تحاليلك ووقتاً يناسبك.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a3a35">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/css/app.css?v=36">
+<style>
+  body { padding-bottom: 0; }
+  .tl { max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 14px calc(90px + env(safe-area-inset-bottom)); }
+  .tl h1 { font-family: var(--font-display); font-size: 25px; line-height: 1.4; margin: 0; overflow-wrap: anywhere; }
+  .tl h2 { font-size: 17px; margin: 0; }
+  .tl p { margin: 0; }
+  .tl .mut { color: var(--muted); font-size: 14px; }
+  .tl .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 2px 14px; }
+  .tl .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; box-shadow: var(--shadow-1); }
+  .tl .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .tl label { display: block; font-size: 14px; font-weight: 700; margin-bottom: 12px; }
+  .tl input, .tl select, .tl textarea { width: 100%; margin-top: 5px; min-height: 48px; padding: 10px 14px; font-size: 16px; font-weight: 400; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); }
+  .tl input:focus, .tl select:focus, .tl textarea:focus { outline: 2px solid var(--brand); outline-offset: 0; }
+  .tl .b { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 0 16px; border: 0; border-radius: 14px; font-weight: 700; background: var(--brand-soft); color: var(--brand); text-decoration: none; }
+  .tl .b.main { background: var(--brand); color: var(--brand-ink); }
+  .tl .b.wa { background: var(--wa-soft); color: var(--wa-ink); }
+  .tl .b.bad { background: var(--danger-soft); color: var(--danger); }
+  .tl .b.sm { min-height: 42px; padding: 0 12px; font-size: 14px; }
+  .tl .b.full { width: 100%; }
+  .tl .b:disabled { opacity: .5; }
+  .tl .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .tl [hidden] { display: none !important; }
+  .tl h3 { font-size: 15px; margin: 16px 0 4px; }
+  .tl label.opt { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0; padding: 4px 0; font-size: 16px; font-weight: 400; }
+  .tl label.opt input { flex: none; width: 22px; height: 22px; min-height: 0; margin: 0; accent-color: var(--brand); }
+  .tl label.opt small { display: block; color: var(--muted); font-size: 13px; }
+  .tl .note p { margin: 4px 0 8px; }
+  .tl .note { background: var(--gold-soft); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; font-size: 15px; }
+  .tl .note .acts { margin-top: 10px; }
+  .tl .err { color: var(--danger); font-size: 14px; font-weight: 700; }
+  .tl .err:empty { display: none; }
+  .tl details summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+  .tl details[open] summary { margin-bottom: 12px; }
+  .tl dialog { width: min(520px, calc(100vw - 24px)); border: 0; border-radius: 20px; padding: 18px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-3); }
+  .tl dialog::backdrop { background: rgba(5,25,22,.5); }
+  .tl dialog h2 { margin-bottom: 12px; }
+  .tl dialog p { margin-bottom: 14px; }
+  .tl .say { position: fixed; inset-inline: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); margin: 0 auto; width: fit-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: 14px; background: var(--ink); color: var(--bg); font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .tl .say.on { opacity: 1; }
+  .tl .days { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 10px; margin-bottom: 6px; scrollbar-width: none; }
+  .tl .day { flex: none; min-width: 84px; padding: 9px 10px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); color: var(--ink); text-align: center; font-weight: 700; line-height: 1.5; }
+  .tl .day small { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
+  .tl .day[aria-pressed="true"] { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+  .tl .day[aria-pressed="true"] small { color: inherit; }
+  .tl .times { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+  .tl .t { min-height: 48px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--brand-soft); color: var(--brand); font-weight: 700; font-size: 16px; }
+  .tl .t.off { background: var(--surface-2); color: var(--muted); font-weight: 400; text-decoration: line-through; }
+  .tl .t.mine { background: var(--gold-soft); color: var(--ink); }
+  .tl .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 0; border-top: 1px solid var(--line); }
+  .tl .row:first-of-type { border-top: 0; }
+  .tl .row b small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
+  .tl .when { font-size: 19px; font-weight: 700; margin: 4px 0 8px; }
+  .tl .no { font-size: 24px; font-weight: 700; letter-spacing: 2px; }
+  .tl .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 14px; }
+  .tl .chips label { margin: 0; }
+  .tl .chips input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; padding: 0; }
+  .tl .chips span { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); }
+  .tl .chips input:checked + span { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+  .tl .chips input:focus-visible + span { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .tl .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tl .stack > * + * { margin-top: 10px; }
+  .tl .t small { display: block; font-weight: 400; font-size: 12px; }
+  .tl .tst { display: flex; align-items: center; gap: 12px; padding: 11px 0; margin: 0; border-top: 1px solid var(--line); font-weight: 400; min-height: 48px; }
+  .tl .tst input[type="checkbox"] { flex: none; width: 24px; height: 24px; min-height: 0; accent-color: var(--brand); margin: 0; }
+  .tl .tst span { flex: 1; }
+  .tl .tst small { display: block; color: var(--muted); font-size: 13px; }
+  .tl .tst b { white-space: nowrap; }
+  .tl .g > summary { font-weight: 700; padding: 12px 0; min-height: 48px; cursor: pointer; }
+  .tl .g { border-top: 1px solid var(--line); }
+  .tl .sum { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+  .tl .ex { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-inline-start: 36px; }
+  .tl .ex label { font-weight: 400; font-size: 14px; }
+</style>
+</head>
+<body>
+<main class="tl"><div id="box"><p class="mut">جارٍ التحميل…</p></div><dialog id="dlg"></dialog><div class="say" id="say" role="status" aria-live="polite"></div></main>
+<script type="module" src="/tahalil/tahalil.js?v=1"></script>
+</body>
+</html>
