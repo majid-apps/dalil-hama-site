@@ -513,7 +513,7 @@ function card(it, terms = []) {
       <button class="btn btn-soft share" type="button" data-act="share" aria-label="مشاركة">${I('share', 'sm')}</button>
       ${adminOn() ? `<a class="btn btn-soft" href="/admin/#edit/${it.i}" aria-label="تعديل في الإدارة" title="تعديل في الإدارة">${I('edit', 'sm')}</a>` : ''}
     </div>
-    ${appLabel(it) ? `<div style="margin-top:8px">${appBtn(it)}</div>` : pricesKey(it.i) ? `<div style="margin-top:8px"><a class="btn btn-primary btn-block" href="/asaar/#${pricesKey(it.i)}">${I('tag', 'sm')}${orderLabel(it)}</a></div>` : ''}
+    ${appLabel(it) ? `<div style="margin-top:8px">${appBtn(it)}</div>` : pricesKey(it.i) ? `<div style="margin-top:8px"><a class="btn btn-primary btn-block" href="/asaar/#${pricesKey(it.i)}">${I('tag', 'sm')}${orderLabel(it)}</a></div>` : goodsLine(it)}
   </article>`;
 }
 
@@ -1267,10 +1267,15 @@ const pricesHtml = (it) => {
   const k = pricesKey(id); const mine = store.get('dh:asaar-card') === id;
   return k || mine ? `<div class="block" style="display:flex;gap:8px;flex-wrap:wrap">${k ? `<a class="btn btn-primary btn-lg" style="flex:1" href="/asaar/#${k}">${I('tag', 'sm')}${orderLabel(it)}</a>` : ''}${mine ? `<a class="btn btn-soft btn-lg" style="flex:1" href="/asaar/">${I('edit', 'sm')}محلي</a>` : ''}</div>` : '';
 };
-/** تصنيفات يُعرض على أصحابها إضافة بضاعتهم من البطاقة: مطاعم، كافيهات، مخابز وحلويات، بقاليات، لحوم ودواجن، بن وضيافة، أجبان وألبان، وشركات ومكاتب */
-const GOODS_CATS = new Set([FOOD_CAT, 8, 9, 10, 11, 62, 104, 36]);
-const goodsAsk = (it) => (GOODS_CATS.has(it.c) && !pricesKey(it.i) && !appLabel(it) && store.get('dh:asaar-card') !== it.i
-  ? `<div class="owner-note">${I('tag')}<span style="flex:1">${it.c === FOOD_CAT ? 'صاحب المطعم؟ هل تريد إضافة قائمة طعامك' : 'صاحب المحل؟ هل تريد إضافة بضاعتك'} ليطلبها الزبائن؟</span><a class="btn btn-soft" href="/asaar/#n=${it.i}">أضفها</a></div>` : '');
+/** تصنيفات تبيع بضاعة، فيُعرض على أصحابها إضافتها من البطاقة ومن القائمة: محلات الطعام، والمحلات التجارية، والمعامل والشركات.
+ *  بلا الخدمات والعيادات والصيدليات والدوائر */
+const GOODS_CATS = new Set([FOOD_CAT, 8, 9, 10, 11, 62, 104, 6, 12, 13, 14, 15, 16, 17, 18, 19, 20, 36, 37, 44, 99, 101, 103, 105, 106, 107, 109]);
+const canAsk = (it) => GOODS_CATS.has(it.c) && !pricesKey(it.i) && !appLabel(it) && store.get('dh:asaar-card') !== it.i;
+const askText = (it) => (it.c === FOOD_CAT ? 'هل تريد إضافة قائمة طعامك؟' : 'هل تريد إضافة بضاعتك؟');
+const goodsAsk = (it) => (canAsk(it)
+  ? `<div class="owner-note">${I('tag')}<span style="flex:1"><b>${askText(it)}</b><br>لصاحب ${it.c === FOOD_CAT ? 'المطعم' : 'المحل'}: يراها الزبائن مع أسعارها ويطلبون منك.</span><a class="btn btn-soft" href="/asaar/#n=${it.i}">أضفها</a></div>` : '');
+/** في القائمة: زر عريض مكان زر الطلب (مجيد 24/12: «تحت البطاقة مثل مؤسسة شعيرة»)، بلون هادئ ليبقى «اتصال» و«اطلب» أوضح منه */
+const goodsLine = (it) => (canAsk(it) ? `<div style="margin-top:8px"><a class="btn btn-soft btn-block goods-ask" href="/asaar/#n=${it.i}">${I('tag', 'sm')}${askText(it)}</a></div>` : '');
 // تفاصيل النشاط
 let shownItem = '';   // ما رُسم في النافذة المفتوحة
 const itemKey = (it) => (it ? JSON.stringify([it.n, it.c, it.p, it.w, it.nw, it.a, it.d, it.m, it.g, it.y, it.x, it.s, it.e, it.t, it.v, it.f, pricesKey(it.i), appLabel(it)]) : `بلا بطاقة ${state.fresh}`);
@@ -1319,7 +1324,7 @@ function openItem(id) {
     <div class="block"><p class="block-title">أرقام التواصل</p>
       ${phones || `<div class="no-phone" style="min-height:52px"><span>لا يوجد رقم لهذا النشاط بعد</span><button type="button" data-act="addphone">تعرفه؟ أضفه</button></div>`}${waExtra}
     </div>
-    ${ownerBox ? '' : pricesHtml(it)}
+    ${ownerBox ? '' : pricesHtml(it) + goodsAsk(it)}
     ${fj ? `<div class="block"><p class="block-title">حملة الفجر في هذا المسجد</p><div style="display:flex;gap:8px">${fj}</div></div>` : ''}
     ${it.d || it.a || map ? `<div class="block"><p class="block-title">العنوان والموقع</p>
       ${(() => { const o = openStatus(it); return o ? `<div class="info-row"><span aria-hidden="true">${o.open ? '🟢' : '🔴'}</span><div class="grow"><b>${esc(o.text)}</b>${o.range ? `<div class="meta"><span>ساعات العمل: ${esc(o.range)}</span></div>` : ''}</div></div>` : ''; })()}
@@ -1337,7 +1342,7 @@ function openItem(id) {
       <button class="qa" type="button" data-act="report">${I('flag')}إبلاغ</button>
       ${adminOn() ? `<a class="qa" href="/admin/#edit/${it.i}">${I('edit')}تعديل (إدارة)</a>` : ''}
     </div>
-    <div class="owner-note">${I('edit')}<span style="flex:1">هل هذا نشاطك؟ حدّث بياناته أو أضف رقماً.</span><button type="button" data-act="report" data-kind="wrong_info">طلب تعديل</button></div>${goodsAsk(it)}`}
+    <div class="owner-note">${I('edit')}<span style="flex:1">هل هذا نشاطك؟ حدّث بياناته أو أضف رقماً.</span><button type="button" data-act="report" data-kind="wrong_info">طلب تعديل</button></div>`}
   </div>`;
   showSheet(`item:${id}`, cat ? `${cat.ic} ${esc(cat.n)}` : 'التفاصيل', body, { label: it.n });
   if (!ownerBox) setTimeout(() => drawNeighbors(id), 60);
