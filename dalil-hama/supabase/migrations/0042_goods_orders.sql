@@ -35,6 +35,7 @@ create or replace function asaar.state(p_shop int)
 returns jsonb language sql stable security definer set search_path = public as $$
   select jsonb_build_object('ok', true, 'name', s.name, 'phone', s.phone, 'rate', s.rate, 'rate_at', s.rate_at,
     'key', s.card_key, 'listing', s.listing_id, 'listing_name', (select l.name from public.listings l where l.id = s.listing_id),
+    'food', coalesce((select l.category_id = 7 from public.listings l where l.id = coalesce(s.listing_id, s.want_id)), false),
     'want', s.want_id, 'want_name', (select l.name from public.listings l where l.id = s.want_id), 'sent_at', s.sent_at, 'refused', s.refused,
     'deliver', s.deliver, 'deliver_note', s.deliver_note, 'sham', s.sham, 'sham_name', s.sham_name,
     'step', s.step, 'cur', s.cur, 'max_items', c.max_items, 'max_links', c.max_links,
@@ -126,7 +127,7 @@ begin
   if mine.listing_id = l.id or (mine.listing_id is null and mine.want_id = l.id) then return asaar.state(mine.id); end if;
   if exists (select 1 from asaar.shops where listing_id = l.id) then return jsonb_build_object('ok', false, 'error', 'taken'); end if;
   md := case when mine.id is not null and mine.listing_id is null then 'use' else 'new' end;
-  if not coalesce(p_go, false) then return jsonb_build_object('ok', true, 'mode', md, 'card', l.name, 'shop', mine.name); end if;
+  if not coalesce(p_go, false) then return jsonb_build_object('ok', true, 'mode', md, 'card', l.name, 'shop', mine.name, 'food', coalesce(l.category_id = 7, false)); end if;
   if md = 'use' then
     update asaar.shops set want_id = l.id, sent_at = null, refused = false where id = mine.id;
     return asaar.state(mine.id);

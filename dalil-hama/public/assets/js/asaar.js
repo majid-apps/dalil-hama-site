@@ -96,6 +96,8 @@ async function showQr(name, token) {
   open('رمز QR', `<img class="qr" alt="رمز QR لأسعار ${esc(name)}" src="${png}"><div class="acts"><a class="b main" download="qr-asaar.png" href="${png}">حفظ الصورة</a><button class="b" type="button" id="qr-print">طباعة</button><button class="b" type="button" data-x>إغلاق</button></div>`);
   $('#qr-print').onclick = () => print(`<img class="qr" alt="" src="${png}">`);
 }
+/** بطاقة مطعم: «قائمة طعامك» بدل «بضاعتك» */
+const goods = (food) => (food ? 'قائمة طعامك' : 'بضاعتك');
 const waShare = (t) => `https://wa.me/?text=${encodeURIComponent(t)}`;
 
 function open(title, html, onSubmit) {
@@ -316,9 +318,9 @@ function owner(tok, S = null) {
   /** حال النشر على بطاقة الدليل لمن جاء من «هل تريد إضافة بضاعتك؟» */
   const wantHtml = () => {
     if (!S.want) return '';
-    const card = `بطاقة «${esc(S.want_name)}»`;
-    if (S.sent_at) return `<div class="note"><b>وصل طلبك إلى إدارة الدليل</b><p>تظهر بضاعتك على ${card} بعد الموافقة، وقد نتصل بك للتأكد. يمكنك متابعة التعديل الآن.</p></div>`;
-    return `<div class="note"><b>${S.refused ? 'لم تُنشر بضاعتك' : 'بضاعتك غير ظاهرة للزبائن بعد'}</b><p>${S.refused ? `لم توافق الإدارة على النشر على ${card}. تواصل معها إن كنت صاحب المحل، أو عدّل وأرسل من جديد.` : `أضف موادك وأسعارها، ثم اضغط «انشر» لتظهر على ${card}.`}</p><div class="acts"><button class="b main" type="button" data-do="send">انتهيت، انشر بضاعتي</button></div></div>`;
+    const card = `بطاقة «${esc(S.want_name)}»`; const w = goods(S.food);
+    if (S.sent_at) return `<div class="note"><b>وصل طلبك إلى إدارة الدليل</b><p>تظهر ${w} على ${card} بعد الموافقة، وقد نتصل بك للتأكد. يمكنك متابعة التعديل الآن.</p></div>`;
+    return `<div class="note"><b>${S.refused ? `لم تُنشر ${w}` : `${w} غير ظاهرة للزبائن بعد`}</b><p>${S.refused ? `لم توافق الإدارة على النشر على ${card}. تواصل معها إن كنت صاحب المحل، أو عدّل وأرسل من جديد.` : `أضف ${S.food ? 'وجباتك' : 'موادك'} وأسعارها، ثم اضغط «انشر» لتظهر على ${card}.`}</p><div class="acts"><button class="b main" type="button" data-do="send">انتهيت، انشر ${S.food ? 'قائمتي' : 'بضاعتي'}</button></div></div>`;
   };
   const draw = () => {
     const y = window.scrollY; const typed = $('#rate') && document.activeElement === $('#rate') ? $('#rate').value : null;
@@ -364,7 +366,7 @@ function owner(tok, S = null) {
   const itemForm = (i) => {
     open(i ? 'تعديل مادة' : 'مادة جديدة', `<label>اسم المادة<input name="name" maxlength="80" required value="${esc(i ? i.name : '')}"></label>
       <div class="pair"><label>السعر<input name="usd" inputmode="decimal" dir="ltr" autocomplete="off" required value="${i ? esc(i.usd == null ? fmtNum(i.lira) : usdOut(i.usd)) : ''}"></label><label>العملة${curSel(i ? (i.usd == null ? 'lira' : 'usd') : lastCur())}</label></div>
-      <p class="mut" id="calc"></p><label>الوحدة أو الوصف (اختياري)<input name="unit" maxlength="30" placeholder="كيلو، علبة 12 قطعة" value="${esc(i ? i.unit : '')}"></label>${errBox}
+      <p class="mut" id="calc"></p><label>الوحدة أو الوصف (اختياري)<input name="unit" maxlength="30" placeholder="${S.food ? 'سندويشة، وجبة لشخصين' : 'كيلو، علبة 12 قطعة'}" value="${esc(i ? i.unit : '')}"></label>${errBox}
       <div class="acts"><button class="b main">حفظ</button>${i ? '' : '<button class="b" value="more">حفظ وإضافة أخرى</button>'}<button class="b" type="button" data-x>إلغاء</button>${i ? '<button class="b bad" type="button" id="del">حذف</button>' : ''}</div>`, async (f, by) => {
       const p = price(f.usd.value, f.cur.value);
       if (!p) { formErr(f, ERR.usd); return; }
@@ -502,10 +504,11 @@ async function fromAsk(id) {
     $('#again').onclick = () => fromAsk(id); return;
   }
   if (r.items) { enter(r); return; }
-  document.title = 'أضف بضاعتك';
-  box.innerHTML = `<form class="card" id="askf"><h1 style="margin-bottom:8px">هل تريد إضافة بضاعتك؟</h1><p style="margin-bottom:14px">لصاحب «${esc(r.card)}». تكتب موادك وأسعارها، ثم تضغط «انشر». بعد موافقة إدارة الدليل يظهر في بطاقتك زر «اطلب بضاعتك»، فيختار الزبون ويُحسب المجموع ويصلك طلبه على واتساب.</p>
+  const w = goods(r.food);
+  document.title = `أضف ${w}`;
+  box.innerHTML = `<form class="card" id="askf"><h1 style="margin-bottom:8px">هل تريد إضافة ${w}؟</h1><p style="margin-bottom:14px">لصاحب «${esc(r.card)}». تكتب ${r.food ? 'وجباتك' : 'موادك'} وأسعارها، ثم تضغط «انشر». بعد موافقة إدارة الدليل يظهر في بطاقتك زر «${r.food ? 'اطلب وجبتك' : 'اطلب بضاعتك'}»، فيختار الزبون ويُحسب المجموع ويصلك طلبه على واتساب.</p>
     ${r.mode === 'use' ? `<p style="margin-bottom:14px">على هذا الجهاز لوحة «${esc(r.shop)}»، وستُستعمل لهذه البطاقة.</p>` : `<label>رقم جوالك (تصله الطلبات)<input name="phone" type="tel" dir="ltr" maxlength="20" autocomplete="tel" required></label>${mine ? '<p style="margin-bottom:14px"><b>على هذا الجهاز لوحة محل آخر ستُستبدل، فاحفظ رابطها أولاً.</b></p>' : ''}`}
-    ${errBox}<div class="acts"><button class="b main">موافق، أضف بضاعتي</button><a class="b" href="/?l=${id}">لا، رجوع</a></div></form>`;
+    ${errBox}<div class="acts"><button class="b main">موافق، أضف ${r.food ? 'قائمتي' : 'بضاعتي'}</button><a class="b" href="/?l=${id}">لا، رجوع</a></div></form>`;
   $('#askf').onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target; const b = $('button', f); b.disabled = true;

@@ -87,6 +87,9 @@ do $$
 declare l1 bigint; l2 bigint; r jsonb; v jsonb; t1 text; t2 text; adm uuid := gen_random_uuid(); sid int; pr jsonb;
 begin
   delete from private.rate_hits;
+  insert into public.categories (id, name, icon) values (7, 'مطاعم', '🍽') on conflict do nothing;
+  insert into public.listings (name, phones, status, category_id) values ('مطعم تجربة', '{0944000021}', 'approved', 7) returning id into l2;
+  perform tt.ok((public.pr_ask(l2)->>'food')::boolean and (public.pr_ask(l2, null, true, '0944000021')->>'food')::boolean, 'بطاقة مطعم');
   insert into public.listings (name, phones, status) values ('بقالية تجربة', '{0944000011}', 'approved') returning id into l1;
   insert into public.listings (name, phones, status) values ('بطاقة مرشحة', '{0944000012}', 'pending') returning id into l2;
   insert into auth.users (id, email) values (adm, 't@example.com'); insert into public.admins (user_id, email, role) values (adm, 't@example.com', 'owner');
