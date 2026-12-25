@@ -470,7 +470,9 @@ export function adKit({ listings, cats, areas, parseMap, day }) {
     if (twin) return { action: 'none', row: twin, changes: ['المنشور نفسه أُضيف من قبل'], hints: [], loc };
     let hits = all.length ? listings.filter((r) => (r.phones || []).some((p) => phones.includes(p))) : [];
     // بلا رقم: الاسم الكامل نفسه في الحي نفسه فقط
-    if (!phones.length && ad.sure) hits = listings.filter((r) => r.status !== 'rejected' && !tagged(r, 'مكرر') && normalize(baseName(r.name)) === normalize(ad.name) && r.area && r.area === loc.area);
+    // أو الاسم نفسه والعنوان نفسه تقريباً (ثلاثة أرباع كلمات الأقصر)، ولو كان الاسم غير مؤكد
+    const sameSpot = (r) => { const x = uniq(wordsOf(r.address)); const y = uniq(wordsOf(ad.address)); const m = Math.min(x.length, y.length); return m >= 3 && x.filter((w) => y.includes(w)).length >= m * 0.75; };
+    if (!phones.length && ad.name) hits = listings.filter((r) => r.status !== 'rejected' && !tagged(r, 'مكرر') && normalize(baseName(r.name)) === normalize(ad.name) && ((ad.sure && r.area && r.area === loc.area) || sameSpot(r)));
     const RANK = { same: 3, merge: 2, fill: 1, other: -4 }; const ST = { approved: 1, pending: 0.6, hidden: 0.2, rejected: 0 };
     const scored = hits.map((r) => { const pl = place(r, { ...ad, address: ad.address && address }, loc); return { r, pl, s: RANK[pl] + sameName(r.name, ad.name) * 3 + (r.phones || []).filter((p) => phones.includes(p)).length + ST[r.status] }; }).sort((a, b) => b.s - a.s || a.r.id - b.r.id);
     const top = scored[0];
@@ -480,7 +482,9 @@ export function adKit({ listings, cats, areas, parseMap, day }) {
     const rawNote = ad.raw.slice(0, 800);
 
     // اسم آخر ونشاط آخر ولا عنوان يجمعهما («عيادة…» و«محل هدايا» بالرقم نفسه): بطاقة مستقلة لا تغيير اسم
-    const alien = top && ad.name && !/^بلا اسم/.test(top.r.name) && top.r.category_id && ad.category_id && top.r.category_id !== ad.category_id && sameName(top.r.name, ad.name) < 0.5
+    // اسم البطاقة القديمة مذكور في نص الإعلان نفسه: هي المقصودة ولو قُرئ للإعلان اسم أو تصنيف آخر
+    const quoted = top && (() => { const w = uniq(wordsOf(baseName(top.r.name))); const t = new Set(wordsOf(ad.raw)); return w.length >= 2 && w.filter((x) => t.has(x)).length >= w.length * 0.6; })();
+    const alien = top && !quoted && ad.name && !/^بلا اسم/.test(top.r.name) && top.r.category_id && ad.category_id && top.r.category_id !== ad.category_id && sameName(top.r.name, ad.name) < 0.5
       && (top.pl === 'fill' || !ad.address) && !(top.r.tags || []).some((t) => normalize(t) === normalize(ad.name));
     if (top && top.pl !== 'other' && !(alien && ad.sure)) return update(top.r, top.pl);
 
