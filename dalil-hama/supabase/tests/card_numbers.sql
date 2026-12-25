@@ -59,7 +59,7 @@ select tt.ok((select count(*) from tt.c join public.listings l using (id) where 
 insert into public.listings (id, name, category_id) values (555, 'رقم صريح', 4);
 select tt.ok(exists (select 1 from public.listings where id = 555), 'الرقم الصريح يبقى (استيراد وتحديث)');
 set local role anon;
-select tt.ok(public.cards_moved(array[7, 6, 1011410]) = '{"7": 2, "6": 3, "1011410": 4}', 'الزائر: القديم ← الجديد');
+select tt.ok(public.cards_moved(array[7, 6, 1011280, 1011410, 1011243]) = '{"7": 2, "6": 3, "1011280": 4, "1011410": 5, "1011243": 6}', 'الزائر: القديم ← الجديد');
 select length(public.sync(now() - interval '1 minute')::text) as delta_bytes;
 reset role;
 select 'ALL CARD NUMBER TESTS PASSED' as result;
