@@ -759,7 +759,7 @@ $(security_headers '	')
 	}
 	header @versioned Cache-Control "public, max-age=31536000, immutable"
 	@revalidate {
-		path / /index.html /admin/ /admin/index.html /privacy/ /privacy/index.html /r/ /r/index.html /lajna/ /lajna/index.html /asaar/ /asaar/index.html /mawaed/ /mawaed/index.html /tahalil/ /tahalil/index.html /dawa/ /dawa/index.html /dorak/ /dorak/index.html /qita/ /qita/index.html /sw.js /manifest.webmanifest /release.txt /robots.txt /sitemap.xml *.js *.css
+		path / /index.html /admin/ /admin/index.html /privacy/ /privacy/index.html /r/ /r/index.html /lajna/ /lajna/index.html /asaar/ /asaar/index.html /mawaed/ /mawaed/index.html /tahalil/ /tahalil/index.html /dawa/ /dawa/index.html /dorak/ /dorak/index.html /qita/ /qita/index.html /islah/ /islah/index.html /sw.js /manifest.webmanifest /release.txt /robots.txt /sitemap.xml *.js *.css
 		not {
 			path *.js *.css
 			query v=*

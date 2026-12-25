@@ -3109,6 +3109,7 @@ const SITE_FILES = [
   'dawa/index.html', 'dawa/dawa.js',
   'dorak/index.html', 'dorak/dorak.js', 'dorak/catalog.js',
   'qita/index.html', 'qita/qita.js', 'qita/catalog.js',
+  'islah/index.html', 'islah/islah.js', 'islah/catalog.js',
   'assets/js/neighbors.js',
   'assets/js/specialty.js',
   'assets/js/ocr-digits.js',
@@ -3298,7 +3299,7 @@ function viewIO(el) {
   csvImportPanel($('#imp-host'), { onDone: () => viewIO(el) });
 }
 
-/** ترقيم البطاقات حسب المجال (0049): معاينة من القاعدة، ثم التنفيذ. بعد المرة الأولى يرقّم ما بقي برقم مؤقت فوق المليون وحده */
+/** ترقيم البطاقات حسب المجال (0050): معاينة من القاعدة، ثم التنفيذ. بعد المرة الأولى يرقّم ما بقي برقم مؤقت فوق المليون وحده */
 async function numbersPanel(host) {
   let d;
   try { d = await rpc('admin_card_numbers'); } catch (err) {

@@ -220,7 +220,7 @@ async function loadData() {
   }
 }
 
-/** بعد ترقيم البطاقات (0049): ما حُفظ على هذا الجهاز بالأرقام القديمة يُنقل مرة واحدة، والرابط القديم يفتح بطاقته برقمها الجديد */
+/** بعد ترقيم البطاقات (0050): ما حُفظ على هذا الجهاز بالأرقام القديمة يُنقل مرة واحدة، والرابط القديم يفتح بطاقته برقمها الجديد */
 const REV_KEY = 'dh:card-rev';
 async function cardsMoved() {
   const rev = state.settings.card_rev;
@@ -776,7 +776,7 @@ function renderList(p, mode) {
   } else if (sort === 'new') {
     list = [...list].sort((a, b) => b.i - a.i);
   } else if (!p.q && (mode === 'search' || rural)) {
-    // الأرقام 1–19 الخاصة أولاً بترتيبها (بعد ترقيم البطاقات، 0049)، ثم الأبرز كالمعتاد
+    // الأرقام 1–19 الخاصة أولاً بترتيبها (بعد ترقيم البطاقات، 0050)، ثم الأبرز كالمعتاد
     const at = (it) => (state.settings.card_rev && it.i < 20 ? it.i : 20);
     list = [...list].sort((a, b) => at(a) - at(b) || (b.f || 0) - (a.f || 0) || (b.k || 0) - (a.k || 0) || (b.p ? 1 : 0) - (a.p ? 1 : 0) || a.n.localeCompare(b.n, 'ar'));
   }
