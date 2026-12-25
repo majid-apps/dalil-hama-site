@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>اطلب خدمتك</title>
+<meta name="description" content="أجب عن أسئلة قصيرة وأرسل طلبك إلى صاحب الخدمة على واتساب.">
+<meta property="og:title" content="اطلب خدمتك">
+<meta property="og:description" content="أجب عن أسئلة قصيرة وأرسل طلبك إلى صاحب الخدمة.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a3a35">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/css/app.css?v=37">
+<style>
+  body { padding-bottom: 0; }
+  .sv { max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 14px calc(90px + env(safe-area-inset-bottom)); }
+  .sv h1 { font-family: var(--font-display); font-size: 25px; line-height: 1.4; margin: 0; overflow-wrap: anywhere; }
+  .sv h2 { font-size: 17px; margin: 0; }
+  .sv p { margin: 0; }
+  .sv .mut { color: var(--muted); font-size: 14px; }
+  .sv .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 2px 14px; }
+  .sv .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; box-shadow: var(--shadow-1); }
+  .sv .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .sv label { display: block; font-size: 14px; font-weight: 700; margin-bottom: 12px; }
+  .sv input, .sv select, .sv textarea { width: 100%; margin-top: 5px; min-height: 48px; padding: 10px 14px; font-size: 16px; font-weight: 400; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); }
+  .sv input:focus, .sv select:focus, .sv textarea:focus { outline: 2px solid var(--brand); outline-offset: 0; }
+  .sv .b { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 0 16px; border: 0; border-radius: 14px; font-weight: 700; background: var(--brand-soft); color: var(--brand); text-decoration: none; }
+  .sv .b.main { background: var(--brand); color: var(--brand-ink); }
+  .sv .b.wa { background: var(--wa-soft); color: var(--wa-ink); }
+  .sv .b.bad { background: var(--danger-soft); color: var(--danger); }
+  .sv .b.sm { min-height: 42px; padding: 0 12px; font-size: 14px; }
+  .sv .b.full { width: 100%; }
+  .sv .b:disabled { opacity: .5; }
+  .sv .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .sv [hidden] { display: none !important; }
+  .sv h3 { font-size: 15px; margin: 16px 0 4px; }
+  .sv label.opt { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0; padding: 4px 0; font-size: 16px; font-weight: 400; }
+  .sv label.opt input { flex: none; width: 22px; height: 22px; min-height: 0; margin: 0; accent-color: var(--brand); }
+  .sv label.opt small { display: block; color: var(--muted); font-size: 13px; }
+  .sv .note p { margin: 4px 0 8px; }
+  .sv .note { background: var(--gold-soft); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; font-size: 15px; }
+  .sv .note .acts { margin-top: 10px; }
+  .sv .err { color: var(--danger); font-size: 14px; font-weight: 700; }
+  .sv .err:empty { display: none; }
+  .sv details summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+  .sv details[open] summary { margin-bottom: 12px; }
+  .sv dialog { width: min(520px, calc(100vw - 24px)); border: 0; border-radius: 20px; padding: 18px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-3); }
+  .sv dialog::backdrop { background: rgba(5,25,22,.5); }
+  .sv dialog h2 { margin-bottom: 12px; }
+  .sv dialog p { margin-bottom: 14px; }
+  .sv .say { position: fixed; inset-inline: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); margin: 0 auto; width: fit-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: 14px; background: var(--ink); color: var(--bg); font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .sv .say.on { opacity: 1; }
+  .sv .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 0; border-top: 1px solid var(--line); }
+  .sv .row:first-of-type { border-top: 0; }
+  .sv .row b small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
+  .sv .stack > * + * { margin-top: 10px; }
+  .sv .hit { margin-top: 8px; padding: 8px 12px; border-radius: 12px; background: var(--gold-soft); font-size: 14px; }
+  .sv .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+  .sv .med { border-top: 1px solid var(--line); padding-top: 14px; }
+  .sv .med:first-child { border-top: 0; padding-top: 0; }
+  .sv select { padding-inline: 10px; }
+  .sv .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .sv .chips .b { max-width: 100%; overflow-wrap: anywhere; text-align: start; }
+  .sv .list { margin: 8px 0 0; padding: 0; list-style: none; }
+  .sv .list li { padding: 8px 0; border-top: 1px solid var(--line); }
+  .sv .seg { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 8px 0 10px; }
+  .sv .seg.s3 { grid-template-columns: repeat(3, 1fr); }
+  .sv .seg label { margin: 0; }
+  .sv .seg input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; padding: 0; }
+  .sv .seg span { display: flex; align-items: center; justify-content: center; min-height: 46px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); font-size: 15px; }
+  .sv .seg input:checked + span { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); font-weight: 700; }
+  .sv .seg input:focus-visible + span { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .sv .job { border-top: 1px solid var(--line); padding: 14px 0; }
+  .sv .job:first-child { border-top: 0; }
+  .sv .job b { font-size: 17px; overflow-wrap: anywhere; }
+  .sv .job p { overflow-wrap: anywhere; }
+  .sv .job .acts { margin-top: 10px; }
+  .sv .st { display: inline-block; margin: 4px 0; padding: 3px 12px; border-radius: 99px; background: var(--brand-soft); color: var(--brand); font-size: 14px; font-weight: 700; }
+  .sv .st.wait { background: var(--gold-soft); color: var(--ink); }
+  .sv .st.no { background: var(--danger-soft); color: var(--danger); }
+  .sv .big { font-family: var(--font-display); font-size: 26px; line-height: 1.5; font-weight: 700; color: var(--brand); }
+  .sv .big.no { color: var(--danger); }
+  .sv .kv { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); }
+  .sv .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+  .sv .tabs .b { padding: 0 6px; font-size: 14px; }
+  .sv .tabs .b[aria-pressed=true] { background: var(--brand); color: var(--brand-ink); }
+  .sv textarea { min-height: 88px; resize: vertical; font-family: inherit; }
+  .sv .item { border-top: 1px solid var(--line); padding: 14px 0 6px; }
+  .sv .item:first-child { border-top: 0; }
+  .sv .out { display: block; padding: 12px 0; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+  .sv .out small { display: block; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main class="sv"><div id="box"><p class="mut">جارٍ التحميل…</p></div><dialog id="dlg"></dialog><div class="say" id="say" role="status" aria-live="polite"></div></main>
+<script type="module" src="/khidma/khidma.js?v=2"></script>
+</body>
+</html>
