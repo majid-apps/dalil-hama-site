@@ -23,6 +23,7 @@ begin
   insert into public.listings (name, category_id, phones, status) values ('معلم تجربة', 25, '{0944000006}', 'approved') returning id into l6;
   insert into public.listings (name, category_id, phones, status) values ('مغسل تجربة وغيار زيت', 22, '{0944000007}', 'approved') returning id into l7;
   perform tt.err(public.fx_ask(l4), 'gone', 'معرض سيارات'); perform tt.err(public.fx_ask(l7), 'gone', 'مغسل');
+  perform tt.ok(islah.fits(22, 'تجربة للراديتيرات') and islah.fits(23, 'تجربة تجليس سيارات') and not islah.fits(23, 'كراج تومين'), 'ورشات بأسمائها');
   perform tt.ok(public.fx_ask(l1)->>'kind' = 'car' and public.fx_ask(l5)->>'kind' = 'dev' and public.fx_ask(l6)->>'kind' = 'home', 'النوع من البطاقة');
   perform tt.ok(public.fx_ask(l1)->>'mode' = 'new' and not exists (select 1 from islah.desks), 'السؤال وحده لا ينشئ شيئاً');
   perform tt.err(public.fx_ask(l1, null, '0132222222', '', false, true), 'mobile', 'الأرضي مرفوض');
