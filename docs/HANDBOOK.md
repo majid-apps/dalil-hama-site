@@ -36,7 +36,7 @@ dalil-hama-site/
     │   ├── admin/                ← لوحة الإدارة + manifest تطبيق «إدارة الدليل»
     │   ├── privacy/              ← سياسة الخصوصية
     │   ├── r/                    ← صفحة صاحب الرقم من رابط رسالة الموافقة (/r/#رمز)
-    │   ├── fajr/ tasbih/ asaar/ lajna/ mawaed/ dawa/ tahalil/ dorak/ qita/ islah/ khidma/ hajz/ wafir/ sham/ sayara/ nadi/ ← البرامج المستقلة، كل واحد في مجلده (docs/PROGRAMS.md)
+    │   ├── fajr/ tasbih/ asaar/ lajna/ mawaed/ dawa/ tahalil/ dorak/ qita/ islah/ khidma/ hajz/ wafir/ sham/ sayara/ nadi/ nova/ ← البرامج المستقلة، كل واحد في مجلده (docs/PROGRAMS.md)
     │   ├── assets/js/            ← app.js (العام) · neighbors.js (جيرانه) · programs.js (سجل البرامج) · admin.js (الإدارة) · owner.js (صفحة /r/) · core.js · search.js · theme.js · config.js
     │   ├── assets/css/           ← app.css · admin.css
     │   ├── assets/vendor/leaflet/← مكتبة الخريطة 1.9.4 (الملفات الرسمية من npm، ترخيص BSD-2 في LICENSE)
@@ -333,7 +333,7 @@ sudo dalil-hama-site status
 ## 10) سجل الإصدارات (الأحدث أولاً)
 | الإصدار | التاريخ | المحتوى |
 |---|---|---|
-| v1.51.0 | 25/12/2026 | فصل المطاعم: «مطاعم مع خدمة» (7) و«مطاعم سفري» (114)، ونقل ما يدل اسمه عليه، وزر سريع له؛ `app.js?v=107`، `admin.js?v=135`، `asaar/site.js?v=2`، `dh-v205`، 0063 ثم `install-db` |
+| v1.51.0 | 25/12/2026 | فصل المطاعم: «مطاعم مع خدمة» (7) و«مطاعم سفري» (114)، ونقل ما يدل اسمه عليه، وزر سريع له؛ `app.js?v=107`، `admin.js?v=135`، `asaar/site.js?v=2`، `dh-v205`، دعوة «نوفا» على «مطاعم مع خدمة» و«اطلب وجبتك» على «مطاعم سفري»؛ 0063–0064 ثم `install-db` |
 | v1.50.3 | 25/12/2026 | «إضافة من إعلان»: كشف البطاقة الموجودة بالاسم والعنوان، وباسمها المذكور في النص (القسم 7-م)، وخانة «للعناوين فقط»؛ `ad.js?v=5`، `ocr.js?v=5`، `admin.js?v=134`، `admin.css?v=22`، `dh-v204`، بلا migration |
 | v1.50.2 | 25/12/2026 | ورشات السيارات ومغاسلها الباقية بلا زر: كلمات أسماء جديدة في «إصلاح» و«دورك»، ومغسل «سيارات ومواصلات» نوعه مغسل (0062، ثم `install-db`) |
 | v1.50.1 | 25/12/2026 | دعوة «اعرض سياراتك للبيع» لمن اسمه يدل على بيع السيارات وحده (0061، ثم `install-db`) |

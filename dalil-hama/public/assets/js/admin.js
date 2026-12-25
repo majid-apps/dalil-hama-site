@@ -3150,6 +3150,7 @@ const SITE_FILES = [
   'sham/index.html', 'sham/sham.js',
   'sayara/index.html', 'sayara/sayara.js',
   'nadi/index.html', 'nadi/nadi.js',
+  'nova/index.html', 'nova/nova.js',
   'assets/js/neighbors.js',
   'assets/js/specialty.js',
   'assets/js/ocr-digits.js',
