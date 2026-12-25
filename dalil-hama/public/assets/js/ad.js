@@ -462,7 +462,7 @@ export function adKit({ listings, cats, areas, parseMap, day }) {
     const address = fullAddress(ad, loc.area);
     // بلا رقم ولا اسم وفيه عنوان: يُضاف باسم نشاطه، فالعنوان نفسه يفيد الربط (قول مجيد 25/12)
     const known = ad.name || ad.category_id;   // عنوان وحده بلا نشاط ولا اسم ليس بطاقة
-    if (!all.length && !(known && (ad.address || ad.map_url || ad.pin))) return { action: 'bad', why: ad.name ? 'لم أجد رقماً ولا عنواناً في النص.' : 'لم أجد اسماً ولا رقماً في النص.' };
+    if (!all.length && !(known && (ad.address || ad.map_url || ad.pin))) return { action: 'bad', loc, address, why: ad.name ? 'لم أجد رقماً ولا عنواناً في النص.' : 'لم أجد اسماً ولا رقماً في النص.' };
 
     // المنشور نفسه لُصق من قبل (بلا رقم يُعرف به): لا بطاقة ثانية
     const squash = (t) => String(t || '').replace(/\s+/g, '');
