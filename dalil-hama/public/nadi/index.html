@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>اشترك بالنادي</title>
+<meta name="description" content="اشتراكات النوادي والمسابح في حماة ومواعيدها.">
+<meta property="og:title" content="اشترك بالنادي">
+<meta property="og:description" content="اشتراكات النوادي والمسابح في حماة ومواعيدها.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a3a35">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/css/app.css?v=37">
+<style>
+  body { padding-bottom: 0; }
+  .pg { max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 14px calc(90px + env(safe-area-inset-bottom)); }
+  .pg h1 { font-family: var(--font-display); font-size: 25px; line-height: 1.4; margin: 0; overflow-wrap: anywhere; }
+  .pg h2 { font-size: 17px; margin: 0; }
+  .pg p { margin: 0; }
+  .pg .mut { color: var(--muted); font-size: 14px; }
+  .pg .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 2px 14px; }
+  .pg .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; box-shadow: var(--shadow-1); }
+  .pg .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .pg label { display: block; font-size: 14px; font-weight: 700; margin-bottom: 12px; }
+  .pg input, .pg select, .pg textarea { width: 100%; margin-top: 5px; min-height: 48px; padding: 10px 14px; font-size: 16px; font-weight: 400; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); }
+  .pg input:focus, .pg select:focus, .pg textarea:focus { outline: 2px solid var(--brand); outline-offset: 0; }
+  .pg .b { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 0 16px; border: 0; border-radius: 14px; font-weight: 700; background: var(--brand-soft); color: var(--brand); text-decoration: none; }
+  .pg .b.main { background: var(--brand); color: var(--brand-ink); }
+  .pg .b.wa { background: var(--wa-soft); color: var(--wa-ink); }
+  .pg .b.bad { background: var(--danger-soft); color: var(--danger); }
+  .pg .b.sm { min-height: 42px; padding: 0 12px; font-size: 14px; }
+  .pg .b.full { width: 100%; }
+  .pg .b:disabled { opacity: .5; }
+  .pg .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pg [hidden] { display: none !important; }
+  .pg h3 { font-size: 15px; margin: 16px 0 4px; }
+  .pg label.opt { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0; padding: 4px 0; font-size: 16px; font-weight: 400; }
+  .pg label.opt input { flex: none; width: 22px; height: 22px; min-height: 0; margin: 0; accent-color: var(--brand); }
+  .pg label.opt small { display: block; color: var(--muted); font-size: 13px; }
+  .pg .note p { margin: 4px 0 8px; }
+  .pg .note { background: var(--gold-soft); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; font-size: 15px; }
+  .pg .note .acts { margin-top: 10px; }
+  .pg .err { color: var(--danger); font-size: 14px; font-weight: 700; }
+  .pg .err:empty { display: none; }
+  .pg details summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+  .pg details[open] summary { margin-bottom: 12px; }
+  .pg dialog { width: min(520px, calc(100vw - 24px)); border: 0; border-radius: 20px; padding: 18px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-3); }
+  .pg dialog::backdrop { background: rgba(5,25,22,.5); }
+  .pg dialog h2 { margin-bottom: 12px; }
+  .pg dialog p { margin-bottom: 14px; }
+  .pg .say { position: fixed; inset-inline: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); margin: 0 auto; width: fit-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: 14px; background: var(--ink); color: var(--bg); font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .pg .say.on { opacity: 1; }
+  .pg .stack > * + * { margin-top: 10px; }
+  .pg .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+  .pg select { padding-inline: 10px; }
+  .pg .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .pg .chips .b { max-width: 100%; overflow-wrap: anywhere; text-align: start; }
+  .pg .job { border-top: 1px solid var(--line); padding: 14px 0; }
+  .pg .job:first-child { border-top: 0; }
+  .pg .job b { font-size: 17px; overflow-wrap: anywhere; }
+  .pg .job p { overflow-wrap: anywhere; }
+  .pg .job .acts { margin-top: 10px; }
+  .pg .plan { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--line); padding: 10px 0; }
+  .pg .plan:first-of-type { border-top: 0; }
+  .pg .plan b { overflow-wrap: anywhere; }
+  .pg .st { display: inline-block; width: fit-content; margin: 4px 0; padding: 3px 12px; border-radius: 99px; background: var(--brand-soft); color: var(--brand); font-size: 14px; font-weight: 700; }
+  .pg .st.wait { background: var(--gold-soft); color: var(--ink); }
+  .pg .st.no { background: var(--danger-soft); color: var(--danger); }
+  .pg .big { font-size: 52px; font-weight: 800; line-height: 1.2; color: var(--brand); text-align: center; }
+  .pg .mid { text-align: center; }
+  .pg .two input, .pg .two select { min-width: 0; }
+  .pg textarea { min-height: 88px; resize: vertical; font-family: inherit; }
+  .pg .pl { border: 1px solid var(--line-2); border-radius: 14px; padding: 10px; margin-bottom: 10px; }
+  .pg .hit { outline: 2px solid var(--brand); border-radius: 14px; margin-inline: -8px; padding-inline: 8px; }
+</style>
+</head>
+<body>
+<main class="pg"><div id="box"><p class="mut">جارٍ التحميل…</p></div><dialog id="dlg"></dialog><div class="say" id="say" role="status" aria-live="polite"></div></main>
+<script type="module" src="/nadi/nadi.js?v=1"></script>
+</body>
+</html>
