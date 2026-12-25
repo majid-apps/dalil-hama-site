@@ -1,4 +1,4 @@
--- اختبار «اطلب خدمتك» (0050) على قاعدة تجريبية محلية فقط. كل شيء داخل معاملة تُلغى، ويطبع «ALL KHIDMA TESTS PASSED» إن نجح.
+-- اختبار «اطلب خدمتك» (0051) على قاعدة تجريبية محلية فقط. كل شيء داخل معاملة تُلغى، ويطبع «ALL KHIDMA TESTS PASSED» إن نجح.
 \set ON_ERROR_STOP 1
 set client_min_messages = notice;
 begin;

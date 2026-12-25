@@ -3300,6 +3300,35 @@ function viewIO(el) {
   csvImportPanel($('#imp-host'), { onDone: () => viewIO(el) });
 }
 
+/** ترقيم البطاقات حسب المجال (0050): معاينة من القاعدة، ثم التنفيذ. بعد المرة الأولى يرقّم ما بقي برقم مؤقت فوق المليون وحده */
+async function numbersPanel(host) {
+  let d;
+  try { d = await rpc('admin_card_numbers'); } catch (err) {
+    if (host.isConnected) host.innerHTML = `<p class="muted">${err.status === 404 ? 'يحتاج تحديث قاعدة البيانات (install-db).' : esc(errMsg(err))}</p>`;
+    return;
+  }
+  if (!host.isConnected) return;
+  const n = (v) => `<td style="padding:6px 4px">${fmtNum(v)}</td>`;
+  host.innerHTML = `<p class="muted" style="margin:0 0 8px">${d.first ? 'هكذا ستتوزع البطاقات. لا يتغير شيء قبل أن تضغط «نفّذ الترقيم».' : d.cards ? `${fmtNum(d.cards)} بطاقة ما زال رقمها مؤقتاً (فوق المليون).` : 'كل البطاقات مرقّمة، والجديدة تأخذ رقمها وحدها.'}</p>
+    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px;text-align:start"><thead><tr>${['المجموعة', 'منشور', 'مرشح', 'يبقى فارغاً'].map((t) => `<th style="padding:6px 4px;text-align:start">${t}</th>`).join('')}</tr></thead>
+    <tbody>${d.groups.map((g) => `<tr style="border-top:1px solid var(--line)"><td style="padding:6px 4px"><b>${esc(g.title)}</b><br><small class="muted"><bdi dir="ltr">${g.lo} – ${g.hi}</bdi></small></td>${d.first ? n(g.approved) + n(g.pending) : `<td colspan="2" style="padding:6px 4px">${fmtNum(g.used)}${g.approved + g.pending ? ` + ${fmtNum(g.approved + g.pending)}` : ''}</td>`}${n(g.free)}</tr>`).join('')}</tbody></table></div>
+    ${d.full ? `<div class="warnbox mt">لا تتسع: ${esc(d.full)}</div>` : ''}
+    ${d.cards && !d.full ? `<button class="btn btn-primary mt" type="button" id="num-go">${d.first ? 'نفّذ الترقيم' : 'أعطها أرقامها'}</button>` : ''}`;
+  const go = $('#num-go', host);
+  if (go) go.onclick = async () => {
+    if (!(await confirmBox(d.first ? 'تغيير أرقام كل البطاقات الآن؟ يُنفّذ مرة واحدة، ولا رجوع عنه إلا بنسخة احتياطية.' : 'إعطاء هذه البطاقات أرقامها الدائمة؟', { ok: 'نفّذ' }))) return;
+    go.disabled = true; go.textContent = 'جارٍ الترقيم…';
+    try {
+      const r = await rpc('admin_card_numbers', { p_apply: true });
+      if (!r.applied) throw new Error(r.full ? `لا تتسع: ${r.full}` : 'لم يُنفّذ');
+      toast(`رُقّمت ${fmtNum(r.cards)} بطاقة ✓`);
+      await loadAll().catch(() => toast('تم الترقيم، وتعذّر تحديث الشاشة: أعد فتح الإدارة', true));
+      renderNavCounts();
+      if (host.isConnected) numbersPanel(host);
+    } catch (err) { toast(errMsg(err), true); go.disabled = false; go.textContent = 'أعد المحاولة'; }
+  };
+}
+
 /** صف CSV ← حقول بطاقة. يُقرأ ما له عمود في الملف وحده: ملف ناقص الأعمدة لا يمحو بيانات البطاقات التي يحدّثها */
 function csvCard(r, catByName) {
   const o = { name: (r['الاسم'] || '').replace(/\s+/g, ' ').trim() };
@@ -3442,6 +3471,7 @@ function viewSettings(el) {
         <div class="field"><span>الصيدليات المناوبة</span><div id="duty-chosen"></div>
           <input class="input" id="duty-q" placeholder="ابحث باسم الصيدلية أو رقمها لإضافتها" autocomplete="off"><div id="duty-res"></div></div>
         <div class="toolbar"><button class="btn btn-primary">حفظ</button><button class="btn btn-ghost" type="button" id="duty-off">إيقاف العرض</button></div></form></div>
+    <div class="panel"><h2>${I('list')}ترقيم البطاقات</h2><div id="s-num"><p class="muted">جارٍ الحساب…</p></div></div>
     <div class="panel"><h2>${I('flag')}«الرقم خطأ» من رسالة الزائر</h2>
       <form class="form" id="s-flag">
         <p class="muted" style="margin:0">من يصله واتساب من الدليل بالخطأ يضغط «الرقم خطأ»: يصلك بلاغ فوراً في «البلاغات». عند التفعيل يُخفى الرقم عن الزوار مؤقتاً (حتى 7 أيام) ولو كان رقم البطاقة الوحيد، إلى أن تحذفه أو تؤكده. ولا يُخفى رقم أكّدتَ صحته خلال 30 يوماً.</p>
@@ -3471,6 +3501,7 @@ function viewSettings(el) {
       toast('تم الحفظ ✓ — يظهر للزوار خلال دقائق');
     } catch (err) { toast(errMsg(err), true); }
   };
+  numbersPanel($('#s-num'));
   $('#s-flag').onsubmit = (e) => { e.preventDefault(); saveSetting('flag', { hold: new FormData(e.target).has('hold') }); };
   $('#s-an').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); saveSetting('announcement', { active: fd.has('active'), text: fd.get('text').trim(), link: fd.get('link').trim() }); };
   // اسم مستخدم من «@name» أو رابط (x.com/name · t.me/name) ← name

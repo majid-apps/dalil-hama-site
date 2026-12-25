@@ -1,4 +1,4 @@
-// «اطلب خدمتك» (v1.44.0، migration 0050): برنامج مستقل للعقارات والسفر والتوصيل والنقل والمدرسين والبرمجة والإنترنت، قواعد فصله في docs/PROGRAMS.md.
+// «اطلب خدمتك» (v1.45.0، migration 0051): برنامج مستقل للعقارات والسفر والتوصيل والنقل والمدرسين والبرمجة والإنترنت، قواعد فصله في docs/PROGRAMS.md.
 //   /khidma/#رمز      الزبون: أسئلة قصيرة حسب المهنة (catalog.js) تصل على واتساب
 //   /khidma/#r=…      صاحب العمل: جواب سريع من رابط داخل رسالة الزبون. ما بعد # لا يصل إلى أي خادم
 //   /khidma/          لوحة صاحب العمل المحفوظة على هذا الجهاز ودفتر طلباته، أو طلبات الزبون
@@ -19,6 +19,7 @@ const KEPT = 'dh:khidma-kept';
 const MY = 'dh:khidma-my';          // طلبات الزبون على جهازه
 const ME = 'dh:khidma-me';          // اسمه ورقمه
 const BOOK = 'dh:khidma-book';      // دفتر طلبات صاحب العمل على جهازه وحده
+const KEYS = 'dh:khidma-keys';      // {رمز صفحة البطاقة: رمز اللوحة}. الدفتر والجواب به لا برقم البطاقة، فالرقم قد يتغير (0050)
 const DRAFT = 'dh:khidma-draft';    // ما كتبه ولم يرسله، أو ما نقله إلى غيره
 const ERR = {
   rate: 'محاولات كثيرة خلال وقت قصير. حاول لاحقاً، أو اتصل به.',
@@ -125,13 +126,13 @@ const picOk = (kind, v) => { const K = kindOf(kind); return !!K.pic && K.picOn(v
 
 const pack = (o) => { let s = ''; new TextEncoder().encode(JSON.stringify(o)).forEach((b) => { s += String.fromCharCode(b); }); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 /** لا يُرسل من الإجابات إلا ما يخص الطلب: الرابط أقصر */
-const packReq = (kind, v, { id, name, phone, shop, card, pic }) => pack([kind, id, name, phone, shop, card, pic ? 1 : 0, Object.fromEntries(kindOf(kind).f.filter((q) => shown(q, v) && v[q.k] && v[q.k] !== q.skip).map((q) => [q.k, v[q.k]]))]);
+const packReq = (kind, v, { id, name, phone, shop, key, pic }) => pack([kind, id, name, phone, shop, key, pic ? 1 : 0, Object.fromEntries(kindOf(kind).f.filter((q) => shown(q, v) && v[q.k] && v[q.k] !== q.skip).map((q) => [q.k, v[q.k]]))]);
 /** ما في الرابط كتبه غيرنا: يُقبل بشكله فقط، ويُهرَّب عند العرض */
 function unpack(t) {
   try {
-    const [kind, id, name, phone, shop, card, pic, v] = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));
+    const [kind, id, name, phone, shop, key, pic, v] = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));
     if (!Object.hasOwn(KINDS, kind) || !/^\+?\d{9,15}$/.test(phone) || !/^[a-z0-9]{6,20}$/.test(id)) return null;
-    return { kind, id, name: clean(name, 60), phone, shop: clean(shop, 120), card: Number(card) || 0, pic: !!pic, v: tidy(kind, v) };
+    return { kind, id, name: clean(name, 60), phone, shop: clean(shop, 120), key: /^[\w-]{22}$/.test(key) ? key : '', pic: !!pic, v: tidy(kind, v) };
   } catch { return null; }
 }
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -202,7 +203,7 @@ function customer(key) {
     if (!s.live) { err.textContent = ERR.not_yet; return; }
     store.set(ME, { name, phone });
     const text = [`السلام عليكم، ${K.start}`, ...lines(s.kind, v).map(lineText), pic ? `${K.pic}، أرسلها بعد هذه الرسالة.` : '', `الاسم: ${name}`, `الهاتف: ${phone}`].filter(Boolean).join('\n');
-    goWa(s.phone, `${text}\n\nمن دليل حماة. لصاحب العمل، جواب سريع بضغطات:\n${location.origin}/khidma/#r=${packReq(s.kind, v, { id, name, phone, shop: s.name, card: s.card, pic })}`);
+    goWa(s.phone, `${text}\n\nمن دليل حماة. لصاحب العمل، جواب سريع بضغطات:\n${location.origin}/khidma/#r=${packReq(s.kind, v, { id, name, phone, shop: s.name, key, pic })}`);
     call('sv_count', { p_key: key }, { keepalive: true });
     store.set(MY, [{ id, at: Date.now(), key, shop: s.name, to: s.phone, kind: s.kind, v, pic }, ...myList()].slice(0, 20)); store.del(DRAFT); draw(); window.scrollTo(0, 0);
   };
@@ -215,7 +216,7 @@ function customer(key) {
 
 // ─────────────── الدفتر: على جهاز صاحب العمل وحده ───────────────
 
-/** [{id، s البطاقة، kind، v الإجابات، n الاسم، p الرقم، st: new|deal|done، at، note}] */
+/** [{id، s رمز صفحة البطاقة، kind، v الإجابات، n الاسم، p الرقم، st: new|deal|done، at، note}] */
 const book = () => (Array.isArray(store.get(BOOK)) ? store.get(BOOK).filter((x) => x && Object.hasOwn(KINDS, x.kind)) : []);
 /** يحفظ أو يحدّث. عند الامتلاء يخرج أقدم المنتهية أولاً. يعيد false إن رفض المتصفح الحفظ */
 function keep(x) {
@@ -231,7 +232,7 @@ const FULL = 'لم يُحفظ. ذاكرة المتصفح ممتلئة أو ال�
 function reply(t) {
   stop = () => {}; const o = unpack(t); document.title = 'جواب سريع';
   if (!o) { failBox('هذا الرابط غير مكتمل', 'افتحه من رسالة الزبون نفسها، أو أجبه على واتساب مباشرة.'); return; }
-  const K = kindOf(o.kind); const yes = K.yes(o.v); const mine = Object.hasOwn(desks(), String(o.card)); const had = () => book().some((b) => b.id === o.id && b.s === o.card);
+  const K = kindOf(o.kind); const yes = K.yes(o.v); const mine = Object.hasOwn(keys(), o.key); const had = () => book().some((b) => b.id === o.id && b.s === o.key);
   box.innerHTML = `<div class="head"><div><h1>طلب ${esc(o.name || 'زبون')}</h1><p class="mut">${esc(o.shop)}</p></div><a class="b sm" href="${telHref(o.phone)}">اتصال</a></div>
     <form class="card"><h2>${esc(sum(o.kind, o.v))}</h2>${listHtml(o.kind, o.v)}${o.pic ? '<p class="mut">معه صور يرسلها في المحادثة.</p>' : ''}
       <div class="seg" style="margin-top:14px"><label style="grid-column:1/-1"><input type="radio" name="w" value="y"><span>${yes}</span></label><label><input type="radio" name="w" value="q"><span>أحتاج تفاصيل</span></label><label><input type="radio" name="w" value="x"><span>أعتذر</span></label></div>
@@ -244,13 +245,13 @@ function reply(t) {
       <p class="err" role="alert"></p><button class="b main full">أرسل الجواب على واتساب</button>
       ${mine ? '<button class="b full" type="button" id="book" style="margin-top:10px"></button><p class="mut" style="margin-top:12px">الدفتر على هذا الجهاز وحده.</p>' : '<p class="mut" style="margin-top:12px">لا يُحفظ شيء من هذه الصفحة.</p>'}</form>`;
   const word = () => { if (mine) $('#book').textContent = had() ? 'افتح دفتري' : 'احفظه في دفتري'; }; word();
-  const save = (st) => { const ok = keep({ id: o.id, s: o.card, kind: o.kind, v: o.v, n: o.name, p: o.phone, ...(st ? { st } : {}) }); word(); return ok; };
+  const save = (st) => { const ok = keep({ id: o.id, s: o.key, kind: o.kind, v: o.v, n: o.name, p: o.phone, ...(st ? { st } : {}) }); word(); return ok; };
   const way = () => ($('[name=w]:checked', box) || {}).value;
   box.oninput = () => { $('.err', box).textContent = ''; $$('[data-on]', box).forEach((x) => { x.hidden = x.dataset.on !== way(); }); };
   box.onclick = (e) => {
     if (e.target.id !== 'book') return;
     if (!had()) { say(save() ? 'حُفظ في دفترك' : FULL); return; }
-    history.replaceState(null, '', location.pathname); clear(); desk(desks()[o.card]);
+    history.replaceState(null, '', location.pathname); clear(); desk(keys()[o.key]);
   };
   box.onsubmit = (e) => {
     e.preventDefault(); const f = e.target; const err = $('.err', box); const w = way(); const bad = (m, el) => { err.textContent = m; if (el) el.focus(); };
@@ -273,7 +274,13 @@ function reply(t) {
 // ─────────────── صاحب العمل ───────────────
 
 const desks = () => { const d = store.get(DESKS); return d && typeof d === 'object' ? d : {}; };
-const setDesk = (card, tok) => { const d = desks(); if (tok) d[card] = tok; else delete d[card]; store.set(DESKS, d); store.set(CARDS, Object.keys(d).map(Number)); };
+const keys = () => { const d = store.get(KEYS); return d && typeof d === 'object' ? d : {}; };
+/** بلا رمز: يحذف اللوحة. ورقم قديم للبطاقة نفسها يُحذف */
+const setDesk = (card, tok, key) => {
+  const d = desks(); const old = d[card]; Object.keys(d).forEach((c) => { if (tok && d[c] === tok) delete d[c]; }); if (tok) d[card] = tok; else delete d[card];
+  const k = Object.fromEntries(Object.entries(keys()).filter(([, t]) => t !== (tok || old))); if (tok) k[key] = tok;
+  store.set(DESKS, d); store.set(KEYS, k); store.set(CARDS, Object.keys(d).map(Number));
+};
 
 function desk(tok, S = null) {
   let live = true; let tab = 'new'; let find = ''; stop = () => { live = false; };
@@ -290,12 +297,12 @@ function desk(tok, S = null) {
       return errText(r.error);
     }
     if (r.token) tok = r.token;
-    if (r.key) { S = r; setDesk(S.card, tok); draw(); }
+    if (r.key) { S = r; setDesk(S.card, tok, S.key); draw(); }
     return '';
   };
   // ───── الدفتر
   const TABS = [['new', 'الجديدة'], ['deal', 'المتفق عليها'], ['done', 'المنتهية']];
-  const mineBook = () => book().filter((x) => x.s === S.card);
+  const mineBook = () => book().filter((x) => x.s === S.key);
   /** يوم الطلب إن كان له يوم، لترتيب الرحلات والنقليات */
   const dayOf = (x) => { const q = kindOf(x.kind).f.find((y) => y.k === 'date'); return q && shown(q, x.v) ? x.v.date || '' : ''; };
   const RIM = new Set(['قرب', 'جانب', 'مقابل', 'شارع', 'طريق', 'حي', 'منطقة', 'أو', 'في']);
@@ -329,7 +336,7 @@ function desk(tok, S = null) {
       if (no && !(x.id && no[1].type === 'date' && no[1].value === x.v[no[1].name.slice(2)])) { formErr(no[0]); no[1].focus(); return; }   // يوم مضى لا يمنع حفظ غيره
       if (ph && !/^\+?\d{9,15}$/.test(ph)) { formErr('رقم الزبون غير صحيح. صحّحه أو اتركه فارغاً.'); f.p.focus(); return; }
       if (!ph && !clean(f.n.value)) { formErr('اكتب اسم الزبون أو جواله.'); f.n.focus(); return; }
-      const ok = keep({ ...x, id: x.id || newId(), s: S.card, v, n: clean(f.n.value, 60), p: ph, note: clean(f.note.value, 200), ...(f.st ? { st: f.st.value } : {}) });
+      const ok = keep({ ...x, id: x.id || newId(), s: S.key, v, n: clean(f.n.value, 60), p: ph, note: clean(f.note.value, 200), ...(f.st ? { st: f.st.value } : {}) });
       if (!ok) { formErr(FULL); return; }
       if (!x.id) { tab = 'new'; find = ''; } dlg.close(); redraw(); say('حُفظ في دفترك');
     });
@@ -356,7 +363,7 @@ function desk(tok, S = null) {
       ${store.get(KEPT) ? '' : '<div class="note"><b>احفظ رابط لوحتك</b><p>لا توجد كلمة مرور. هذا الرابط وحده يعيد لك لوحتك إن غيّرت جوالك. لا ترسله لزبون.</p><div class="acts"><button class="b sm main" type="button" data-do="keep">نسخ رابط لوحتي</button><button class="b sm" type="button" data-do="kept">حفظته</button></div></div>'}
       ${S.status === 'live' ? `<div class="card" id="jobs">${bookHtml()}</div>` : ''}
       <details class="card"${S.asks || mineBook().length ? '' : ' open'}><summary>كيف يصلك الطلب؟</summary><p>1. رسالة واتساب على <bdi dir="ltr">${esc(S.phone)}</bdi> فيها كل ما تحتاج معرفته.<br>2. في آخرها رابط «جواب سريع»: السعر والموعد، أو تحتاج تفاصيل، أو تعتذر.<br>3. يُحفظ الطلب في دفترك على هذا الجهاز.</p>
-        <p class="mut" style="margin:10px 0">الطلبات نفسها لا تُحفظ في الدليل.</p><div class="acts"><a class="b sm" target="_blank" rel="noopener" href="/khidma/#r=${packReq(S.kind, tidy(S.kind, kindOf(S.kind).demo), { id: 'example0', name: 'زبون تجربة', phone: S.phone, shop: S.name, card: 0 })}">جرّب صفحة الجواب</a></div></details>
+        <p class="mut" style="margin:10px 0">الطلبات نفسها لا تُحفظ في الدليل.</p><div class="acts"><a class="b sm" target="_blank" rel="noopener" href="/khidma/#r=${packReq(S.kind, tidy(S.kind, kindOf(S.kind).demo), { id: 'example0', name: 'زبون تجربة', phone: S.phone, shop: S.name, key: '' })}">جرّب صفحة الجواب</a></div></details>
       ${S.status === 'live' ? `<div class="card stack"><h2>رابط صفحتك لزبائنك</h2><div class="acts"><button class="b sm main" type="button" data-do="link">نسخ الرابط</button><a class="b sm wa" target="_blank" rel="noopener" href="${esc(`https://wa.me/?text=${encodeURIComponent(`${kindOf(S.kind).open}، ${S.name}:\n${link}`)}`)}">واتساب</a><a class="b sm" href="/khidma/#${esc(S.key)}" target="_blank" rel="noopener">معاينة</a></div></div>` : ''}
       <details class="card"><summary>حسابي</summary><div class="acts"><button class="b sm" type="button" data-do="keep">نسخ رابط لوحتي</button><button class="b sm" type="button" data-do="rotate">تغيير رابط لوحتي</button><button class="b sm bad" type="button" data-do="del">حذف الزر من بطاقتي</button></div></details>`;
   };
@@ -382,7 +389,7 @@ function desk(tok, S = null) {
     del: async () => {
       if (!(await ask('حذف الزر من بطاقتي', 'يختفي الزر ويُحذف دفترك من هذا الجهاز نهائياً. بطاقتك في الدليل تبقى كما هي.', 'حذف نهائي', true))) return;
       const er = await act('sv_delete'); if (er) { say(er); return; }
-      store.set(BOOK, book().filter((x) => x.s !== S.card)); stop(); setDesk(S.card); store.del(KEPT); home(); say('حُذف الزر من بطاقتك');
+      store.set(BOOK, book().filter((x) => x.s !== S.key)); stop(); setDesk(S.card); store.del(KEPT); home(); say('حُذف الزر من بطاقتك');
     },
   };
   box.onclick = (e) => {
@@ -390,7 +397,7 @@ function desk(tok, S = null) {
     const b = live && e.target.closest('[data-do]'); if (b) { e.preventDefault(); (JOB[b.dataset.do] || ACT[b.dataset.do])(b); }
   };
   box.oninput = (e) => { if (e.target.id !== 'jf') return; find = clean(toLatinDigits(e.target.value), 60); redraw(); const n = $('#jf'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
-  if (S) { setDesk(S.card, tok); draw(); return; }
+  if (S) { setDesk(S.card, tok, S.key); draw(); return; }
   loading();
   act('sv_me').then((er) => { if (er && live) failBox('تعذّر فتح لوحتك', er, () => { stop(); desk(tok); }); });
 }

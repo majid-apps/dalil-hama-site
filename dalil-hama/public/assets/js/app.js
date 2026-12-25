@@ -214,10 +214,51 @@ async function loadData() {
       $('#view').innerHTML = `<div class="empty"><div class="big">📡</div><h3>تعذّر الاتصال</h3><p>تحقق من اتصالك بالإنترنت ثم حاول مجدداً.</p><div class="row"><button class="btn btn-primary" type="button" data-act="reload">${I('refresh', 'sm')}إعادة المحاولة</button></div></div>`;
     }
   } finally {
+    await cardsMoved().catch(() => {});
     state.fresh = true;
     refreshItem();
   }
 }
+
+/** بعد ترقيم البطاقات (0050): ما حُفظ على هذا الجهاز بالأرقام القديمة يُنقل مرة واحدة، والرابط القديم يفتح بطاقته برقمها الجديد */
+const REV_KEY = 'dh:card-rev';
+async function cardsMoved() {
+  const rev = state.settings.card_rev;
+  if (!rev) return;
+  const { l } = params();
+  const it = l && state.byId.get(l);
+  const ph = (/^#p=(\d+)/.exec(location.hash) || [])[1];
+  const lost = l && (!it || (ph && !(it.p || []).includes(ph)));   // رقم الرابط لبطاقة أخرى الآن: رقم الهاتف فيه يكشف ذلك
+  const fix = store.get(REV_KEY) !== rev;
+  if (!lost && !fix) return;
+  const lists = ['dh:favs', 'dh:recs', 'dh:recent'];
+  const maps = ['dh:wasent', 'dh:vq-sent'];
+  if (fix) for (const id of Object.keys(PROGRAMS_ON())) { lists.push(`dh:${id}-cards`); maps.push(`dh:${id}`); }
+  const isMap = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  const ids = new Set(lost ? [l] : []);
+  if (fix) {
+    for (const k of lists) { const v = store.get(k); if (Array.isArray(v)) v.forEach((x) => ids.add(Number(x))); }
+    for (const k of maps) { const v = store.get(k); if (isMap(v)) Object.keys(v).forEach((x) => ids.add(parseInt(x, 10))); }
+  }
+  const all = [...ids].filter((x) => x > 0);
+  const to = {};
+  for (let i = 0; i < all.length; i += 300) Object.assign(to, await rpc('cards_moved', { p_ids: all.slice(i, i + 300) }));
+  if (fix) {
+    for (const k of lists) { const v = store.get(k); if (Array.isArray(v)) store.set(k, [...new Set(v.map((x) => to[x] || x))]); }
+    for (const k of maps) { const v = store.get(k); if (isMap(v)) store.set(k, Object.fromEntries(Object.entries(v).map(([x, y]) => [x.replace(/^\d+/, (n) => to[n] || n), y]))); }
+    state.favs = new Set(store.get('dh:favs', [])); state.recs = new Set(store.get('dh:recs', [])); state.recent = store.get('dh:recent', []);
+    store.set(REV_KEY, rev);
+    state.viewKey = ''; sync();
+  }
+  if (lost && to[l] && to[l] !== l && state.byId.has(to[l])) {
+    const u = new URL(location.href);
+    u.searchParams.set('l', to[l]);
+    history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+    sync();
+  }
+}
+/** البرامج المعروفة من الإعدادات: أسماء مفاتيحها على الجهاز dh:<اسمه> وdh:<اسمه>-cards */
+const PROGRAMS_ON = () => Object.fromEntries(Object.keys(state.settings).filter((k) => k.startsWith('prog_')).map((k) => [k.slice(5), 1]));
 
 function track(id, ev) {
   rpc('track', { lid: id || null, ev }, { keepalive: true }).catch(() => {});
@@ -735,7 +776,9 @@ function renderList(p, mode) {
   } else if (sort === 'new') {
     list = [...list].sort((a, b) => b.i - a.i);
   } else if (!p.q && (mode === 'search' || rural)) {
-    list = [...list].sort((a, b) => (b.f || 0) - (a.f || 0) || (b.k || 0) - (a.k || 0) || (b.p ? 1 : 0) - (a.p ? 1 : 0) || a.n.localeCompare(b.n, 'ar'));
+    // الأرقام 1–19 الخاصة أولاً بترتيبها (بعد ترقيم البطاقات، 0050)، ثم الأبرز كالمعتاد
+    const at = (it) => (state.settings.card_rev && it.i < 20 ? it.i : 20);
+    list = [...list].sort((a, b) => at(a) - at(b) || (b.f || 0) - (a.f || 0) || (b.k || 0) - (a.k || 0) || (b.p ? 1 : 0) - (a.p ? 1 : 0) || a.n.localeCompare(b.n, 'ar'));
   }
   // «الأقرب إليّ» قبل تحديد الموقع: لا قائمة (كانت تُعرض قائمة غير مرتبة فيظنها الزائر الأقرب — فحص 16/11)
   const waitGeo = mode === 'near' && !state.geo;

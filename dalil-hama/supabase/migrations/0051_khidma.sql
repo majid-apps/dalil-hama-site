@@ -1,4 +1,4 @@
--- دليل حماة — v1.44.0: «اطلب خدمتك» (/khidma/)، برنامج مستقل للعقارات والسفر والتوصيل والنقل والمدرسين والبرمجة والإنترنت (القواعد في docs/PROGRAMS.md).
+-- دليل حماة — v1.45.0: «اطلب خدمتك» (/khidma/)، برنامج مستقل للعقارات والسفر والتوصيل والنقل والمدرسين والبرمجة والإنترنت (القواعد في docs/PROGRAMS.md).
 --
 -- الفصل: كل ما يخصه في مخطط khidma ودوال sv_* وkhidma_admin، وصفحته في public/khidma/. لا يعتمد على برنامج آخر ولا يمسّه (التشابه نسخ مقصود).
 -- (البادئة kh_ لمزامنة «الياسين» من 0027، فلا تُستعمل هنا.)
@@ -24,7 +24,7 @@ create table if not exists khidma.desks (
   id         serial primary key,
   token_hash text not null unique,
   card_key   text not null unique,                  -- رمز صفحة الطلب (عام)
-  card_id    bigint not null references public.listings (id) on delete cascade,
+  card_id    bigint not null references public.listings (id) on update cascade on delete cascade,
   status     text not null default 'sent' check (status in ('sent', 'refused', 'live')),  -- live وحدها تستقبل وتظهر على البطاقة
   phone      text not null check (phone ~ '^09[0-9]{8}$'),
   kind       text not null check (kind in ('estate', 'travel', 'ride', 'cargo', 'tank', 'teach', 'soft', 'net')),  -- يحدد أسئلة النموذج
