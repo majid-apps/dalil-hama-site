@@ -9,7 +9,7 @@ async function pricesSheet(r) {
   const link = `${location.origin}/asaar/#c=${ownerToken()}`;
   const reg = () => registerOwnerLink(r.id, ph, link.split('#c=')[1]);
   const sh = openSheet('بضاعة المحل', `<p><b>${esc(r.name)}</b></p><p>أرسل هذا الرابط لصاحب المحل وحده، أو افتحه بنفسك للتجربة. يكتب مواده وأسعارها، فيظهر في بطاقته زر «اطلب بضاعتك» مباشرة بلا موافقة ثانية.</p>
-    <div class="ops mt"><button class="btn btn-primary" type="button" id="pr-copy">${I('copy', 'sm')}نسخ الرابط</button>${isMobile(ph) ? `<a class="btn btn-wa" id="pr-wa" target="_blank" rel="noopener" href="${esc(waHref(ph, `السلام عليكم 🌿\nصار بإمكانكم عرض بضاعة «${r.name}» على بطاقتكم في دليل حماة. تكتبون المواد وأسعارها بالليرة أو بالدولار، والزبون يرى الليرة فقط، ويختار ويصلكم طلبه على واتساب.\nهذا رابطكم الخاص، لا ترسلوه لأحد:\n${link}`))}">${I('wa', 'sm')}إرسال لصاحبه</a>` : ''}</div><div class="mt" id="pr-st"></div>`);
+    <div class="ops mt"><button class="btn btn-primary" type="button" id="pr-copy">${I('copy', 'sm')}نسخ الرابط</button>${isMobile(ph) ? `<a class="btn btn-wa" id="pr-wa" target="_blank" rel="noopener" href="${esc(waHref(ph, `السلام عليكم 🌿\nصار بإمكانكم عرض بضاعة «${r.name}» على بطاقتكم في دليل حماة. تكتبون المواد وأسعارها بالليرة السورية، والزبون يختار ويصلكم طلبه على واتساب.\nهذا رابطكم الخاص، لا ترسلوه لأحد:\n${link}`))}">${I('wa', 'sm')}إرسال لصاحبه</a>` : ''}</div><div class="mt" id="pr-st"></div>`);
   sh.querySelector('#pr-copy').onclick = async () => { reg(); try { await navigator.clipboard.writeText(link); toast('نُسخ الرابط'); } catch { toast('تعذّر النسخ. استعمل زر الإرسال.', true); } };
   if (sh.querySelector('#pr-wa')) sh.querySelector('#pr-wa').onclick = reg;
   const show = (s) => {
