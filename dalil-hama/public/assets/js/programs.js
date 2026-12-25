@@ -5,7 +5,7 @@
 export const PROGRAMS = {
   fajr: { site: '/fajr/site.js?v=1', css: '/fajr/site.css?v=1', admin: '/fajr/admin.js?v=1', view: ['fajr', 'الحملة', 'moon'] },
   tasbih: { site: '/tasbih/site.js?v=1', css: '/tasbih/site.css?v=1', lazy: '/tasbih/salawat.js?v=6', admin: '/tasbih/admin.js?v=1', view: ['tasbih', 'المسبحة', 'heart'] },
-  asaar: { site: '/asaar/site.js?v=1', admin: '/asaar/admin.js?v=2', view: ['goods', 'طلبات نشر البضاعة', 'tag'], owner: { href: '/asaar/#c=', label: 'أضف بضاعتي إلى بطاقتي' } },
+  asaar: { site: '/asaar/site.js?v=2', admin: '/asaar/admin.js?v=2', view: ['goods', 'طلبات نشر البضاعة', 'tag'], owner: { href: '/asaar/#c=', label: 'أضف بضاعتي إلى بطاقتي' } },
 };
 
 /** يحمّل ملف كل برنامج وحده (part: site أو admin) ويعطيه kit من الدليل وسطره. برنامج محذوف أو معطوب يُتجاوز ولا يمنع شيئاً.

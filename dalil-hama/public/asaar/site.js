@@ -4,9 +4,9 @@ import { store } from '/assets/js/core.js';
 export function mount(kit) {
 const { I } = kit;
 /** التسميات حسب التصنيف (مثلها asaar.kind في 0043 وWORDS في asaar.js): مطعم، أو محل طعام آخر، أو غيرهما */
-const FOOD_CAT = 7;
+const FOOD_CATS = new Set([7, 114]);
 const FOODS = new Set([8, 9, 11, 62, 104]);
-const orderLabel = (it) => (it.c === FOOD_CAT ? 'اطلب وجبتك' : FOODS.has(it.c) ? 'اطلب الآن' : 'اطلب بضاعتك');
+const orderLabel = (it) => (FOOD_CATS.has(it.c) ? 'اطلب وجبتك' : FOODS.has(it.c) ? 'اطلب الآن' : 'اطلب بضاعتك');
 /** «أسعار المحل» (settings.prices = {رقم البطاقة: رمز العرض}، migration 0041): زر للزوار، و«محلي» لصاحبها على جهازه */
 const pricesKey = (id) => { const k = (kit.settings().prices || {})[id]; return /^[\w-]{22}$/.test(k || '') ? k : ''; };
 const pricesHtml = (it) => {
@@ -16,11 +16,11 @@ const pricesHtml = (it) => {
 };
 /** تصنيفات تبيع بضاعة، فيُعرض على أصحابها إضافتها من البطاقة ومن القائمة: محلات الطعام، والمحلات التجارية، والمعامل والشركات.
  *  بلا الخدمات والعيادات والصيدليات والدوائر */
-const GOODS_CATS = new Set([FOOD_CAT, 8, 9, 10, 11, 62, 104, 6, 12, 13, 14, 15, 16, 17, 18, 19, 20, 36, 37, 44, 99, 101, 103, 105, 106, 107, 109, 112, 113]);
+const GOODS_CATS = new Set([...FOOD_CATS, 8, 9, 10, 11, 62, 104, 6, 12, 13, 14, 15, 16, 17, 18, 19, 20, 36, 37, 44, 99, 101, 103, 105, 106, 107, 109, 112, 113]);
 const canAsk = (it) => GOODS_CATS.has(it.c) && !pricesKey(it.i) && !kit.hasApp(it) && store.get('dh:asaar-card') !== it.i;
-const askText = (it) => (it.c === FOOD_CAT ? 'أضف قائمة وجباتك واعرض أسعارك' : FOODS.has(it.c) ? 'أضف أصنافك واعرض أسعارك' : 'هل تريد إضافة بضاعتك؟');
+const askText = (it) => (FOOD_CATS.has(it.c) ? 'أضف قائمة وجباتك واعرض أسعارك' : FOODS.has(it.c) ? 'أضف أصنافك واعرض أسعارك' : 'هل تريد إضافة بضاعتك؟');
 const goodsAsk = (it) => (canAsk(it)
-  ? `<div class="owner-note">${I('tag')}<span style="flex:1"><b>${askText(it)}</b><br>لصاحب ${it.c === FOOD_CAT ? 'المطعم' : 'المحل'}: يراها الزبائن مع أسعارها ويطلبون منك.</span><a class="btn btn-soft" href="/asaar/#n=${it.i}">أضفها</a></div>` : '');
+  ? `<div class="owner-note">${I('tag')}<span style="flex:1"><b>${askText(it)}</b><br>لصاحب ${FOOD_CATS.has(it.c) ? 'المطعم' : 'المحل'}: يراها الزبائن مع أسعارها ويطلبون منك.</span><a class="btn btn-soft" href="/asaar/#n=${it.i}">أضفها</a></div>` : '');
 /** في القائمة: زر عريض مكان زر الطلب (مجيد 24/12: «تحت البطاقة مثل مؤسسة شعيرة»)، بلون هادئ ليبقى «اتصال» و«اطلب» أوضح منه */
 const goodsLine = (it) => (canAsk(it) ? `<div style="margin-top:8px"><a class="btn btn-soft btn-block goods-ask" href="/asaar/#n=${it.i}">${I('tag', 'sm')}${askText(it)}</a></div>` : '');
 return {
