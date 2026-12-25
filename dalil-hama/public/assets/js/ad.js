@@ -522,7 +522,9 @@ export function adKit({ listings, cats, areas, parseMap, day }) {
         if (ad.sure && !duty && !r.verified && (nameless || r.status !== 'approved')) { set('name', nn, `الاسم صار «${nn}»`, nameless ? '' : r.name); if (!nameless) tags = uniq([...tags, baseName(r.name)]); } else hints.push({ name: nn });
       }
       if (ad.address && !duty) {
-        const na = pl === 'fill' ? address : pl === 'merge' ? mergeAddress(r.address, address) : r.address;
+        // عنوان عام في البطاقة («القصور») لا يُستبدل بسطر لا يذكره: يُكمَّل به ولا يُمحى
+        const old = normalize(r.address || ''); const keeps = !old || old === normalize('حماة') || normalize(address).includes(old);
+        const na = pl === 'fill' && keeps ? address : pl === 'fill' || pl === 'merge' ? mergeAddress(r.address, address) : r.address;
         if (na && na !== r.address) set('address', na, `العنوان صار «${na}»`, r.address);
       }
       if (!r.area && loc.area) set('area', loc.area, `الحي: ${loc.area}`);

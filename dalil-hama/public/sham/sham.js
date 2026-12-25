@@ -8,7 +8,7 @@ import { rpc, esc, toLatinDigits, fmtNum, store, waHref } from '/assets/js/core.
 const $ = (s, r = document) => r.querySelector(s);
 const box = $('#box');
 const dlg = $('#dlg');
-const PROGS = ['mawaed', 'tahalil', 'dawa', 'dorak', 'qita', 'islah', 'khidma', 'hajz', 'wafir'];   // مثل sham.config.progs. يُقرأ من كل منها dh:<اسمه> = {رقم البطاقة: رمز اللوحة}
+const PROGS = ['mawaed', 'tahalil', 'dawa', 'dorak', 'qita', 'islah', 'khidma', 'hajz', 'wafir', 'sayara', 'nadi'];   // مثل sham.config.progs. يُقرأ من كل منها dh:<اسمه> = {رقم البطاقة: رمز اللوحة}
 const NAME = 'dh:sham-name';   // اسم الزبون على جهازه
 const ERR = {
   rate: 'محاولات كثيرة خلال وقت قصير. حاول لاحقاً.',
