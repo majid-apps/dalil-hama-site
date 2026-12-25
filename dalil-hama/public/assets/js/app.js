@@ -4,22 +4,13 @@ import {
   distance, fmtDistance, mapHref, normalizePhone, safeUrl, normalize, toLatinDigits,
 } from './core.js';
 import { SearchIndex, highlight, stem } from './search.js';
+import { loadPrograms } from './programs.js';
 import { SPECS, DOCTOR_CAT, DENTIST_CAT, specOf, specsOf, specCounts, specQuery } from './specialty.js?v=1';
 
 const ICONS = '/assets/img/icons.svg';
 const I = (name, cls = '') => `<svg class="ico ${cls}" aria-hidden="true"><use href="${ICONS}#${name}"/></svg>`;
 const $ = (s, r = document) => r.querySelector(s);
 
-// حملة «فرسان الفجر وحور السحر»: برنامج مستقل تماماً. في بطاقة المسجد يحلّ زرّاها محل «اتصال» و«واتساب».
-// FAJR_MOSQUES: أرقام المساجد المفعَّلة، أو null (الوضع الحالي منذ التعميم) لإظهارهما لكل المساجد. FAJR_URL فارغ = مخفيان.
-const FAJR_URL = 'https://majid.cfd/fajr/';
-const FAJR_MOSQUES = null;
-const MOSQUE_CAT = /(^|\s)(مساجد|مسجد|جامع)(\s|$)/;
-function fajrButtons(it, cat) {
-  if (!FAJR_URL || !cat || !MOSQUE_CAT.test(cat.n) || (FAJR_MOSQUES && !FAJR_MOSQUES.includes(it.i))) return '';
-  const u = (c) => `${FAJR_URL}?m=${it.i}&c=${c}&src=dalil`;   // src=dalil: الحملة تعدّ من انضمّ من الدليل
-  return `<a class="btn btn-fajr" href="${u('boys')}" target="_blank" rel="noopener" data-act="fajr">💪 فرسان الفجر</a><a class="btn btn-sahar" href="${u('girls')}" target="_blank" rel="noopener" data-act="sahar">حُورُ السَّحَر 🌙</a>`;
-}
 const CACHE_KEY = 'dh:data:v1';
 const FULL_SYNC_EVERY = 7 * 24 * 3600 * 1000;
 const PAGE = 36;
@@ -95,6 +86,14 @@ const state = {
   installEvt: null, viewed: new Set(), lastLogged: '', indexReady: false, dataGen: 0,
 };
 
+// البرامج التي لها أزرار هنا (programs.js، docs/PROGRAMS.md): كل برنامج في مجلده، ولا يعرف منها هذا الملف اسماً ولا رابطاً.
+// دوالها: actions(it, cat) بدل «اتصال» و«واتساب»، line(it) تحت البطاقة، detail(it, cat) داخلها، sheets() نوافذ #…، data() بعد وصول البيانات
+const P = loadPrograms('site', {
+  I, settings: () => state.settings, items: () => state.items, item: (id) => state.byId.get(id), geo: () => state.geo || null,
+  hasApp: (it) => !!appLabel(it), showSheet: (...a) => showSheet(...a), closeSheet: () => closeSheet(),
+}, () => { P.hook('data'); if (state.loaded) { state.viewKey = ''; sync(); refreshItem(); } });
+const progSheet = (v) => Object.assign({}, ...P.hook('sheets'))[v];
+
 // المدير المسجّل دخوله (من هذا المتصفح) يرى أزرار تعديل سريعة تفتح لوحة الإدارة مباشرة؛ الزائر العادي لا يرى شيئاً
 const hasAdminSession = () => { const s = store.get('dh:admin-session'); return !!(s && s.refresh_token); };
 // معاينة «كما يراه الزائر»: ?preview=visitor تُخفي كل أدوات الإدارة طوال جلسة التبويب (بلا زر عودة؛ فتح تطبيق الإدارة يلغيها)
@@ -113,7 +112,7 @@ function applyData(data) {
   state.settings = data.settings || {};
   state.items = data.items;
   state.byId = new Map(data.items.map((it) => [it.i, it]));
-  drawSalawatBtn();
+  P.hook('data');
   state.ruralNames = new Set(state.areas.filter((a) => a.r).map((a) => a.n));
   state.counts = new Map();
   state.areaCounts = new Map();
@@ -169,7 +168,7 @@ async function fullSync() {
 }
 
 /** ما تغيّر منذ نسخة معروفة (مع خمس دقائق احتياط)، ودمجه فيها */
-const syncSince = (base) => rpc('sync', { since: new Date(new Date(base.now).getTime() - 5 * 60000).toISOString() });
+const syncSince = async (base) => rpc('sync', { since: new Date(new Date(base.now).getTime() - 5 * 60000).toISOString() });
 function merge(base, res) {
   if (res.full) return strip({ ...res, fullAt: Date.now() });
   const map = new Map(base.items.map((it) => [it.i, it]));
@@ -185,10 +184,13 @@ async function loadData() {
     cached = store.get(CACHE_KEY);
     if (cached && cached.items) { await bigSet(CACHE_KEY, cached); store.del(CACHE_KEY); }
   }
+  const stale = !cached || !cached.fullAt || Date.now() - cached.fullAt > FULL_SYNC_EVERY;
+  const net = stale ? fullSync() : syncSince(cached);   // يبدأ الجلب فوراً، وملفات البرامج معه لا قبله
+  net.catch(() => {});
+  await P.ready;   // أزرار البرامج تُرسم مع البطاقات من أول مرة
   if (cached && cached.items) applyData(cached);
   try {
-    const stale = !cached || !cached.fullAt || Date.now() - cached.fullAt > FULL_SYNC_EVERY;
-    const res = stale ? await fullSync() : await syncSince(cached);
+    const res = await net;
     if (!res.full && !res.items.length && !res.removed.length && JSON.stringify(res.cats) === JSON.stringify(cached.cats)
       && JSON.stringify(res.areas) === JSON.stringify(cached.areas)
       && JSON.stringify(res.settings) === JSON.stringify(cached.settings)) {
@@ -212,10 +214,57 @@ async function loadData() {
       $('#view').innerHTML = `<div class="empty"><div class="big">📡</div><h3>تعذّر الاتصال</h3><p>تحقق من اتصالك بالإنترنت ثم حاول مجدداً.</p><div class="row"><button class="btn btn-primary" type="button" data-act="reload">${I('refresh', 'sm')}إعادة المحاولة</button></div></div>`;
     }
   } finally {
+    await cardsMoved().catch(() => {});
     state.fresh = true;
     refreshItem();
   }
 }
+
+/** بعد ترقيم البطاقات (0050): ما حُفظ على هذا الجهاز بالأرقام القديمة يُنقل مرة واحدة، والرابط القديم يفتح بطاقته برقمها الجديد */
+const REV_KEY = 'dh:card-rev';
+const SEQ_KEY = 'dh:card-seq';   // آخر تبديل رقم مفرد طُبّق هنا (settings.card_moves، 0054)
+async function cardsMoved() {
+  const rev = state.settings.card_rev;
+  if (!rev) return;
+  const { l } = params();
+  const it = l && state.byId.get(l);
+  const ph = (/^#p=(\d+)/.exec(location.hash) || [])[1];
+  const lost = l && (!it || (ph && !(it.p || []).includes(ph)));   // رقم الرابط لبطاقة أخرى الآن: رقم الهاتف فيه يكشف ذلك
+  const fix = store.get(REV_KEY) !== rev;
+  const mv = state.settings.card_moves || { seq: 0, m: [] };
+  const news = fix ? [] : mv.m.filter(([n]) => n > (store.get(SEQ_KEY) || 0));
+  if (!lost && !fix && !news.length) return;
+  const lists = ['dh:favs', 'dh:recs', 'dh:recent'];
+  const maps = ['dh:wasent', 'dh:vq-sent'];
+  if (fix || news.length) for (const id of Object.keys(PROGRAMS_ON())) { lists.push(`dh:${id}-cards`); maps.push(`dh:${id}`); }
+  const isMap = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  const ids = new Set(lost ? [l] : []);
+  if (fix) {
+    for (const k of lists) { const v = store.get(k); if (Array.isArray(v)) v.forEach((x) => ids.add(Number(x))); }
+    for (const k of maps) { const v = store.get(k); if (isMap(v)) Object.keys(v).forEach((x) => ids.add(parseInt(x, 10))); }
+  }
+  const all = [...ids].filter((x) => x > 0);
+  const to = {};
+  for (let i = 0; i < all.length; i += 300) Object.assign(to, await rpc('cards_moved', { p_ids: all.slice(i, i + 300) }));
+  // كل الأجهزة مرة واحدة بعد الترقيم الكامل، ثم كل تبديل مفرد بترتيبه
+  for (const t of fix ? [to] : news.map(([, x]) => x)) {
+    for (const k of lists) { const v = store.get(k); if (Array.isArray(v)) store.set(k, [...new Set(v.map((x) => t[x] || x))]); }
+    for (const k of maps) { const v = store.get(k); if (isMap(v)) store.set(k, Object.fromEntries(Object.entries(v).map(([x, y]) => [x.replace(/^\d+/, (n) => t[n] || n), y]))); }
+  }
+  if (fix || news.length) {
+    state.favs = new Set(store.get('dh:favs', [])); state.recs = new Set(store.get('dh:recs', [])); state.recent = store.get('dh:recent', []);
+    store.set(REV_KEY, rev); store.set(SEQ_KEY, mv.seq);
+    state.viewKey = ''; sync();
+  }
+  if (lost && to[l] && to[l] !== l && state.byId.has(to[l])) {
+    const u = new URL(location.href);
+    u.searchParams.set('l', to[l]);
+    history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+    sync();
+  }
+}
+/** البرامج المعروفة من الإعدادات: أسماء مفاتيحها على الجهاز dh:<اسمه> وdh:<اسمه>-cards */
+const PROGRAMS_ON = () => Object.fromEntries(Object.keys(state.settings).filter((k) => k.startsWith('prog_')).map((k) => [k.slice(5), 1]));
 
 function track(id, ev) {
   rpc('track', { lid: id || null, ev }, { keepalive: true }).catch(() => {});
@@ -236,10 +285,10 @@ function params() {
   };
 }
 
-const ROUTER_HASH = /^(add|report|addphone)(-\d+)?$|^salawat$/;
+const ROUTER_HASH = /^(add|report|addphone)(-\d+)?$/;
 function routerHash(h) {
   const v = String(h || '').replace(/^#/, '');
-  return ROUTER_HASH.test(v) ? v : '';
+  return ROUTER_HASH.test(v) || progSheet(v) ? v : '';
 }
 
 function urlFor(p) {
@@ -287,13 +336,13 @@ function sync() {
   $('#clear-q').hidden = !input.value;
   // النوافذ
   const want = p.l ? `item:${p.l}` : p.hash.startsWith('report') ? `report:${p.hash}` : p.hash.startsWith('addphone') ? `report:${p.hash}`
-    : p.hash === 'add' ? 'add' : p.hash === 'salawat' ? 'salawat' : '';
+    : p.hash === 'add' ? 'add' : progSheet(p.hash) ? p.hash : '';
   if (want !== (openSheetKey || '')) {
     if (openSheetKey) hideSheet();
     if (want && state.loaded) {
       if (p.l) openItem(p.l);
       else if (want === 'add') openAdd();
-      else if (want === 'salawat') openSalawat();
+      else if (progSheet(want)) progSheet(want)();
       else openReport(p.hash);
     }
   }
@@ -449,10 +498,10 @@ function siteOf(it) {
   return u ? { href: u, mail: false, text: w.replace(/^https?:\/\//, '').replace(/\/$/, '') } : null;
 }
 
-/** زر الشراء واحد في كل البطاقات (مجيد 24/12)، سواء فتح «أسعار المحل» أو برنامج صاحب البطاقة */
+/** زر برنامج صاحب البطاقة بنص زر الشراء نفسه في كل البطاقات (مجيد 24/12؛ ومثله في asaar/site.js) */
 const orderLabel = (it) => (it.c === FOOD_CAT ? 'اطلب وجبتك' : FOODS.has(it.c) ? 'اطلب الآن' : 'اطلب بضاعتك');
-const FOOD_CAT = 7;   // مطاعم: «وجبتك» و«قائمة وجباتك» بدل «بضاعتك»
-const FOODS = new Set([8, 9, 11, 62, 104]);   // محلات طعام أخرى: «أصنافك» و«اطلب الآن» (مثلها asaar.kind في 0043)
+const FOOD_CAT = 7;   // مطاعم: «وجبتك» بدل «بضاعتك»
+const FOODS = new Set([8, 9, 11, 62, 104]);   // محلات طعام أخرى: «اطلب الآن»
 /** برنامج صاحب البطاقة (settings.apps = {رقم البطاقة: أي نص}، ورابطه موقع البطاقة نفسه): زر عريض أسفلها بدل أيقونة الموقع */
 const appLabel = (it) => { const s = siteOf(it); const n = (state.settings.apps || {})[it.i]; return s && !s.mail && typeof n === 'string' && n ? orderLabel(it) : ''; };
 const appBtn = (it) => `<a class="btn btn-primary btn-block" href="${esc(siteOf(it).href)}" target="_blank" rel="noopener" data-act="web">${I('tag', 'sm')}${esc(appLabel(it))}</a>`;
@@ -486,7 +535,7 @@ function openStatus(it) {
 function card(it, terms = []) {
   const [title, sub] = splitName(it.n);
   const cat = catOf(it);
-  const fj = fajrButtons(it, cat);
+  const fj = P.hook('actions', it, cat).join('');   // برنامج يستبدل زرّي «اتصال» و«واتساب» (المساجد)
   const phone = it.p && it.p[0];
   const wa = waNumber(it);
   const map = mapHref(it);
@@ -514,7 +563,7 @@ function card(it, terms = []) {
       <button class="btn btn-soft share" type="button" data-act="share" aria-label="مشاركة">${I('share', 'sm')}</button>
       ${adminOn() ? `<a class="btn btn-soft" href="/admin/#edit/${it.i}" aria-label="تعديل في الإدارة" title="تعديل في الإدارة">${I('edit', 'sm')}</a>` : ''}
     </div>
-    ${appLabel(it) ? `<div style="margin-top:8px">${appBtn(it)}</div>` : pricesKey(it.i) ? `<div style="margin-top:8px"><a class="btn btn-primary btn-block" href="/asaar/#${pricesKey(it.i)}">${I('tag', 'sm')}${orderLabel(it)}</a></div>` : goodsLine(it)}${progLine(it)}
+    ${appLabel(it) ? `<div style="margin-top:8px">${appBtn(it)}</div>` : ''}${P.hook('line', it).join('')}${progLine(it)}
   </article>`;
 }
 
@@ -733,7 +782,9 @@ function renderList(p, mode) {
   } else if (sort === 'new') {
     list = [...list].sort((a, b) => b.i - a.i);
   } else if (!p.q && (mode === 'search' || rural)) {
-    list = [...list].sort((a, b) => (b.f || 0) - (a.f || 0) || (b.k || 0) - (a.k || 0) || (b.p ? 1 : 0) - (a.p ? 1 : 0) || a.n.localeCompare(b.n, 'ar'));
+    // الأرقام 1–19 الخاصة أولاً بترتيبها (بعد ترقيم البطاقات، 0050)، ثم الأبرز كالمعتاد
+    const at = (it) => (state.settings.card_rev && it.i < 20 ? it.i : 20);
+    list = [...list].sort((a, b) => at(a) - at(b) || (b.f || 0) - (a.f || 0) || (b.k || 0) - (a.k || 0) || (b.p ? 1 : 0) - (a.p ? 1 : 0) || a.n.localeCompare(b.n, 'ar'));
   }
   // «الأقرب إليّ» قبل تحديد الموقع: لا قائمة (كانت تُعرض قائمة غير مرتبة فيظنها الزائر الأقرب — فحص 16/11)
   const waitGeo = mode === 'near' && !state.geo;
@@ -1263,6 +1314,8 @@ async function drawNeighbors(id) {
 
 /** البرامج المستقلة (docs/PROGRAMS.md): كل برنامج يصف نفسه في settings.prog_<اسمه>، ولا يعرف الدليل عنه شيئاً غير ذلك.
  *  {on, path, icon, cats, open, ask, askNote, mine, keys: {رقم البطاقة: رمز}}. برنامج موقوف أو محذوف أو وصفه تالف: لا زر، ولا أثر على البطاقة */
+/** تصنيف البطاقة ضمن تصنيفات البرنامج، أو في اسمها كلمة من `names` = {التصنيف: [كلمات]} (مغاسل ضمن صيانة السيارات) */
+const progFits = (p, c, n) => (Array.isArray(p.cats) && p.cats.includes(c)) || (Array.isArray((p.names || {})[c]) && p.names[c].some((w) => typeof w === 'string' && w && String(n).toLowerCase().includes(w)));
 function progsOf(it) {
   const out = [];
   for (const [k, p] of Object.entries(state.settings)) {
@@ -1271,7 +1324,7 @@ function progsOf(it) {
     const key = (p.keys || {})[it.i]; const cards = store.get(`dh:${id}-cards`);
     const mine = Array.isArray(cards) && cards.includes(it.i);
     const open = /^[\w-]{22}$/.test(key || '') ? key : '';
-    if (open || mine || (Array.isArray(p.cats) && p.cats.includes(it.c))) out.push({ p, open, mine, icon: /^[a-z-]{1,20}$/.test(p.icon || '') ? p.icon : 'tag' });
+    if (open || mine || progFits(p, it.c, it.n)) out.push({ p, open, mine, icon: /^[a-z-]{1,20}$/.test(p.icon || '') ? p.icon : 'tag' });
   }
   return out;
 }
@@ -1281,25 +1334,9 @@ const progLine = (it) => progsOf(it).map(({ p, open, mine, icon }) => (open ? `<
 const progHtml = (it) => progsOf(it).map(({ p, open, mine, icon }) => (open || mine
   ? `<div class="block" style="display:flex;gap:8px;flex-wrap:wrap">${open ? `<a class="btn btn-primary btn-lg" style="flex:1" href="${p.path}#${open}">${I(icon, 'sm')}${progOpen(p, it)}</a>` : ''}${mine ? `<a class="btn btn-soft btn-lg" style="flex:1" href="${p.path}#n=${it.i}">${I('edit', 'sm')}${esc(p.mine)}</a>` : ''}</div>`
   : `<div class="owner-note">${I(icon)}<span style="flex:1"><b>${esc(p.ask)}</b><br>${esc(p.askNote)}</span><a class="btn btn-soft" href="${p.path}#n=${it.i}">ابدأ</a></div>`)).join('');
-/** «أسعار المحل» (settings.prices = {رقم البطاقة: رمز العرض}، migration 0041): زر للزوار، و«محلي» لصاحبها على جهازه */
-const pricesKey = (id) => { const k = (state.settings.prices || {})[id]; return /^[\w-]{22}$/.test(k || '') ? k : ''; };
-const pricesHtml = (it) => {
-  const id = it.i;
-  const k = pricesKey(id); const mine = store.get('dh:asaar-card') === id;
-  return k || mine ? `<div class="block" style="display:flex;gap:8px;flex-wrap:wrap">${k ? `<a class="btn btn-primary btn-lg" style="flex:1" href="/asaar/#${k}">${I('tag', 'sm')}${orderLabel(it)}</a>` : ''}${mine ? `<a class="btn btn-soft btn-lg" style="flex:1" href="/asaar/">${I('edit', 'sm')}محلي</a>` : ''}</div>` : '';
-};
-/** تصنيفات تبيع بضاعة، فيُعرض على أصحابها إضافتها من البطاقة ومن القائمة: محلات الطعام، والمحلات التجارية، والمعامل والشركات.
- *  بلا الخدمات والعيادات والصيدليات والدوائر */
-const GOODS_CATS = new Set([FOOD_CAT, 8, 9, 10, 11, 62, 104, 6, 12, 13, 14, 15, 16, 17, 18, 19, 20, 36, 37, 44, 99, 101, 103, 105, 106, 107, 109, 112, 113]);
-const canAsk = (it) => GOODS_CATS.has(it.c) && !pricesKey(it.i) && !appLabel(it) && store.get('dh:asaar-card') !== it.i;
-const askText = (it) => (it.c === FOOD_CAT ? 'أضف قائمة وجباتك واعرض أسعارك' : FOODS.has(it.c) ? 'أضف أصنافك واعرض أسعارك' : 'هل تريد إضافة بضاعتك؟');
-const goodsAsk = (it) => (canAsk(it)
-  ? `<div class="owner-note">${I('tag')}<span style="flex:1"><b>${askText(it)}</b><br>لصاحب ${it.c === FOOD_CAT ? 'المطعم' : 'المحل'}: يراها الزبائن مع أسعارها ويطلبون منك.</span><a class="btn btn-soft" href="/asaar/#n=${it.i}">أضفها</a></div>` : '');
-/** في القائمة: زر عريض مكان زر الطلب (مجيد 24/12: «تحت البطاقة مثل مؤسسة شعيرة»)، بلون هادئ ليبقى «اتصال» و«اطلب» أوضح منه */
-const goodsLine = (it) => (canAsk(it) ? `<div style="margin-top:8px"><a class="btn btn-soft btn-block goods-ask" href="/asaar/#n=${it.i}">${I('tag', 'sm')}${askText(it)}</a></div>` : '');
 // تفاصيل النشاط
 let shownItem = '';   // ما رُسم في النافذة المفتوحة
-const itemKey = (it) => (it ? JSON.stringify([it.n, it.c, it.p, it.w, it.nw, it.a, it.d, it.m, it.g, it.y, it.x, it.s, it.e, it.t, it.v, it.f, pricesKey(it.i), appLabel(it), progLine(it)]) : `بلا بطاقة ${state.fresh}`);
+const itemKey = (it) => (it ? JSON.stringify([it.n, it.c, it.p, it.w, it.nw, it.a, it.d, it.m, it.g, it.y, it.x, it.s, it.e, it.t, it.v, it.f, P.hook('actions', it, state.catById.get(it.c)), P.hook('line', it), appLabel(it), progLine(it)]) : `بلا بطاقة ${state.fresh}`);
 /** بعد المزامنة: بطاقة مفتوحة من نسخة الجهاز وصلت الآن أو تغيّرت تُرسم من جديد، إلا إن كان الزائر يكتب فيها */
 function refreshItem() {
   const id = Number(((openSheetKey || '').match(/^item:(\d+)$/) || [])[1]);
@@ -1332,7 +1369,6 @@ function openItem(id) {
     ? `<div class="phone-row"><div class="num"><bdi dir="ltr">${esc(formatPhone(wa))}</bdi><span class="kind">واتساب</span></div><a class="btn btn-wa" href="${waHref(wa, waMsg(it, wa))}" target="_blank" rel="noopener" data-act="whatsapp" data-ph="${esc(wa)}">${I('wa', 'sm')}مراسلة</a></div>` : '';
   const cur = new URL(location.href);
   const ownerBox = cur.searchParams.get('w') === '1' ? ownerBoxHtml(it, (cur.hash.match(/^#p=(\d{4,15})$/) || [])[1] || '') : '';
-  const fj = ownerBox ? '' : fajrButtons(it, cat);   // المسجد: زرّا الحملة في نافذته أيضاً (من رابط مشارَك أو نتيجة بحث)
   // رابط رسالة التوثيق (w=1): صاحب الرقم يرى بطاقته كما تظهر في الدليل ثم خياراته تحتها،
   // بلا أزرار الزائر (مفضلة، مشاركة، نسخ، إبلاغ، «هل هذا نشاطك؟») حتى لا تختلط بها
   const body = `<div data-id="${it.i}">
@@ -1345,8 +1381,7 @@ function openItem(id) {
     <div class="block"><p class="block-title">أرقام التواصل</p>
       ${phones || `<div class="no-phone" style="min-height:52px"><span>لا يوجد رقم لهذا النشاط بعد</span><button type="button" data-act="addphone">تعرفه؟ أضفه</button></div>`}${waExtra}
     </div>
-    ${ownerBox ? '' : pricesHtml(it) + progHtml(it) + goodsAsk(it)}
-    ${fj ? `<div class="block"><p class="block-title">حملة الفجر في هذا المسجد</p><div style="display:flex;gap:8px">${fj}</div></div>` : ''}
+    ${ownerBox ? '' : P.hook('detail', it, cat).join('') + progHtml(it)}
     ${it.d || it.a || map ? `<div class="block"><p class="block-title">العنوان والموقع</p>
       ${(() => { const o = openStatus(it); return o ? `<div class="info-row"><span aria-hidden="true">${o.open ? '🟢' : '🔴'}</span><div class="grow"><b>${esc(o.text)}</b>${o.range ? `<div class="meta"><span>ساعات العمل: ${esc(o.range)}</span></div>` : ''}</div></div>` : ''; })()}
       <div class="info-row">${I('pin')}<div class="grow">${it.d ? linkify(it.d) : esc(it.a ? `${isRural ? 'نواحي حماة' : 'حماة'}، ${it.a}` : 'الموقع على الخريطة')}${d !== null ? `<div class="meta"><span class="dist">يبعد عنك ${distText(it, d)}</span></div>` : ''}${it.y && (it.t || []).includes('موقع-تقريبي') ? `<div class="meta"><span>📍 الموقع على الخريطة تقريبي (بجوار معلم قريب)</span></div>` : ''}${it.y && it.x ? `<div class="meta"><button type="button" data-act="copy" data-val="${it.y},${it.x}" data-msg="تم نسخ الإحداثيات" aria-label="نسخ الإحداثيات" style="background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;display:inline-flex;gap:6px;align-items:center"><bdi dir="ltr">${it.y},${it.x}</bdi>${I('copy', 'sm')}</button></div>` : ''}</div>
@@ -1374,32 +1409,6 @@ function openItem(id) {
 }
 
 // إضافة نشاط
-/** «المسبحة المليارية» (الصلاة على النبي ﷺ): واجهة لمسبحة السيرفر الموجودة، تُحمَّل عند أول فتح فقط */
-const MASBAHA_URL = 'https://aposamir.github.io/ibn-awf-Tasbih/';
-/** الاختيار المحفوظ: {mid, n} مسجد، أو {skip: 1} تجاوز. url: رابط المسبحة أو '' إن لم يُختر شيء بعد */
-function salawatPick() {
-  const s = store.get('dh:salawat', null) || {};
-  const it = s.mid ? state.byId.get(s.mid) : null;
-  const n = (it && it.n) || s.n || '';
-  return { mid: s.mid, n, url: s.mid ? `${MASBAHA_URL}?m=${s.mid}${n ? `&n=${encodeURIComponent(n)}` : ''}` : s.skip ? `${MASBAHA_URL}?m=0` : '' };
-}
-/** زر المليارية: يُسأل عن المسجد مرة واحدة فقط، وبعدها يفتح الزر المسبحة مباشرة، وتحته «تغيير» لمن أراد */
-function drawSalawatBtn() {
-  const btn = $('.btn-sal'); const ch = $('#sal-chg');
-  if (!btn || !ch) return;
-  const { mid, n, url } = salawatPick();
-  btn.href = url || '#salawat';
-  if (url) { btn.target = '_blank'; btn.rel = 'noopener'; } else { btn.removeAttribute('target'); btn.removeAttribute('rel'); }
-  ch.hidden = !url;
-  ch.innerHTML = mid ? `📿 المليارية: ${esc(n || 'مسجدك')} · <u>تغيير المسجد</u>` : '📿 المليارية بلا مسجد · <u>اختر مسجدك</u>';
-}
-function openSalawat() {
-  const sh = showSheet('salawat', '<span class="sal-title">ﷺ المسبحة المليارية</span>', '<div id="sal-root"><p class="empty">…</p></div>', { label: 'المسبحة المليارية: الصلاة على خير البرية' });
-  const mosques = state.items.filter((it) => it.c === 40).map((it) => ({ i: it.i, n: it.n, a: it.a || '', y: it.y, x: it.x }));
-  import('./salawat.js?v=5').then((m) => m.mountSalawat(sh.querySelector('#sal-root'), { mosques, geo: state.geo || null, masbaha: MASBAHA_URL, onChange: drawSalawatBtn, onOpen: () => setTimeout(closeSheet, 400) }))
-    .catch(() => { sh.querySelector('#sal-root').innerHTML = '<p class="empty">تعذّر فتح المسبحة الآن، أعد المحاولة.</p>'; });
-}
-
 function openAdd() {
   // التصنيفات الفارغة (مكرّرات قديمة) لا تُعرض: نشاط يُنشر فيها لا يراه أحد
   const catOpts = state.cats.filter((c) => state.allCounts.get(c.i)).map((c) => `<option value="${c.i}">${c.ic} ${esc(c.n)}</option>`).join('');
@@ -1986,7 +1995,6 @@ $('#year').textContent = new Intl.NumberFormat('ar-SY-u-nu-latn', { useGrouping:
 // ─────────────── البدء ───────────────
 
 history.replaceState({ idx: 0 }, '');
-drawSalawatBtn();   // قبل وصول البيانات: من اختار أمس يفتح المسبحة من أول ضغطة
 loadData();
 if (!ssGet('dh:visit')) { ssSet('dh:visit', '1'); track(null, 'visit'); }
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

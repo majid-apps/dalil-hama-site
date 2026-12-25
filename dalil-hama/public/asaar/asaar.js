@@ -1,13 +1,14 @@
 // «أسعار المحل» (v1.32.0، migration 0041): /asaar/ — برنامج مستقل برابط خاص، لا زر له في الدليل
+// الليرة السورية وحدها في كل البرنامج (قرار مجيد 25/12، migration 0052): لا دولار ولا سعر صرف.
 //   /asaar/            صاحب المحل: حساب جديد، أو لوحته المحفوظة على هذا الجهاز
 //   /asaar/#a=رمز      فتح لوحة المحل على جهاز آخر
-//   /asaar/#رمز        الزبون أو الموظف: الأسعار بالليرة فقط وحساب الفاتورة (الدولار وسعر الصرف لا يصلان إلى صفحته أصلاً)
+//   /asaar/#رمز        الزبون أو الموظف: الأسعار وحساب الفاتورة
 //   /asaar/#c=رمز      صاحب بطاقة في الدليل (برمز رابط صاحب الرقم): يفتح لوحته ويربطها ببطاقته
 //   /asaar/#i          فاتورة من لوحة صاحب المحل
 //   /asaar/#n=رقم      «هل تريد إضافة بضاعتك؟» من بطاقة في الدليل: يضيف بضاعته ثم يطلب نشرها، وتوافق الإدارة (v1.34.0، migration 0042؛ وصورة شام كاش 0043)
 // الرمز بعد # فلا يصل إلى سجلات الخادم.
-import { rpc, esc, toLatinDigits, normalize, fmtNum, timeAgo, store, telHref, isMobile, normalizePhone, waHref } from './core.js';
-import { qr } from './qr.js?v=1';
+import { rpc, esc, toLatinDigits, normalize, fmtNum, timeAgo, store, telHref, isMobile, normalizePhone, waHref } from '/assets/js/core.js';
+import { qr } from '/assets/js/qr.js?v=1';
 
 const $ = (s, r = document) => r.querySelector(s);
 const box = $('#box');
@@ -23,11 +24,10 @@ const ERR = {
   closed: 'اكتمل عدد المحلات المسموح حالياً.',
   name: 'اكتب اسم المحل (حرفان على الأقل).',
   phone: 'رقم الهاتف غير صحيح.',
-  rate_bad: 'اكتب سعر صرف صحيحاً.',
   item_name: 'اسم الصنف ناقص أو طويل جداً.',
-  usd: 'اكتب سعراً صحيحاً أكبر من صفر.',
+  price: 'اكتب سعراً صحيحاً بالليرة السورية، أكبر من صفر.',
   mobile: 'اكتب رقم جوال صحيحاً يبدأ بـ09. تصل إليه طلبات الزبائن.',
-  empty: 'أضف صنفاً واحداً على الأقل مع سعره. أسعار الدولار تحتاج سعر الصرف.',
+  empty: 'أضف صنفاً واحداً على الأقل مع سعره بالليرة.',
   taken: 'لهذه البطاقة بضاعة من جهاز آخر. إن كنت صاحبها فاطلب من إدارة الدليل رابطك الخاص.',
   card_gone: 'هذه البطاقة غير منشورة في الدليل.',
   order_bad: 'تحقق من رمز شام كاش (أحرف إنكليزية وأرقام فقط) ومن طول الملاحظة.',
@@ -43,30 +43,29 @@ const errText = (e, S) => (e === 'items_full' ? `الحد ${fmtNum(S.max_items)}
 let sayT;
 function say(t) { const n = $('#say'); n.textContent = t; n.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => n.classList.remove('on'), 2600); }
 
-/** عدد مكتوب بأي صيغة (١٣٬٠٠٠ · 13,000 · 1.5 · 1,5) ← رقم، أو null. في سعر الصرف «13.000» تعني ثلاثة عشر ألفاً */
+/** عدد مكتوب بأي صيغة (١٣٬٠٠٠ · 13,000 · 1.5 · 1,5) ← رقم، أو null. في الأسعار «13.000» تعني ثلاثة عشر ألفاً */
 export function num(v, thousands = false) {
-  let t = toLatinDigits(v).replace(/[\s$٬\u200e\u200f]/g, '').replace(/٫/g, '.').replace(/،/g, ',');
+  let t = toLatinDigits(v).replace(/[\s٬\u200e\u200f]/g, '').replace(/٫/g, '.').replace(/،/g, ',');
   t = t.replace(/,(?=\d{3}(?:\D|$))/g, '').replace(',', '.');
   if (thousands && /^\d{1,3}(?:\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
   return /^(?:\d+\.?\d*|\.\d+)$/.test(t) && Number(t) > 0 ? Number(t) : null;
 }
-const usdOut = (n) => String(Number(Number(n).toFixed(4)));   // بلا صيغة أُسّية تصل إلى الخادم
 const syp = (n, cur) => `${fmtNum(n)} <small>${esc(cur)}</small>`;
-/** السعر المكتوب ← ما يُرسل: {lira} أو {usd}، أو null. بالليرة «25.000» خمسة وعشرون ألفاً */
-function price(v, cur) {
-  const n = num(v, cur === 'lira');
+/** السعر المكتوب بالليرة ← ما يُرسل، أو null. «25.000» خمسة وعشرون ألفاً، و«5$» يُرفض ولا يُقرأ خمس ليرات */
+function price(v) {
+  const n = num(v, true);
   if (!n) return null;
-  const t = cur === 'lira' ? String(Math.round(n * 100) / 100) : usdOut(n);
-  return t === '0' || /e/.test(t) ? null : { [cur]: t };
+  const t = String(Math.round(n * 100) / 100);
+  return t === '0' || /e/.test(t) ? null : { lira: t };
 }
 /** قائمة ملصوقة: كل سطر «الاسم السعر»، وسطر «مشاوي:» يبدأ قسماً */
-export function lines(t, cur = 'usd') {
+export function lines(t) {
   const ok = []; const bad = []; let sect = '';
   for (const l of String(t).split('\n').map((x) => x.trim()).filter(Boolean)) {
     const s = l.match(/^([^:]{1,30}?)\s*:$/);
     if (s) { sect = s[1]; continue; }
-    const m = toLatinDigits(l).match(/^(.*?[^\s:=،,\t–-])[\s:=،,\t–-]+\$?\s*(\d[\d.,٫٬]*)\s*(?:\$|دولار|USD|ل\.?\s?س\.?|ليرة)?$/i);
-    const p = m && price(m[2], cur);
+    const m = !/\$|دولار|USD/i.test(l) && toLatinDigits(l).match(/^(.*?[^\s:=،,\t–-])[\s:=،,\t–-]+(\d[\d.,٫٬]*)\s*(?:ل\.?\s?س\.?|ليرة)?$/i);
+    const p = m && price(m[2]);
     if (p) ok.push({ name: m[1].trim(), unit: '', sect, ...p }); else bad.push(l);
   }
   return { ok, bad };
@@ -314,7 +313,7 @@ const viewUrl = (t) => `${location.origin}/asaar/#${t}`;
 function welcome(msg = '') {
   document.title = 'أسعار المحل';
   box.innerHTML = `<div class="head"><h1>أسعار محلك بالليرة</h1></div>
-    <form class="card" id="new"><p style="margin-bottom:14px">اكتب أصنافك وأسعارها بالليرة، أو بالدولار مع سعر الصرف فتُحسب بالليرة. ثم أرسل رابطاً لزبائنك وموظفيك: يرون الليرة فقط، ويطلبون منه، ويتحدّث السعر عندهم كلما غيّرته.</p>
+    <form class="card" id="new"><p style="margin-bottom:14px">اكتب أصنافك وأسعارها بالليرة السورية، ثم أرسل رابطاً لزبائنك وموظفيك: يرون الأسعار ويطلبون منه، ويتحدّث السعر عندهم كلما غيّرته.</p>
       <label>اسم المحل<input name="name" maxlength="60" required></label>
       <label>هاتف المحل (اختياري، يظهر للزبائن)<input name="phone" type="tel" dir="ltr" maxlength="20"></label>
       ${errBox}<button class="b main full">افتح حسابي</button></form>
@@ -354,7 +353,7 @@ function owner(tok, S = null) {
   const list = () => {
     const w = normalize(q).split(' ').filter(Boolean);
     const rows = S.items.filter((i) => w.every((x) => normalize(i.name).includes(x)));
-    $('#items').innerHTML = bySect(rows, (i) => i.sect, (i) => `<button class="it" type="button" data-item="${i.id}"><span class="nm">${esc(i.name)}${i.unit ? `<small>${esc(i.unit)}</small>` : ''}</span><span class="usd">${i.usd == null ? '' : `$${esc(usdOut(i.usd))}`}</span><span class="syp">${i.syp == null ? '—' : syp(i.syp, S.cur)}</span></button>`)
+    $('#items').innerHTML = bySect(rows, (i) => i.sect, (i) => `<button class="it two" type="button" data-item="${i.id}"><span class="nm">${esc(i.name)}${i.unit ? `<small>${esc(i.unit)}</small>` : ''}</span><span class="syp">${i.syp == null ? '<small class="err">اكتب سعره</small>' : syp(i.syp, S.cur)}</span></button>`)
       || `<p class="mut">${S.items.length ? 'لا صنف بهذا الاسم.' : 'أضف أول صنف مع سعره.'}</p>`;
   };
   /** حال النشر على بطاقة الدليل لمن جاء من «هل تريد إضافة بضاعتك؟» */
@@ -365,54 +364,34 @@ function owner(tok, S = null) {
     return `<div class="note"><b>${S.refused ? `لم تُنشر ${w}` : `${w} غير ظاهرة للزبائن بعد`}</b><p>${S.refused ? `لم توافق الإدارة على النشر على ${card}. تواصل معها إن كنت صاحب المحل، أو عدّل وأرسل من جديد.` : `أضف ${W.some} وأسعارها، ثم اضغط «انشر» لتظهر على ${card}.`}</p><div class="acts"><button class="b main" type="button" data-do="send">انتهيت، انشر ${W.mine}</button></div></div>`;
   };
   const draw = () => {
-    const y = window.scrollY; const typed = $('#rate') && document.activeElement === $('#rate') ? $('#rate').value : null;
+    const y = window.scrollY;
     document.title = `لوحة ${S.name}`;
     box.innerHTML = `<div class="head"><h1>${esc(S.name)}</h1><button class="b sm" type="button" data-do="shop">إعدادات</button></div>
       ${wantHtml()}
       ${S.listing ? `<p class="mut" style="margin:-6px 2px 12px">مربوط ببطاقتك في الدليل: <a href="/?l=${S.listing}">${esc(S.listing_name || 'عرض البطاقة')}</a></p>` : ''}
       ${store.get(KEPT) ? '' : `<div class="note"><b>احفظ رابط لوحتك الآن</b><p>لا توجد كلمة مرور. هذا الرابط وحده يعيد لك لوحتك إن غيّرت جوالك أو مُسحت بيانات المتصفح. لا ترسله لزبون، فمن يفتحه يعدّل أسعارك.</p><div class="acts"><button class="b sm main" type="button" data-do="keep">نسخ رابط لوحتي</button><button class="b sm" type="button" data-do="kept">حفظته</button></div></div>`}
-      ${S.rate != null || S.items.some((i) => i.usd != null) ? `<form class="card rate" id="rf"><h2>سعر صرف الدولار الآن</h2><div class="row"><input id="rate" inputmode="decimal" autocomplete="off" aria-label="سعر صرف الدولار بالليرة" placeholder="13000" value="${S.rate == null ? '' : esc(fmtNum(S.rate))}"><button class="b">تحديث</button></div>
-        <p class="mut" id="rs">${S.rate_at ? `آخر تحديث ${esc(timeAgo(S.rate_at))}` : 'اكتب السعر فتُحسب أسعار الدولار بالليرة.'}</p></form>` : ''}
+      ${S.items.some((i) => i.syp == null) ? '<div class="note"><b>أصناف بلا سعر</b><p>صار التعامل بالليرة السورية فقط. اضغط على كل صنف كُتب بجانبه «اكتب سعره» واكتب سعره بالليرة ليظهر للزبائن.</p></div>' : ''}
       ${S.items.some((i) => i.syp != null) ? '<a class="b main full" href="#i" style="margin-bottom:14px">فاتورة جديدة</a>' : ''}
       <div class="card"><div class="bar"><h2>الأصناف <span class="mut">${fmtNum(S.items.length)} من ${fmtNum(S.max_items)}</span></h2><div class="acts"><button class="b sm" type="button" data-do="paste">لصق قائمة</button><button class="b sm main" type="button" data-do="add">إضافة</button></div></div>
         ${S.items.length > 8 ? `<input id="oq" type="search" aria-label="ابحث عن صنف" placeholder="ابحث عن صنف" autocomplete="off" value="${esc(q)}" style="margin-bottom:8px">` : ''}<div id="items"></div>${S.items.length ? '<p class="mut" style="margin-top:8px">اضغط على صنف لتغيير سعره أو حذفه.</p>' : ''}</div>
       <div class="card"><div class="bar"><h2>الاستلام والدفع</h2><button class="b sm main" type="button" data-do="order">تعديل</button></div>
         <p class="mut">${S.deliver ? `التوصيل متاح${S.deliver_note ? `: ${esc(S.deliver_note)}` : ''}` : 'الاستلام من المحل فقط'}. ${S.sham || S.sham_pic ? 'الدفع نقداً أو شام كاش' : 'الدفع نقداً'}.<br>${isMobile(S.phone) ? `تصلك الطلبات على واتساب <bdi dir="ltr">${esc(S.phone)}</bdi>.` : '<b class="err">اكتب رقم جوالك في الإعدادات لتصلك الطلبات على واتساب.</b>'}</p></div>
       <div class="card"><div class="bar"><h2>روابط الأسعار <span class="mut">${fmtNum(S.links.length)} من ${fmtNum(S.max_links)}</span></h2><button class="b sm main" type="button" data-do="link">رابط جديد</button></div>
-        <p class="mut" style="margin-bottom:8px">من يفتحها يرى الليرة فقط، وتتحدّث عنده وحدها. يكفي أن ترسل الرابط مرة واحدة.</p>
+        <p class="mut" style="margin-bottom:8px">من يفتحها يرى الأسعار ولا يعدّلها، وتتحدّث عنده وحدها. يكفي أن ترسل الرابط مرة واحدة.</p>
         ${S.links.map((l) => `<div class="lk" data-link="${l.id}"><b>${esc(l.label)}</b><div class="acts"><button class="b sm main" type="button" data-do="copy">نسخ</button><button class="b sm" type="button" data-do="qr">QR</button><a class="b sm wa" target="_blank" rel="noopener" href="${esc(waShare(`أسعار ${S.name} بالليرة، تتحدّث وحدها:\n${viewUrl(l.token)}`))}">واتساب</a><a class="b sm" target="_blank" rel="noopener" href="${esc(viewUrl(l.token))}">معاينة</a><button class="b sm bad" type="button" data-do="unlink">حذف</button></div></div>`).join('')}</div>
       <details class="card"><summary>حسابي</summary><div class="acts"><button class="b sm" type="button" data-do="keep">نسخ رابط لوحتي</button><button class="b sm" type="button" data-do="rotate">تغيير رابط لوحتي</button>${S.listing ? '<button class="b sm" type="button" data-do="cardoff">إزالة من بطاقة الدليل</button>' : ''}<button class="b sm bad" type="button" data-do="delete">حذف الحساب</button></div></details>`;
     if ($('#oq')) $('#oq').oninput = (e) => { q = e.target.value; list(); }; else q = '';
     list();
-    const r = $('#rate');
-    if (r) {
-      if (typed !== null) { r.value = typed; r.focus(); }
-      r.onfocus = () => r.select();
-      $('#rf').onsubmit = saveRate;
-    }
     window.scrollTo(0, y);
   };
-  const saveRate = async (e) => {
-    e.preventDefault();
-    const v = num($('#rate').value, true);
-    if (!v) { say(ERR.rate_bad); return; }
-    $('#rate').blur();
-    const change = S.rate ? Math.abs(v / S.rate - 1) : 0;   // صفر زائد أو ناقص كان سيصل إلى كل الزبائن فوراً
-    if (change > 0.1 && !(await ask('تغيير كبير في سعر الصرف', `من ${fmtNum(S.rate)} إلى <b>${fmtNum(v)}</b>. هل هذا صحيح؟`, 'نعم، حدّث الأسعار'))) return;
-    const b = $('#rf button'); b.disabled = true;
-    const er = await call('pr_rate', { p_rate: v });
-    if (er) { b.disabled = false; say(er); } else if (live) say('تحدّثت الأسعار عندك وعند زبائنك');
-  };
-  const lastCur = () => (S.items.length ? (S.items[S.items.length - 1].usd == null ? 'lira' : 'usd') : S.rate ? 'usd' : 'lira');
-  const curSel = (v) => `<select name="cur"><option value="lira"${v === 'lira' ? ' selected' : ''}>ليرة</option><option value="usd"${v === 'usd' ? ' selected' : ''}>دولار</option></select>`;
   const itemForm = (i) => {
     open(i ? 'تعديل صنف' : 'صنف جديد', `<label>اسم الصنف<input name="name" maxlength="80" required value="${esc(i ? i.name : '')}"></label>
-      <div class="pair"><label>السعر<input name="usd" inputmode="decimal" dir="ltr" autocomplete="off" required value="${i ? esc(i.usd == null ? fmtNum(i.lira) : usdOut(i.usd)) : ''}"></label><label>العملة${curSel(i ? (i.usd == null ? 'lira' : 'usd') : lastCur())}</label></div>
+      <label>السعر بالليرة السورية<input name="price" inputmode="decimal" dir="ltr" autocomplete="off" required value="${i && i.syp != null ? esc(fmtNum(i.syp)) : ''}"></label>
       <p class="mut" id="calc"></p><label>الوحدة أو الوصف (اختياري)<input name="unit" maxlength="30" placeholder="${words(S.kind).unit}" value="${esc(i ? i.unit : '')}"></label>
       <label>القسم (اختياري)<input name="sect" maxlength="30" list="sects" autocomplete="off" placeholder="${words(S.kind).sect}" value="${esc(i ? i.sect || '' : S.items.length ? S.items[S.items.length - 1].sect || '' : '')}"><datalist id="sects">${[...new Set(S.items.map((x) => x.sect).filter(Boolean))].map((x) => `<option value="${esc(x)}">`).join('')}</datalist></label>${errBox}
       <div class="acts"><button class="b main">حفظ</button>${i ? '' : '<button class="b" value="more">حفظ وإضافة أخرى</button>'}<button class="b" type="button" data-x>إلغاء</button>${i ? '<button class="b bad" type="button" id="del">حذف</button>' : ''}</div>`, async (f, by) => {
-      const p = price(f.usd.value, f.cur.value);
-      if (!p) { formErr(f, ERR.usd); return; }
+      const p = price(f.price.value);
+      if (!p) { formErr(f, ERR.price); return; }
       if (!i && S.items.some((x) => x.name === f.name.value.trim().replace(/\s+/g, ' '))) { formErr(f, 'هذا الصنف موجود. اضغط عليه في القائمة لتغيير سعره.'); return; }
       const er = await call('pr_items', { p_rows: [{ ...(i ? { id: i.id } : {}), name: f.name.value, unit: f.unit.value, sect: f.sect.value, ...p }] });
       if (er) { formErr(f, er); return; }
@@ -421,8 +400,8 @@ function owner(tok, S = null) {
       if (by && by.value === 'more') itemForm(null); else dlg.close();
     });
     const f = $('form', dlg);
-    const calc = () => { const usd = f.cur.value === 'usd'; const v = num(f.usd.value, !usd); $('#calc', dlg).textContent = !v ? '' : !usd ? `يراه الزبون: ${fmtNum(v)} ${S.cur}` : S.rate ? `بالليرة: ${fmtNum(Math.max(S.step, Math.round(v * S.rate / S.step) * S.step))} ${S.cur}` : 'لا يظهر للزبون قبل كتابة سعر الصرف في لوحتك.'; };
-    f.usd.oninput = calc; f.cur.onchange = calc; calc();
+    const calc = () => { const v = num(f.price.value, true); $('#calc', dlg).textContent = v ? `يراه الزبون: ${fmtNum(v)} ${S.cur}` : ''; };
+    f.price.oninput = calc; calc();
     if (i) $('#del', dlg).onclick = async () => {
       if (!(await ask('حذف الصنف', `حذف «${esc(i.name)}» من قائمتك وقوائم زبائنك؟`, 'حذف', true))) return;
       say((await call('pr_item_del', { p_id: i.id })) || 'حُذف الصنف');
@@ -431,15 +410,14 @@ function owner(tok, S = null) {
   const act = {
     add: () => itemForm(null),
     shop: () => open('إعدادات المحل', `<label>اسم المحل<input name="name" maxlength="60" required value="${esc(S.name)}"></label><label>جوال المحل (تصله الطلبات ويظهر للزبائن)<input name="phone" type="tel" dir="ltr" maxlength="20" value="${esc(S.phone)}"></label>
-      <label>تقريب السعر بالليرة<select name="step">${[1, 5, 10, 25, 50, 100, 500, 1000].map((n) => `<option value="${n}"${n === S.step ? ' selected' : ''}>${n === 1 ? 'بلا تقريب' : `لأقرب ${fmtNum(n)}`}</option>`).join('')}</select></label>
       <label>اسم العملة عند الزبون<select name="cur">${['ل.س', 'ل.س قديمة', 'ل.س جديدة'].map((c) => `<option${c === S.cur ? ' selected' : ''}>${c}</option>`).join('')}</select></label>${errBox}
       <div class="acts"><button class="b main">حفظ</button><button class="b" type="button" data-x>إلغاء</button></div>`, async (f) => {
-      const er = await call('pr_shop', { p_name: f.name.value, p_phone: toLatinDigits(f.phone.value).replace(/\D/g, ''), p_step: Number(f.step.value), p_cur: f.cur.value });
+      const er = await call('pr_shop', { p_name: f.name.value, p_phone: toLatinDigits(f.phone.value).replace(/\D/g, ''), p_step: S.step, p_cur: f.cur.value });
       if (er) formErr(f, er); else if (live) { dlg.close(); say('حُفظت الإعدادات'); }
     }),
-    paste: () => open('لصق قائمة', `<p class="mut">كل صنف في سطر: الاسم ثم السعر. الصنف الموجود بالاسم نفسه يتغير سعره. ولبدء قسم اكتب اسمه وبعده نقطتان، مثل «مشروبات:».</p><label>الأسعار بـ${curSel(lastCur())}</label><label>القائمة<textarea name="t" rows="8" placeholder="${S.kind === 'meal' ? 'شاورما دجاج 25000&#10;بيتزا كبيرة 60000' : 'شاي أسود 45000&#10;سكر 14000'}" required></textarea></label>${errBox}
+    paste: () => open('لصق قائمة', `<p class="mut">كل صنف في سطر: الاسم ثم السعر. الصنف الموجود بالاسم نفسه يتغير سعره. ولبدء قسم اكتب اسمه وبعده نقطتان، مثل «مشروبات:».</p><label>القائمة، والأسعار بالليرة السورية<textarea name="t" rows="8" placeholder="${S.kind === 'meal' ? 'شاورما دجاج 25000&#10;بيتزا كبيرة 60000' : 'شاي أسود 45000&#10;سكر 14000'}" required></textarea></label>${errBox}
       <div class="acts"><button class="b main">إضافة</button><button class="b" type="button" data-x>إلغاء</button></div>`, async (f) => {
-      const { ok, bad } = lines(f.t.value, f.cur.value);
+      const { ok, bad } = lines(f.t.value);
       if (!ok.length) { formErr(f, 'لم أجد سطراً فيه اسم وسعر.'); return; }
       const er = await call('pr_items', { p_rows: ok });
       if (er) { formErr(f, er); return; }

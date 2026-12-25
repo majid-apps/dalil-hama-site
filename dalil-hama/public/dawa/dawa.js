@@ -36,6 +36,16 @@ const ERR = {
 const errText = (e) => ERR[e] || 'تعذّر الاتصال. تحقق من الإنترنت وحاول مجدداً.';
 const call = (fn, args = {}, opts) => rpc(fn, args, opts).catch(() => ({ ok: false }));
 
+// الدفع بشام كاش: برنامج مستقل (/sham/) يُسأل برقم البطاقة. إن غاب أو لم يكن لصاحبها حساب فلا زر
+const PAY = {};
+const fillPay = () => document.querySelectorAll('[data-pay]:empty').forEach(async (n) => {
+  const c = n.dataset.pay; PAY[c] ??= call('sm_of', { p_card: Number(c) }); const r = await PAY[c];
+  if (!r.ok) { if (!r.error) delete PAY[c]; return; }
+  if (!n.firstChild && /^[\w-]{22}$/.test(r.key)) n.innerHTML = `<a class="b full" style="margin-top:10px" href="/sham/#${r.key}${n.dataset.sum ? `=${n.dataset.sum}` : ''}">ادفع بشام كاش</a>`;
+});
+/** مكان الزر؛ sum المبلغ وno رقم الحجز يصلان إلى صفحة الدفع بعد # */
+const payHtml = (card, sum = '', no = '') => { queueMicrotask(fillPay); return `<div data-pay="${Number(card)}" data-sum="${sum || no ? `${sum || ''}.${no}` : ''}"></div>`; };
+
 let sayT;
 function say(t) { const n = $('#say'); n.textContent = t; n.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => n.classList.remove('on'), 2800); }
 function open(title, html, onSubmit) {
@@ -131,6 +141,7 @@ function patient(key) {
         <label>رقم الجوال (يصلك الجواب عليه)<input name="phone" type="tel" dir="ltr" maxlength="20" autocomplete="tel" value="${esc(me.phone || '')}"></label>
         <p class="err" role="alert"></p><button class="b main full">أرسل على واتساب</button>
         <p class="mut" style="margin-top:12px">ما تكتبه لا يُحفظ في الدليل. يصل إلى الصيدلية وحدها. الدواء الذي يحتاج وصفة لا يُصرف دونها، ولا تغيّر دواءك أو جرعتك قبل سؤال طبيبك أو الصيدلي.</p></form>`}
+      ${payHtml(v.card)}
       <p class="mut" style="text-align:center"><a href="/?l=${v.card}">بطاقة الصيدلية في دليل حماة</a></p>`;
   };
   const keep = () => { const f = $('#f'); if (f) store.set(DRAFT, { items: read(), rx: f.rx.checked }); };
@@ -236,7 +247,7 @@ function desk(tok, S = null) {
   };
   const draw = () => {
     document.title = `طلبات ${S.name}`; const link = `${location.origin}/dawa/#${S.key}`;
-    box.innerHTML = `<div class="head"><div><h1>${esc(S.name)}</h1><p class="mut">لوحة طلبات الدواء. <a href="/?l=${S.card}">البطاقة</a>${Object.keys(desks()).length > 1 ? '، <a href="#" data-do="all">لوحاتي</a>' : ''}</p></div><button class="b sm" type="button" data-do="set">إعدادات</button></div>
+    box.innerHTML = `<div class="head"><div><h1>${esc(S.name)}</h1><p class="mut">لوحة طلبات الدواء. <a href="/?l=${S.card}">البطاقة</a>، <a href="/sham/#s=${S.card}">شام كاش</a>${Object.keys(desks()).length > 1 ? '، <a href="#" data-do="all">لوحاتي</a>' : ''}</p></div><button class="b sm" type="button" data-do="set">إعدادات</button></div>
       ${statusHtml()}
       ${store.get(KEPT) ? '' : '<div class="note"><b>احفظ رابط لوحتك</b><p>لا توجد كلمة مرور. هذا الرابط وحده يعيد لك لوحتك إن غيّرت جوالك. لا ترسله لمريض.</p><div class="acts"><button class="b sm main" type="button" data-do="keep">نسخ رابط لوحتي</button><button class="b sm" type="button" data-do="kept">حفظته</button></div></div>'}
       <div class="card stack"><h2>كيف يصلك الطلب؟</h2><p>1. رسالة واتساب على <bdi dir="ltr">${esc(S.phone)}</bdi> فيها الأدوية واسم المريض.<br>2. في آخرها رابط «جواب سريع»: تعلّم المتوفر والبديل والسعر.<br>3. يرجع الجواب جاهزاً إلى واتساب المريض.</p>

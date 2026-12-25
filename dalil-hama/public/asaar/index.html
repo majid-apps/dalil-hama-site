@@ -13,7 +13,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
-<link rel="stylesheet" href="/assets/css/app.css?v=36">
+<link rel="stylesheet" href="/assets/css/app.css?v=37">
 <style>
   body { padding-bottom: 0; }
   .as { max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 14px calc(90px + env(safe-area-inset-bottom)); }
@@ -35,17 +35,11 @@
   .as .b.full { width: 100%; }
   .as .b:disabled { opacity: .5; }
   .as .acts { display: flex; gap: 8px; flex-wrap: wrap; }
-  .as .rate { background: linear-gradient(165deg, var(--hero-1), var(--hero-3)); color: #fff; border: 0; }
-  .as .rate .row { display: flex; gap: 8px; align-items: stretch; margin-top: 8px; }
-  .as .rate input { flex: 1; min-width: 0; margin: 0; direction: ltr; text-align: center; font-size: 27px; font-weight: 700; background: #fff; color: #0f2420; border: 0; }
-  .as .rate .b { background: #e2b65a; color: #2b1f05; }
-  .as .rate .mut { color: rgba(255,255,255,.8); margin-top: 8px; }
   .as .it { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; width: 100%; padding: 12px 2px; background: none; border: 0; border-top: 1px solid var(--line); text-align: start; }
   .as .it:first-child { border-top: 0; }
   .as .it.two { grid-template-columns: minmax(0, 1fr) auto; }
   .as .nm { font-weight: 700; overflow-wrap: anywhere; }
   .as .nm small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
-  .as .usd { direction: ltr; color: var(--muted); font-size: 15px; white-space: nowrap; }
   .as .syp { font-weight: 700; font-size: 18px; color: var(--brand); white-space: nowrap; }
   .as .syp small { font-size: 12px; font-weight: 400; color: var(--muted); }
   .as .cu { border-top: 1px solid var(--line); padding-bottom: 10px; }
@@ -89,7 +83,6 @@
   .as label.opt { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0; padding: 4px 0; font-size: 16px; font-weight: 400; }
   .as label.opt input { flex: none; width: 22px; height: 22px; min-height: 0; margin: 0; accent-color: var(--brand); }
   .as label.opt small { display: block; color: var(--muted); font-size: 13px; }
-  .as .pair { display: grid; grid-template-columns: minmax(0, 1fr) 110px; gap: 10px; }
   .as .code { font-weight: 700; overflow-wrap: anywhere; user-select: all; }
   .as .note p { margin: 4px 0 8px; }
   .as .lk { padding: 12px 0; border-top: 1px solid var(--line); }
@@ -111,6 +104,6 @@
 <body>
 <main class="as"><div id="box"><p class="mut">جارٍ التحميل…</p></div><dialog id="dlg"></dialog><div class="say" id="say" role="status" aria-live="polite"></div></main>
 <div id="paper"></div>
-<script type="module" src="/assets/js/asaar.js?v=4"></script>
+<script type="module" src="/asaar/asaar.js?v=6"></script>
 </body>
 </html>

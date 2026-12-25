@@ -36,6 +36,16 @@ const ERR = {
 const errText = (e) => ERR[e] || 'تعذّر الاتصال. تحقق من الإنترنت وحاول مجدداً.';
 const call = (fn, args = {}, opts) => rpc(fn, args, opts).catch(() => ({ ok: false }));
 
+// الدفع بشام كاش: برنامج مستقل (/sham/) يُسأل برقم البطاقة. إن غاب أو لم يكن لصاحبها حساب فلا زر
+const PAY = {};
+const fillPay = () => document.querySelectorAll('[data-pay]:empty').forEach(async (n) => {
+  const c = n.dataset.pay; PAY[c] ??= call('sm_of', { p_card: Number(c) }); const r = await PAY[c];
+  if (!r.ok) { if (!r.error) delete PAY[c]; return; }
+  if (!n.firstChild && /^[\w-]{22}$/.test(r.key)) n.innerHTML = `<a class="b full" style="margin-top:10px" href="/sham/#${r.key}${n.dataset.sum ? `=${n.dataset.sum}` : ''}">ادفع بشام كاش</a>`;
+});
+/** مكان الزر؛ sum المبلغ وno رقم الحجز يصلان إلى صفحة الدفع بعد # */
+const payHtml = (card, sum = '', no = '') => { queueMicrotask(fillPay); return `<div data-pay="${Number(card)}" data-sum="${sum || no ? `${sum || ''}.${no}` : ''}"></div>`; };
+
 let sayT;
 function say(t) { const n = $('#say'); n.textContent = t; n.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => n.classList.remove('on'), 2800); }
 function open(title, html, onSubmit) {
@@ -169,6 +179,7 @@ function patient(key) {
       <div class="card"><h2 style="margin-bottom:10px">${mine.length ? 'حجز موعد آخر' : 'اختر موعدك'}</h2>${v.paused ? `<p>${ERR.paused}</p>` : !cur ? '<p>لا مواعيد متاحة في الأيام القادمة. اتصل بالعيادة.</p>'
     : `<div class="days">${days.map((d) => `<button class="day" type="button" data-d="${d.d}" aria-pressed="${d.d === day}"${d.t.length ? '' : ' disabled style="opacity:.5"'}>${dayName(d.d, v.today)}<small>${dm(d.d)}</small><small>${d.t.length ? countWords(d.t.length) : 'غير متاح'}</small></button>`).join('')}</div>${grid(am, 'صباحاً')}${grid(pm, 'بعد الظهر')}
         <p class="mut" style="margin-top:12px">مدة الموعد ${slotWords(v.slot)} تقريباً.</p>`}</div>
+      ${payHtml(v.card)}
       <p class="mut" style="text-align:center"><a href="/?l=${v.card}">بطاقة العيادة في دليل حماة</a></p>`;
     if ($('.days')) $('.days').scrollLeft = x;
     window.scrollTo(0, y);
@@ -254,7 +265,7 @@ function desk(tok, S = null) {
     const week = `<div class="card"><div class="bar"><h2>دوامي</h2><button class="b sm main" type="button" data-do="add">إضافة دوام</button></div>
         ${wk.length ? wk.map((k) => `<div class="row"><b>${DAYS[k]}<small>${spans(S.hours[k])}</small></b><button class="b sm" type="button" data-do="clear" data-k="${k}" aria-label="حذف دوام ${DAYS[k]}">حذف</button></div>`).join('') : '<p class="mut">اختر أيامك وساعاتك مرة واحدة، فتتكرر كل أسبوع وتُقسَم إلى مواعيد وحدها.</p>'}
         <p class="mut" style="margin-top:10px">مدة الموعد ${slotWords(S.slot)}. <button class="b sm" type="button" data-do="set">تغيير</button></p></div>`;
-    box.innerHTML = `<div class="head"><div><h1>${esc(S.name)}</h1><p class="mut">لوحة المواعيد. <a href="/?l=${S.card}">البطاقة</a>${others ? '، <a href="#" data-do="all">عياداتي</a>' : ''}</p></div><button class="b sm" type="button" data-do="set">إعدادات</button></div>
+    box.innerHTML = `<div class="head"><div><h1>${esc(S.name)}</h1><p class="mut">لوحة المواعيد. <a href="/?l=${S.card}">البطاقة</a>، <a href="/sham/#s=${S.card}">شام كاش</a>${others ? '، <a href="#" data-do="all">عياداتي</a>' : ''}</p></div><button class="b sm" type="button" data-do="set">إعدادات</button></div>
       ${statusHtml()}
       ${store.get(KEPT) || !S.ready ? '' : '<div class="note"><b>احفظ رابط لوحتك</b><p>لا توجد كلمة مرور. هذا الرابط وحده يعيد لك لوحتك إن غيّرت جوالك. لا ترسله لمريض.</p><div class="acts"><button class="b sm main" type="button" data-do="keep">نسخ رابط لوحتي</button><button class="b sm" type="button" data-do="kept">حفظته</button></div></div>'}
       ${S.ready ? '' : week}

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>إصلاح</title>
+<meta name="description" content="صِف العطل أو العمل المطلوب واسأل صاحب المهنة عنه على واتساب.">
+<meta property="og:title" content="إصلاح">
+<meta property="og:description" content="صِف العطل أو العمل المطلوب واسأل صاحب المهنة عنه.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a3a35">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/css/app.css?v=37">
+<style>
+  body { padding-bottom: 0; }
+  .fx { max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 14px calc(90px + env(safe-area-inset-bottom)); }
+  .fx h1 { font-family: var(--font-display); font-size: 25px; line-height: 1.4; margin: 0; overflow-wrap: anywhere; }
+  .fx h2 { font-size: 17px; margin: 0; }
+  .fx p { margin: 0; }
+  .fx .mut { color: var(--muted); font-size: 14px; }
+  .fx .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 2px 14px; }
+  .fx .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; box-shadow: var(--shadow-1); }
+  .fx .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .fx label { display: block; font-size: 14px; font-weight: 700; margin-bottom: 12px; }
+  .fx input, .fx select, .fx textarea { width: 100%; margin-top: 5px; min-height: 48px; padding: 10px 14px; font-size: 16px; font-weight: 400; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); }
+  .fx input:focus, .fx select:focus, .fx textarea:focus { outline: 2px solid var(--brand); outline-offset: 0; }
+  .fx .b { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 0 16px; border: 0; border-radius: 14px; font-weight: 700; background: var(--brand-soft); color: var(--brand); text-decoration: none; }
+  .fx .b.main { background: var(--brand); color: var(--brand-ink); }
+  .fx .b.wa { background: var(--wa-soft); color: var(--wa-ink); }
+  .fx .b.bad { background: var(--danger-soft); color: var(--danger); }
+  .fx .b.sm { min-height: 42px; padding: 0 12px; font-size: 14px; }
+  .fx .b.full { width: 100%; }
+  .fx .b:disabled { opacity: .5; }
+  .fx .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .fx [hidden] { display: none !important; }
+  .fx h3 { font-size: 15px; margin: 16px 0 4px; }
+  .fx label.opt { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0; padding: 4px 0; font-size: 16px; font-weight: 400; }
+  .fx label.opt input { flex: none; width: 22px; height: 22px; min-height: 0; margin: 0; accent-color: var(--brand); }
+  .fx label.opt small { display: block; color: var(--muted); font-size: 13px; }
+  .fx .note p { margin: 4px 0 8px; }
+  .fx .note { background: var(--gold-soft); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; font-size: 15px; }
+  .fx .note .acts { margin-top: 10px; }
+  .fx .err { color: var(--danger); font-size: 14px; font-weight: 700; }
+  .fx .err:empty { display: none; }
+  .fx details summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+  .fx details[open] summary { margin-bottom: 12px; }
+  .fx dialog { width: min(520px, calc(100vw - 24px)); border: 0; border-radius: 20px; padding: 18px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-3); }
+  .fx dialog::backdrop { background: rgba(5,25,22,.5); }
+  .fx dialog h2 { margin-bottom: 12px; }
+  .fx dialog p { margin-bottom: 14px; }
+  .fx .say { position: fixed; inset-inline: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); margin: 0 auto; width: fit-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: 14px; background: var(--ink); color: var(--bg); font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .fx .say.on { opacity: 1; }
+  .fx .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 0; border-top: 1px solid var(--line); }
+  .fx .row:first-of-type { border-top: 0; }
+  .fx .row b small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
+  .fx .stack > * + * { margin-top: 10px; }
+  .fx .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+  .fx .med { border-top: 1px solid var(--line); padding-top: 14px; }
+  .fx .med:first-child { border-top: 0; padding-top: 0; }
+  .fx select { padding-inline: 10px; }
+  .fx .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .fx .chips .b { max-width: 100%; overflow-wrap: anywhere; text-align: start; }
+  .fx .list { margin: 8px 0 0; padding: 0; list-style: none; }
+  .fx .list li { padding: 8px 0; border-top: 1px solid var(--line); }
+  .fx .seg { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 8px 0 10px; }
+  .fx .seg.s3 { grid-template-columns: repeat(3, 1fr); }
+  .fx .seg label { margin: 0; }
+  .fx .seg input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; padding: 0; }
+  .fx .seg span { display: flex; align-items: center; justify-content: center; min-height: 46px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); font-size: 15px; }
+  .fx .seg input:checked + span { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); font-weight: 700; }
+  .fx .seg input:focus-visible + span { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .fx .job { border-top: 1px solid var(--line); padding: 14px 0; }
+  .fx .job:first-child { border-top: 0; }
+  .fx .job b { font-size: 17px; overflow-wrap: anywhere; }
+  .fx .job p { overflow-wrap: anywhere; }
+  .fx .job .acts { margin-top: 10px; }
+  .fx .st { display: inline-block; margin: 4px 0; padding: 3px 12px; border-radius: 99px; background: var(--brand-soft); color: var(--brand); font-size: 14px; font-weight: 700; }
+  .fx .st.wait { background: var(--gold-soft); color: var(--ink); }
+  .fx .st.no { background: var(--danger-soft); color: var(--danger); }
+  .fx .big { font-family: var(--font-display); font-size: 26px; line-height: 1.5; font-weight: 700; color: var(--brand); }
+  .fx .big.no { color: var(--danger); }
+  .fx .kv { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); }
+  .fx .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+  .fx .tabs .b { padding: 0 6px; font-size: 14px; }
+  .fx .tabs .b[aria-pressed=true] { background: var(--brand); color: var(--brand-ink); }
+  .fx textarea { min-height: 88px; resize: vertical; font-family: inherit; }
+  .fx .item { border-top: 1px solid var(--line); padding: 14px 0 6px; }
+  .fx .item:first-child { border-top: 0; }
+  .fx .out { display: block; padding: 12px 0; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+  .fx .out small { display: block; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main class="fx"><div id="box"><p class="mut">جارٍ التحميل…</p></div><dialog id="dlg"></dialog><div class="say" id="say" role="status" aria-live="polite"></div></main>
+<script type="module" src="/islah/islah.js?v=2"></script>
+</body>
+</html>

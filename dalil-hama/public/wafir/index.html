@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>متوفر الآن</title>
+<meta name="description" content="أين يوجد البنزين والمازوت والغاز الآن في حماة؟ يكتبه أصحاب المحطات بأنفسهم.">
+<meta property="og:title" content="متوفر الآن">
+<meta property="og:description" content="أين يوجد البنزين والمازوت والغاز الآن في حماة؟">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a3a35">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/css/app.css?v=37">
+<style>
+  body { padding-bottom: 0; }
+  .wf { max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 14px calc(90px + env(safe-area-inset-bottom)); }
+  .wf h1 { font-family: var(--font-display); font-size: 25px; line-height: 1.4; margin: 0; overflow-wrap: anywhere; }
+  .wf h2 { font-size: 17px; margin: 0; }
+  .wf p { margin: 0; }
+  .wf .mut { color: var(--muted); font-size: 14px; }
+  .wf .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 2px 14px; }
+  .wf .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; box-shadow: var(--shadow-1); }
+  .wf .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .wf label { display: block; font-size: 14px; font-weight: 700; margin-bottom: 12px; }
+  .wf input, .wf select, .wf textarea { width: 100%; margin-top: 5px; min-height: 48px; padding: 10px 14px; font-size: 16px; font-weight: 400; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); }
+  .wf input:focus, .wf select:focus, .wf textarea:focus { outline: 2px solid var(--brand); outline-offset: 0; }
+  .wf .b { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 0 16px; border: 0; border-radius: 14px; font-weight: 700; background: var(--brand-soft); color: var(--brand); text-decoration: none; }
+  .wf .b.main { background: var(--brand); color: var(--brand-ink); }
+  .wf .b.wa { background: var(--wa-soft); color: var(--wa-ink); }
+  .wf .b.bad { background: var(--danger-soft); color: var(--danger); }
+  .wf .b.sm { min-height: 42px; padding: 0 12px; font-size: 14px; }
+  .wf .b.full { width: 100%; }
+  .wf .b:disabled { opacity: .5; }
+  .wf .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .wf [hidden] { display: none !important; }
+  .wf h3 { font-size: 15px; margin: 16px 0 4px; }
+  .wf label.opt { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0; padding: 4px 0; font-size: 16px; font-weight: 400; }
+  .wf label.opt input { flex: none; width: 22px; height: 22px; min-height: 0; margin: 0; accent-color: var(--brand); }
+  .wf label.opt small { display: block; color: var(--muted); font-size: 13px; }
+  .wf .note p { margin: 4px 0 8px; }
+  .wf .note { background: var(--gold-soft); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; font-size: 15px; }
+  .wf .note .acts { margin-top: 10px; }
+  .wf .err { color: var(--danger); font-size: 14px; font-weight: 700; }
+  .wf .err:empty { display: none; }
+  .wf details summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+  .wf details[open] summary { margin-bottom: 12px; }
+  .wf dialog { width: min(520px, calc(100vw - 24px)); border: 0; border-radius: 20px; padding: 18px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-3); }
+  .wf dialog::backdrop { background: rgba(5,25,22,.5); }
+  .wf dialog h2 { margin-bottom: 12px; }
+  .wf dialog p { margin-bottom: 14px; }
+  .wf .say { position: fixed; inset-inline: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); margin: 0 auto; width: fit-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: 14px; background: var(--ink); color: var(--bg); font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .wf .say.on { opacity: 1; }
+  .wf .stack > * + * { margin-top: 10px; }
+  .wf .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+  .wf select { padding-inline: 10px; }
+  .wf .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .wf .chips .b { max-width: 100%; overflow-wrap: anywhere; text-align: start; }
+  .wf .job { border-top: 1px solid var(--line); padding: 14px 0; }
+  .wf .job:first-child { border-top: 0; }
+  .wf .job b { font-size: 17px; overflow-wrap: anywhere; }
+  .wf .job p { overflow-wrap: anywhere; }
+  .wf .job .acts { margin-top: 10px; }
+  .wf .st { display: inline-block; margin: 4px 0; padding: 3px 12px; border-radius: 99px; background: var(--brand-soft); color: var(--brand); font-size: 14px; font-weight: 700; }
+  .wf .st.wait { background: var(--gold-soft); color: var(--ink); }
+  .wf .st.no { background: var(--danger-soft); color: var(--danger); }
+  .wf textarea { min-height: 88px; resize: vertical; font-family: inherit; }
+  .wf .two input, .wf .three input { min-width: 0; }
+  .wf .st { width: fit-content; }
+  .wf .chips label { margin: 0; }
+  .wf .chips input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; padding: 0; }
+  .wf .chips span { display: block; padding: 10px 14px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); font-size: 15px; }
+  .wf .chips small { display: block; font-weight: 400; font-size: 13px; opacity: .85; }
+  .wf .chips input:checked + span { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+  .wf .chips input:focus-visible + span { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .wf .t:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .wf .t { min-height: 58px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); color: var(--ink); }
+  .wf .t small { display: block; color: var(--muted); font-size: 13px; }
+  .wf .t:disabled { opacity: .5; }
+  .wf .t[aria-pressed=true] { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+  .wf .t[aria-pressed=true] small { color: inherit; }
+  .wf .job.hot { margin-inline: -10px; padding-inline: 10px; border-radius: 14px; border-top: 0; outline: 2px solid var(--brand); }
+  .wf .tri { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .wf .tri .t { min-height: 54px; font-weight: 700; }
+  .wf .tri .low[aria-pressed=true] { background: var(--gold); border-color: var(--gold); color: #1d1503; }
+  .wf .tri .no[aria-pressed=true] { background: var(--danger); border-color: var(--danger); color: var(--surface); }
+  .wf .its { margin: 8px 0; }
+  .wf .it { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 7px 0; border-top: 1px solid var(--line); }
+  .wf .it:first-child { border-top: 0; }
+  .wf .it b { min-width: 88px; }
+  .wf .it small { color: var(--muted); font-size: 13px; }
+  .wf .st.none { background: var(--surface-2); color: var(--muted); border: 1px solid var(--line-2); }
+  .wf h2 a { color: inherit; }
+  .wf b.no { font-size: 22px; letter-spacing: 1px; }
+  .wf #pk .b[aria-pressed=true] { background: var(--brand); color: var(--brand-ink); }
+  .wf .card .note { margin: 10px 0 0; }
+</style>
+</head>
+<body>
+<main class="wf"><div id="box"><p class="mut">جارٍ التحميل…</p></div><dialog id="dlg"></dialog><div class="say" id="say" role="status" aria-live="polite"></div></main>
+<script type="module" src="/wafir/wafir.js?v=1"></script>
+</body>
+</html>

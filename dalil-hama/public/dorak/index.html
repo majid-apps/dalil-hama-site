@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>دورك</title>
+<meta name="description" content="اختر الخدمة ووقتاً يناسبك، ثم أرسل حجزك على واتساب.">
+<meta property="og:title" content="دورك">
+<meta property="og:description" content="اختر الخدمة ووقتاً يناسبك.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a3a35">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/css/app.css?v=37">
+<style>
+  body { padding-bottom: 0; }
+  .dk { max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 14px calc(90px + env(safe-area-inset-bottom)); }
+  .dk h1 { font-family: var(--font-display); font-size: 25px; line-height: 1.4; margin: 0; overflow-wrap: anywhere; }
+  .dk h2 { font-size: 17px; margin: 0; }
+  .dk p { margin: 0; }
+  .dk .mut { color: var(--muted); font-size: 14px; }
+  .dk .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 2px 14px; }
+  .dk .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; box-shadow: var(--shadow-1); }
+  .dk .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .dk label { display: block; font-size: 14px; font-weight: 700; margin-bottom: 12px; }
+  .dk input, .dk select, .dk textarea { width: 100%; margin-top: 5px; min-height: 48px; padding: 10px 14px; font-size: 16px; font-weight: 400; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); }
+  .dk input:focus, .dk select:focus, .dk textarea:focus { outline: 2px solid var(--brand); outline-offset: 0; }
+  .dk .b { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 0 16px; border: 0; border-radius: 14px; font-weight: 700; background: var(--brand-soft); color: var(--brand); text-decoration: none; }
+  .dk .b.main { background: var(--brand); color: var(--brand-ink); }
+  .dk .b.wa { background: var(--wa-soft); color: var(--wa-ink); }
+  .dk .b.bad { background: var(--danger-soft); color: var(--danger); }
+  .dk .b.sm { min-height: 42px; padding: 0 12px; font-size: 14px; }
+  .dk .b.full { width: 100%; }
+  .dk .b:disabled { opacity: .5; }
+  .dk .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .dk [hidden] { display: none !important; }
+  .dk h3 { font-size: 15px; margin: 16px 0 4px; }
+  .dk label.opt { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0; padding: 4px 0; font-size: 16px; font-weight: 400; }
+  .dk label.opt input { flex: none; width: 22px; height: 22px; min-height: 0; margin: 0; accent-color: var(--brand); }
+  .dk label.opt small { display: block; color: var(--muted); font-size: 13px; }
+  .dk .note p { margin: 4px 0 8px; }
+  .dk .note { background: var(--gold-soft); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; font-size: 15px; }
+  .dk .note .acts { margin-top: 10px; }
+  .dk .err { color: var(--danger); font-size: 14px; font-weight: 700; }
+  .dk .err:empty { display: none; }
+  .dk details summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+  .dk details[open] summary { margin-bottom: 12px; }
+  .dk dialog { width: min(520px, calc(100vw - 24px)); border: 0; border-radius: 20px; padding: 18px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-3); }
+  .dk dialog::backdrop { background: rgba(5,25,22,.5); }
+  .dk dialog h2 { margin-bottom: 12px; }
+  .dk dialog p { margin-bottom: 14px; }
+  .dk .say { position: fixed; inset-inline: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); margin: 0 auto; width: fit-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: 14px; background: var(--ink); color: var(--bg); font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .dk .say.on { opacity: 1; }
+  .dk .days { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 10px; margin-bottom: 6px; scrollbar-width: none; }
+  .dk .day { flex: none; min-width: 84px; padding: 9px 10px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); color: var(--ink); text-align: center; font-weight: 700; line-height: 1.5; }
+  .dk .day small { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
+  .dk .day[aria-pressed="true"] { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+  .dk .day[aria-pressed="true"] small { color: inherit; }
+  .dk .times { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+  .dk .t { min-height: 48px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--brand-soft); color: var(--brand); font-weight: 700; font-size: 16px; }
+  .dk .t.off { background: var(--surface-2); color: var(--muted); font-weight: 400; text-decoration: line-through; }
+  .dk .t.mine { background: var(--gold-soft); color: var(--ink); }
+  .dk .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 0; border-top: 1px solid var(--line); }
+  .dk .row:first-of-type { border-top: 0; }
+  .dk .row b small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
+  .dk .when { font-size: 19px; font-weight: 700; margin: 4px 0 8px; }
+  .dk .no { font-size: 24px; font-weight: 700; letter-spacing: 2px; }
+  .dk .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 14px; }
+  .dk .chips label { margin: 0; }
+  .dk .chips input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; padding: 0; }
+  .dk .chips span { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); }
+  .dk .chips input:checked + span { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+  .dk .chips input:focus-visible + span { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .dk .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .dk .stack > * + * { margin-top: 10px; }
+  .dk .t small { display: block; font-weight: 400; font-size: 12px; }
+  .dk .tst { display: flex; align-items: center; gap: 12px; padding: 11px 0; margin: 0; border-top: 1px solid var(--line); font-weight: 400; min-height: 48px; }
+  .dk .tst input[type="checkbox"] { flex: none; width: 24px; height: 24px; min-height: 0; accent-color: var(--brand); margin: 0; }
+  .dk .tst span { flex: 1; }
+  .dk .tst small { display: block; color: var(--muted); font-size: 13px; }
+  .dk .tst b { white-space: nowrap; }
+  .dk .g > summary { font-weight: 700; padding: 12px 0; min-height: 48px; cursor: pointer; }
+  .dk .g { border-top: 1px solid var(--line); }
+  .dk .sum { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+  .dk .ex { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-inline-start: 36px; }
+  .dk .ex label { font-weight: 400; font-size: 14px; }
+  .dk .mate { border-top: 1px solid var(--line); padding: 12px 0; }
+  .dk .mate:first-child { border-top: 0; }
+  .dk .mate details { margin-top: 8px; }
+  .dk .t.off:disabled { opacity: .75; }
+</style>
+</head>
+<body>
+<main class="dk"><div id="box"><p class="mut">جارٍ التحميل…</p></div><dialog id="dlg"></dialog><div class="say" id="say" role="status" aria-live="polite"></div></main>
+<script type="module" src="/dorak/dorak.js?v=2"></script>
+</body>
+</html>

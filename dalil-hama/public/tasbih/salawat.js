@@ -3,7 +3,7 @@
 // وفي العدّاد العام، وتطلب المسبحة اسمه بنفسها. تُعرض هذه النافذة مرة واحدة: الاختيار (أو التجاوز) يُحفظ فيفتح زر الرئيسية
 // المسبحة مباشرة، ولا تعود إلا من «تغيير المسجد» (مجيد 22/12). التجاوز ?m=0: مسجد الجهاز المعروف للمسبحة إن وُجد، وإلا «محبّو النبي ﷺ».
 // لا شيء من المسبحة هنا ولا في القاعدة.
-import { esc, store, distance, fmtDistance, normalize } from './core.js';
+import { esc, store, distance, fmtDistance, normalize } from '/assets/js/core.js';
 
 const KEY = 'dh:salawat';
 

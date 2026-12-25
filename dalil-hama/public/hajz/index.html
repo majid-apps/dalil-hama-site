@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>احجز يومك</title>
+<meta name="description" content="اختر يوماً متاحاً وأرسل حجزك إلى صاحب المكان على واتساب.">
+<meta property="og:title" content="احجز يومك">
+<meta property="og:description" content="اختر يوماً متاحاً وأرسل حجزك إلى صاحب المكان.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a3a35">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/css/app.css?v=37">
+<style>
+  body { padding-bottom: 0; }
+  .hj { max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 14px calc(90px + env(safe-area-inset-bottom)); }
+  .hj h1 { font-family: var(--font-display); font-size: 25px; line-height: 1.4; margin: 0; overflow-wrap: anywhere; }
+  .hj h2 { font-size: 17px; margin: 0; }
+  .hj p { margin: 0; }
+  .hj .mut { color: var(--muted); font-size: 14px; }
+  .hj .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 2px 14px; }
+  .hj .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; box-shadow: var(--shadow-1); }
+  .hj .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .hj label { display: block; font-size: 14px; font-weight: 700; margin-bottom: 12px; }
+  .hj input, .hj select, .hj textarea { width: 100%; margin-top: 5px; min-height: 48px; padding: 10px 14px; font-size: 16px; font-weight: 400; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); }
+  .hj input:focus, .hj select:focus, .hj textarea:focus { outline: 2px solid var(--brand); outline-offset: 0; }
+  .hj .b { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 0 16px; border: 0; border-radius: 14px; font-weight: 700; background: var(--brand-soft); color: var(--brand); text-decoration: none; }
+  .hj .b.main { background: var(--brand); color: var(--brand-ink); }
+  .hj .b.wa { background: var(--wa-soft); color: var(--wa-ink); }
+  .hj .b.bad { background: var(--danger-soft); color: var(--danger); }
+  .hj .b.sm { min-height: 42px; padding: 0 12px; font-size: 14px; }
+  .hj .b.full { width: 100%; }
+  .hj .b:disabled { opacity: .5; }
+  .hj .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .hj [hidden] { display: none !important; }
+  .hj h3 { font-size: 15px; margin: 16px 0 4px; }
+  .hj label.opt { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0; padding: 4px 0; font-size: 16px; font-weight: 400; }
+  .hj label.opt input { flex: none; width: 22px; height: 22px; min-height: 0; margin: 0; accent-color: var(--brand); }
+  .hj label.opt small { display: block; color: var(--muted); font-size: 13px; }
+  .hj .note p { margin: 4px 0 8px; }
+  .hj .note { background: var(--gold-soft); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; font-size: 15px; }
+  .hj .note .acts { margin-top: 10px; }
+  .hj .err { color: var(--danger); font-size: 14px; font-weight: 700; }
+  .hj .err:empty { display: none; }
+  .hj details summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+  .hj details[open] summary { margin-bottom: 12px; }
+  .hj dialog { width: min(520px, calc(100vw - 24px)); border: 0; border-radius: 20px; padding: 18px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-3); }
+  .hj dialog::backdrop { background: rgba(5,25,22,.5); }
+  .hj dialog h2 { margin-bottom: 12px; }
+  .hj dialog p { margin-bottom: 14px; }
+  .hj .say { position: fixed; inset-inline: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); margin: 0 auto; width: fit-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: 14px; background: var(--ink); color: var(--bg); font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .hj .say.on { opacity: 1; }
+  .hj .stack > * + * { margin-top: 10px; }
+  .hj .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+  .hj select { padding-inline: 10px; }
+  .hj .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .hj .chips .b { max-width: 100%; overflow-wrap: anywhere; text-align: start; }
+  .hj .job { border-top: 1px solid var(--line); padding: 14px 0; }
+  .hj .job:first-child { border-top: 0; }
+  .hj .job b { font-size: 17px; overflow-wrap: anywhere; }
+  .hj .job p { overflow-wrap: anywhere; }
+  .hj .job .acts { margin-top: 10px; }
+  .hj .st { display: inline-block; margin: 4px 0; padding: 3px 12px; border-radius: 99px; background: var(--brand-soft); color: var(--brand); font-size: 14px; font-weight: 700; }
+  .hj .st.wait { background: var(--gold-soft); color: var(--ink); }
+  .hj .st.no { background: var(--danger-soft); color: var(--danger); }
+  .hj textarea { min-height: 88px; resize: vertical; font-family: inherit; }
+  .hj .item { border-top: 1px solid var(--line); padding: 14px 0 6px; }
+  .hj .item:first-child { border-top: 0; }
+  .hj .three { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; }
+  .hj .name { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+  .hj .three .b, .hj .name .b { margin-bottom: 14px; }
+  .hj .two input, .hj .three input { min-width: 0; }
+  .hj .st { width: fit-content; }
+  .hj .three select { padding-inline: 6px; }
+  .hj .chips label { margin: 0; }
+  .hj .chips input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; padding: 0; }
+  .hj .chips span { display: block; padding: 10px 14px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); font-size: 15px; }
+  .hj .chips small { display: block; font-weight: 400; font-size: 13px; opacity: .85; }
+  .hj .chips input:checked + span { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+  .hj .chips input:focus-visible + span { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .hj .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+  .hj .cal > span { font-size: 12px; color: var(--muted); padding: 2px 0; }
+  .hj .cal .d { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 46px; padding: 0; border: 1px solid transparent; border-radius: 12px; font-size: 16px; font-weight: 700; line-height: 1.2; background: var(--brand-soft); color: var(--brand); }
+  .hj .cal small { font-size: 11px; font-weight: 700; }
+  .hj .cal .some { background: var(--gold-soft); color: var(--ink); }
+  .hj .cal .full { background: var(--danger-soft); color: var(--danger); }
+  .hj .cal .out { background: none; color: var(--muted); font-weight: 400; }
+  .hj .cal .out:disabled { opacity: .55; }
+  .hj .cal .on { background: var(--brand); color: var(--brand-ink); }
+  .hj .cal .d:focus-visible, .hj .t:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .hj .key { display: flex; gap: 16px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .hj .key span::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-inline-end: 6px; border-radius: 4px; vertical-align: -1px; background: var(--brand-soft); border: 1px solid var(--brand); }
+  .hj .key .some::before { background: var(--gold-soft); border-color: var(--gold); }
+  .hj .key .full::before { background: var(--danger-soft); border-color: var(--danger); }
+  .hj .times { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .hj .t { min-height: 58px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); color: var(--ink); }
+  .hj .t small { display: block; color: var(--muted); font-size: 13px; }
+  .hj .t:disabled { opacity: .5; }
+  .hj .t[aria-pressed=true] { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+  .hj .t[aria-pressed=true] small { color: inherit; }
+  .hj .job.hot { margin-inline: -10px; padding-inline: 10px; border-radius: 14px; border-top: 0; outline: 2px solid var(--brand); }
+</style>
+</head>
+<body>
+<main class="hj"><div id="box"><p class="mut">جارٍ التحميل…</p></div><dialog id="dlg"></dialog><div class="say" id="say" role="status" aria-live="polite"></div></main>
+<script type="module" src="/hajz/hajz.js?v=2"></script>
+</body>
+</html>
