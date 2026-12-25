@@ -3111,6 +3111,7 @@ const SITE_FILES = [
   'qita/index.html', 'qita/qita.js', 'qita/catalog.js',
   'islah/index.html', 'islah/islah.js', 'islah/catalog.js',
   'khidma/index.html', 'khidma/khidma.js', 'khidma/catalog.js',
+  'hajz/index.html', 'hajz/hajz.js', 'hajz/catalog.js',
   'assets/js/neighbors.js',
   'assets/js/specialty.js',
   'assets/js/ocr-digits.js',
