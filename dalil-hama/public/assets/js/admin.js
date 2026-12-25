@@ -3090,6 +3090,7 @@ const SITE_FILES = [
   'assets/img/icon-maskable-512.png',
   'assets/img/icons.svg',
   'assets/img/og.jpg',
+  'assets/img/og-dalil.jpg',
   'assets/img/og-fajr.jpg',
   'assets/js/ad.js',
   'assets/js/admin.js',
