@@ -24,6 +24,7 @@ begin
 
   perform tt.err(public.dr_ask(l3), 'gone', 'بقالية ليست من تصنيفات البرنامج'); perform tt.err(public.dr_ask(l4), 'gone', 'ورشة صيانة ليست مغسلاً');
   perform tt.ok(public.dr_ask(l5)->>'mode' = 'new', 'المغسل يُعرف من اسمه بأي حالة أحرف');
+  perform tt.ok(dorak.suits(23, 'البحر لغسيل السيارات') and dorak.suits(22, 'Clean vip car') and not dorak.suits(23, 'كراج تومين') and dorak.kind(23) = 'wash', 'مغاسل «سيارات ومواصلات» وحدها، ونوعها مغسل');
   perform tt.ok(public.dr_ask(l1)->>'mode' = 'new' and not exists (select 1 from dorak.desks), 'السؤال وحده لا ينشئ شيئاً');
   perform tt.err(public.dr_ask(l1, null, '0132222222', true), 'mobile', 'الرقم الأرضي مرفوض');
   a := public.dr_ask(l1, null, '0944000001', true); ta := a->>'token'; ka := a->>'key'; b := public.dr_ask(l2, null, '0944000002', true); tb := b->>'token';
