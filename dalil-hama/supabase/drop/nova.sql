@@ -3,6 +3,7 @@
 begin;
 delete from public.settings where key = 'prog_nova';
 drop function if exists public.nv_info(bigint);
+drop function if exists public.nv_open(text);
 drop function if exists public.nova_admin(text, jsonb);
 drop schema if exists nova cascade;
 commit;

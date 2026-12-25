@@ -1,11 +1,23 @@
 // «نوفا للمطاعم» (v1.51.0، migration 0064): صفحة تعريف وطلب، لا غير. البرنامج نفسه خارجي ولكل مطعم نسخته.
-//   /nova/#n=رقم   من بطاقة مطعم. لا يستورد من الدليل إلا core.js.
+//   /nova/#n=رقم   من بطاقة مطعم: التعريف وطلب التجربة    /nova/#رمز   مطعم له نسخته: دخول موظفيه. لا يستورد من الدليل إلا core.js.
 import { rpc, esc, waHref } from '/assets/js/core.js';
 
 const box = document.querySelector('#box');
 const card = Number((/^#n=(\d{1,9})$/.exec(location.hash) || [])[1]) || null;
 
+const key = (/^#([0-9a-f]{22})$/.exec(location.hash) || [])[1] || '';
+
+async function staff() {
+  let r;
+  try { r = await rpc('nv_open', { p_key: key }); } catch { r = null; }
+  const ok = r && r.ok && /^https:\/\/[a-z0-9-]+\.nova\.majid\.cfd\/$/.test(r.url);
+  box.innerHTML = `<h1>نوفا للمطاعم</h1>${ok && r.name ? `<p class="mut">${esc(r.name)}</p>` : ''}
+    <div class="card" style="margin-top:14px"><p>${ok ? 'الدخول لموظفي المطعم وحدهم، بحساب لكل واحد.' : r ? 'هذا الرابط لم يعد يعمل.' : 'تعذّر الاتصال. تحقق من الإنترنت.'}</p></div>
+    <div class="stack">${ok ? `<a class="b main full" href="${esc(r.url)}">دخول الموظفين</a>` : ''}<a class="b full" href="/">العودة إلى الدليل</a></div>`;
+}
+
 async function show() {
+  if (key) return staff();
   let r;
   try { r = await rpc('nv_info', { p_card: card }); } catch { r = null; }
   if (!r || !r.ok) {
