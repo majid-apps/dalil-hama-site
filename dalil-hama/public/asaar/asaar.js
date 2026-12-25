@@ -106,9 +106,9 @@ async function showQr(name, token) {
 }
 /** التسميات حسب البطاقة: مطعم، أو محل طعام آخر، أو غيرهما (asaar.kind) */
 const WORDS = {
-  meal: { all: 'قائمة وجباتك', some: 'وجباتك', mine: 'قائمتي', btn: 'اطلب وجبتك', unit: 'سندويشة، وجبة لشخصين', sect: 'سندويش، وجبات، مشروبات' },
-  food: { all: 'أصنافك', some: 'أصنافك', mine: 'أصنافي', btn: 'اطلب الآن', unit: 'كيلو، قطعة، وجبة', sect: 'مشاوي جاهزة، لحم نيء' },
-  goods: { all: 'بضاعتك', some: 'موادك', mine: 'بضاعتي', btn: 'اطلب بضاعتك', unit: 'كيلو، علبة 12 قطعة', sect: 'معلبات، منظفات' },
+  meal: { all: 'قائمة وجباتك', some: 'وجباتك', mine: 'قائمتي', unit: 'سندويشة، وجبة لشخصين', sect: 'سندويش، وجبات، مشروبات' },
+  food: { all: 'أصنافك', some: 'أصنافك', mine: 'أصنافي', unit: 'كيلو، قطعة، وجبة', sect: 'مشاوي جاهزة، لحم نيء' },
+  goods: { all: 'بضاعتك', some: 'موادك', mine: 'بضاعتي', unit: 'كيلو، علبة 12 قطعة', sect: 'معلبات، منظفات' },
 };
 const words = (kind) => WORDS[kind] || WORDS.goods;
 /** صورة من الجهاز ← data:image/jpeg صغيرة: رمز QR يبقى مقروءاً، والرفع ممكن على نت ضعيف */
@@ -463,7 +463,7 @@ function owner(tok, S = null) {
     copy: (id) => copy(viewUrl(S.links.find((l) => l.id === id).token), 'نُسخ رابط الأسعار'),
     qr: (id) => showQr(S.name, S.links.find((l) => l.id === id).token),
     cardoff: async () => {
-      if (await ask('إزالة من بطاقة الدليل', `يختفي زر «${words(S.kind).btn}» من بطاقتك. لوحتك وروابطك تبقى كما هي.`, 'إزالة')) say((await call('pr_card_off')) || 'أُزيل الزر من بطاقتك');
+      if (await ask('إزالة من بطاقة الدليل', `يختفي زر الطلب من بطاقتك. لوحتك وروابطك تبقى كما هي.`, 'إزالة')) say((await call('pr_card_off')) || 'أُزيل الزر من بطاقتك');
     },
     unlink: async (id) => {
       if (await ask('حذف الرابط', `من عنده رابط «${esc(S.links.find((l) => l.id === id).label)}» لن يرى الأسعار بعد الآن.`, 'حذف', true)) say((await call('pr_link_del', { p_id: id })) || 'حُذف الرابط');
@@ -545,7 +545,7 @@ async function fromAsk(id) {
   if (r.items) { enter(r); return; }
   const W = words(r.kind); const w = W.all;
   document.title = `أضف ${w}`;
-  box.innerHTML = `<form class="card" id="askf"><h1 style="margin-bottom:8px">هل تريد إضافة ${w}؟</h1><p style="margin-bottom:14px">لصاحب «${esc(r.card)}». تكتب ${W.some} وأسعارها، ثم تضغط «انشر». بعد موافقة إدارة الدليل يظهر في بطاقتك زر «${W.btn}»، فيختار الزبون ويُحسب المجموع ويصلك طلبه على واتساب.</p>
+  box.innerHTML = `<form class="card" id="askf"><h1 style="margin-bottom:8px">هل تريد إضافة ${w}؟</h1><p style="margin-bottom:14px">لصاحب «${esc(r.card)}». تكتب ${W.some} وأسعارها، ثم تضغط «انشر». بعد موافقة إدارة الدليل يظهر في بطاقتك زر الطلب، فيختار الزبون ويُحسب المجموع ويصلك طلبه على واتساب.</p>
     ${r.mode === 'use' ? `<p style="margin-bottom:14px">على هذا الجهاز لوحة «${esc(r.shop)}»، وستُستعمل لهذه البطاقة.</p>` : `<label>رقم جوالك (تصله الطلبات)<input name="phone" type="tel" dir="ltr" maxlength="20" autocomplete="tel" required></label>${mine ? '<p style="margin-bottom:14px"><b>على هذا الجهاز لوحة محل آخر ستُستبدل، فاحفظ رابطها أولاً.</b></p>' : ''}`}
     ${errBox}<div class="acts"><button class="b main">موافق، أضف ${W.mine}</button><a class="b" href="/?l=${id}">لا، رجوع</a></div></form>`;
   $('#askf').onsubmit = async (e) => {

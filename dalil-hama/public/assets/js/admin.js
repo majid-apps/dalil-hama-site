@@ -3159,6 +3159,7 @@ const SITE_FILES = [
   'assets/js/owner.js',
   'assets/js/search.js',
   'assets/js/theme.js',
+  'assets/js/trade.js',
   'assets/vendor/leaflet/LICENSE',
   'assets/vendor/tesseract/LICENSE.md',
   'assets/vendor/tesseract/ara.traineddata.gz',

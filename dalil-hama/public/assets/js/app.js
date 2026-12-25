@@ -5,6 +5,7 @@ import {
 } from './core.js';
 import { SearchIndex, highlight, stem } from './search.js';
 import { loadPrograms } from './programs.js';
+import { tradeOf } from './trade.js?v=1';
 import { SPECS, DOCTOR_CAT, DENTIST_CAT, specOf, specsOf, specCounts, specQuery } from './specialty.js?v=1';
 
 const ICONS = '/assets/img/icons.svg';
@@ -90,7 +91,7 @@ const state = {
 // دوالها: actions(it, cat) بدل «اتصال» و«واتساب»، line(it) تحت البطاقة، detail(it, cat) داخلها، sheets() نوافذ #…، data() بعد وصول البيانات
 const P = loadPrograms('site', {
   I, settings: () => state.settings, items: () => state.items, item: (id) => state.byId.get(id), geo: () => state.geo || null,
-  hasApp: (it) => !!appLabel(it), showSheet: (...a) => showSheet(...a), closeSheet: () => closeSheet(),
+  hasApp: (it) => !!appLabel(it), trade: (it) => trade(it), showSheet: (...a) => showSheet(...a), closeSheet: () => closeSheet(),
 }, () => { P.hook('data'); if (state.loaded) { state.viewKey = ''; sync(); refreshItem(); } });
 const progSheet = (v) => Object.assign({}, ...P.hook('sheets'))[v];
 
@@ -498,12 +499,10 @@ function siteOf(it) {
   return u ? { href: u, mail: false, text: w.replace(/^https?:\/\//, '').replace(/\/$/, '') } : null;
 }
 
-/** زر برنامج صاحب البطاقة بنص زر الشراء نفسه في كل البطاقات (مجيد 24/12؛ ومثله في asaar/site.js) */
-const orderLabel = (it) => (FOOD_CATS.has(it.c) ? 'اطلب وجبتك' : FOODS.has(it.c) ? 'اطلب الآن' : 'اطلب بضاعتك');
-const FOOD_CATS = new Set([7, 114]);   // المطاعم والوجبات السريعة: «وجبتك» بدل «بضاعتك»
-const FOODS = new Set([8, 9, 11, 62, 104]);   // محلات طعام أخرى: «اطلب الآن»
+/** كلمات الأزرار من مهنة صاحب البطاقة (مجيد 25/12): trade.js */
+const trade = (it) => tradeOf(it.c, it.n, it.t);
 /** برنامج صاحب البطاقة (settings.apps = {رقم البطاقة: أي نص}، ورابطه موقع البطاقة نفسه): زر عريض أسفلها بدل أيقونة الموقع */
-const appLabel = (it) => { const s = siteOf(it); const n = (state.settings.apps || {})[it.i]; return s && !s.mail && typeof n === 'string' && n ? orderLabel(it) : ''; };
+const appLabel = (it) => { const s = siteOf(it); const n = (state.settings.apps || {})[it.i]; return s && !s.mail && typeof n === 'string' && n ? trade(it).order : ''; };
 const appBtn = (it) => `<a class="btn btn-primary btn-block" href="${esc(siteOf(it).href)}" target="_blank" rel="noopener" data-act="web">${I('tag', 'sm')}${esc(appLabel(it))}</a>`;
 
 /** أسماء المستورَدة بصيغة «الاسم — المهنة»: الاسم عنوان البطاقة والمهنة سطر ثانوي (البيانات نفسها لا تتغير) */
@@ -1317,14 +1316,16 @@ async function drawNeighbors(id) {
 /** تصنيف البطاقة ضمن تصنيفات البرنامج، أو في اسمها كلمة من `names` = {التصنيف: [كلمات]} (مغاسل ضمن صيانة السيارات) */
 const progFits = (p, c, n) => (Array.isArray(p.cats) && p.cats.includes(c)) || (Array.isArray((p.names || {})[c]) && p.names[c].some((w) => typeof w === 'string' && w && String(n).toLowerCase().includes(w)));
 function progsOf(it) {
-  const out = [];
+  const out = []; const t = trade(it);
+  const invite = t.work && !appLabel(it);   // من له برنامجه الخاص، أو ليس صاحب عمل: لا دعوة
   for (const [k, p] of Object.entries(state.settings)) {
     const id = (/^prog_([a-z]{2,20})$/.exec(k) || [])[1];
     if (!id || !p || p.on !== true || p.path !== `/${id}/`) continue;
     const key = (p.keys || {})[it.i]; const cards = store.get(`dh:${id}-cards`);
     const mine = Array.isArray(cards) && cards.includes(it.i);
     const open = /^[\w-]{22}$/.test(key || '') ? key : '';
-    if (open || mine || progFits(p, it.c, it.n)) out.push({ p, open, mine, icon: /^[a-z-]{1,20}$/.test(p.icon || '') ? p.icon : 'tag' });
+    const fits = progFits(p, it.c, it.n);
+    if (open || mine || (fits && invite)) out.push({ p: fits && t.job ? { ...p, open: t.job, ask: t.ask, opens: {} } : p, open, mine, icon: /^[a-z-]{1,20}$/.test(p.icon || '') ? p.icon : 'tag' });
   }
   return out;
 }
