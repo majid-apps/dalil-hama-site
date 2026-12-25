@@ -3113,6 +3113,7 @@ const SITE_FILES = [
   'qita/index.html', 'qita/qita.js', 'qita/catalog.js',
   'islah/index.html', 'islah/islah.js', 'islah/catalog.js',
   'khidma/index.html', 'khidma/khidma.js', 'khidma/catalog.js',
+  'hajz/index.html', 'hajz/hajz.js', 'hajz/catalog.js',
   'assets/js/neighbors.js',
   'assets/js/specialty.js',
   'assets/js/ocr-digits.js',
@@ -3302,7 +3303,7 @@ function viewIO(el) {
   csvImportPanel($('#imp-host'), { onDone: () => viewIO(el) });
 }
 
-/** تغيير رقم بطاقة واحدة (0053): رقم فارغ، أو تبادل مع صاحبة الرقم بعد التأكيد، أو التالي في مجموعتها */
+/** تغيير رقم بطاقة واحدة (0054): رقم فارغ، أو تبادل مع صاحبة الرقم بعد التأكيد، أو التالي في مجموعتها */
 const RENUM_ERR = { gone: 'البطاقة غير موجودة، حدّث الصفحة', first: 'نفّذ ترقيم الدليل أولاً', nocat: 'اختر تصنيف البطاقة واحفظه أولاً', range: 'اكتب رقماً من 1 إلى 999999', same: 'هذا رقمها الحالي' };
 function renumberDialog(id, done) {
   const r = A.byId.get(id);

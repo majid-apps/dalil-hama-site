@@ -222,7 +222,7 @@ async function loadData() {
 
 /** بعد ترقيم البطاقات (0050): ما حُفظ على هذا الجهاز بالأرقام القديمة يُنقل مرة واحدة، والرابط القديم يفتح بطاقته برقمها الجديد */
 const REV_KEY = 'dh:card-rev';
-const SEQ_KEY = 'dh:card-seq';   // آخر تبديل رقم مفرد طُبّق هنا (settings.card_moves، 0053)
+const SEQ_KEY = 'dh:card-seq';   // آخر تبديل رقم مفرد طُبّق هنا (settings.card_moves، 0054)
 async function cardsMoved() {
   const rev = state.settings.card_rev;
   if (!rev) return;
