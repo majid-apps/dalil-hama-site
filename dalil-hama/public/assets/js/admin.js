@@ -1447,7 +1447,7 @@ function drawCandBulk(box, { curRows, redraw, el }) {
 let kitP = null; let kitRev = -1; let nearP = null; let nearAt = 0;
 /** عدة القراءة على بيانات هذه اللحظة، وشبكة المعالم (تُبنى مرة كل 10 دقائق: من البطاقات المنشورة وحدها كما يراها الزائر) */
 async function adTools() {
-  const { adKit } = await import('./ad.js?v=2');
+  const { adKit } = await import('./ad.js?v=3');
   if (!kitP || kitRev !== A.rev) { kitRev = A.rev; kitP = adKit({ listings: A.listings, cats: A.cats, areas: A.areas, parseMap, day: dayDam() }); }
   if (!nearP || Date.now() - nearAt > 600000) {
     nearAt = Date.now();
@@ -1644,7 +1644,7 @@ function adBoxInit(root, redraw) {
     if (adBusy.n) { toast('انتظر انتهاء القراءة الجارية', true); return; }
     adBusy.n = 1; let added = 0;
     try {
-      const [{ readImage }, { adPhones }] = await Promise.all([import('./ocr.js?v=2'), import('./ad.js?v=2')]);
+      const [{ readImage }, { adPhones }] = await Promise.all([import('./ocr.js?v=3'), import('./ad.js?v=3')]);
       for (const [i, f] of files.entries()) {
         const tag = files.length > 1 ? `صورة ${i + 1} من ${files.length}: ` : '';
         let text = ''; let a = null; let err = ''; let doubt = [];
