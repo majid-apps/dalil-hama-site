@@ -735,7 +735,11 @@ function renderList(p, mode) {
   } else if (sort === 'new') {
     list = [...list].sort((a, b) => b.i - a.i);
   } else if (!p.q && (mode === 'search' || rural)) {
-    list = [...list].sort((a, b) => (b.f || 0) - (a.f || 0) || (b.k || 0) - (a.k || 0) || (b.p ? 1 : 0) - (a.p ? 1 : 0) || a.n.localeCompare(b.n, 'ar'));
+    // ترتيب مجيد (settings.card_order = {ids: [أرقام البطاقات]}) أولاً، ثم الأبرز كالمعتاد
+    const ids = (state.settings.card_order || {}).ids;
+    const rank = new Map((Array.isArray(ids) ? ids : []).map((id, i) => [id, i]));
+    const at = (it) => rank.get(it.i) ?? rank.size;
+    list = [...list].sort((a, b) => at(a) - at(b) || (b.f || 0) - (a.f || 0) || (b.k || 0) - (a.k || 0) || (b.p ? 1 : 0) - (a.p ? 1 : 0) || a.n.localeCompare(b.n, 'ar'));
   }
   // «الأقرب إليّ» قبل تحديد الموقع: لا قائمة (كانت تُعرض قائمة غير مرتبة فيظنها الزائر الأقرب — فحص 16/11)
   const waitGeo = mode === 'near' && !state.geo;

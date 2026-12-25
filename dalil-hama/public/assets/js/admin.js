@@ -3440,6 +3440,12 @@ function viewSettings(el) {
         <div class="field"><span>الصيدليات المناوبة</span><div id="duty-chosen"></div>
           <input class="input" id="duty-q" placeholder="ابحث باسم الصيدلية أو رقمها لإضافتها" autocomplete="off"><div id="duty-res"></div></div>
         <div class="toolbar"><button class="btn btn-primary">حفظ</button><button class="btn btn-ghost" type="button" id="duty-off">إيقاف العرض</button></div></form></div>
+    <div class="panel"><h2>${I('list')}ترتيب البطاقات</h2>
+      <form class="form" id="s-order">
+        <p class="muted" style="margin:0">اكتب أرقام البطاقات بالترتيب الذي تريده، فتظهر أول القوائم للزوار، وبعدها الباقي كالمعتاد. رقم البطاقة ورابطها لا يتغيران.</p>
+        <label class="field"><span>أرقام البطاقات</span><input class="input" name="ids" dir="ltr" autocomplete="off" placeholder="1, 7, 6" value="${esc(((A.settings.card_order || {}).ids || []).join(', '))}"></label>
+        <div id="order-names" class="muted"></div>
+        <button class="btn btn-primary">حفظ</button></form></div>
     <div class="panel"><h2>${I('flag')}«الرقم خطأ» من رسالة الزائر</h2>
       <form class="form" id="s-flag">
         <p class="muted" style="margin:0">من يصله واتساب من الدليل بالخطأ يضغط «الرقم خطأ»: يصلك بلاغ فوراً في «البلاغات». عند التفعيل يُخفى الرقم عن الزوار مؤقتاً (حتى 7 أيام) ولو كان رقم البطاقة الوحيد، إلى أن تحذفه أو تؤكده. ولا يُخفى رقم أكّدتَ صحته خلال 30 يوماً.</p>
@@ -3468,6 +3474,17 @@ function viewSettings(el) {
       cache.later();
       toast('تم الحفظ ✓ — يظهر للزوار خلال دقائق');
     } catch (err) { toast(errMsg(err), true); }
+  };
+  const orderIds = () => [...new Set((toLatinDigits($('#s-order [name=ids]').value).match(/\d+/g) || []).map(Number))];
+  const orderDraw = () => { $('#order-names').innerHTML = orderIds().map((id, i) => { const r = A.byId.get(id); return `${i + 1}. ${r ? esc(r.name) : '⚠️ لا بطاقة بهذا الرقم'} <small>#${id}</small>`; }).join('<br>'); };
+  orderDraw();
+  $('#s-order').oninput = orderDraw;
+  $('#s-order').onsubmit = (e) => {
+    e.preventDefault();
+    const ids = orderIds();
+    const bad = ids.find((id) => !A.byId.has(id));
+    if (bad != null) return toast(`لا توجد بطاقة برقم ${bad}`, true);
+    saveSetting('card_order', { ids });
   };
   $('#s-flag').onsubmit = (e) => { e.preventDefault(); saveSetting('flag', { hold: new FormData(e.target).has('hold') }); };
   $('#s-an').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); saveSetting('announcement', { active: fd.has('active'), text: fd.get('text').trim(), link: fd.get('link').trim() }); };
