@@ -1,11 +1,11 @@
--- دليل حماة — v1.52.0: ربط بطاقة المطعم بنسخته من «نوفا». يربطها أمر السيرفر `nova link` (مستودع nova-restaurant-os)،
--- فيظهر على البطاقة وحدها زر «دخول موظفي المطعم». الدليل لا يحفظ من نوفا إلا الرابط.
+-- دليل حماة — v1.52.0: ربط بطاقة المطعم بنسخته من «برنامج مطعم» (اسمه من مجيد؛ المعرّف الداخلي nova). يربطها أمر السيرفر `mataam link` (مستودع nova-restaurant-os)،
+-- فيظهر على البطاقة وحدها زر «دخول موظفي المطعم». الدليل لا يحفظ منه إلا الرابط.
 alter table nova.config add column if not exists live jsonb not null default '{}'::jsonb;   -- {رقم البطاقة: رابط نسخته}
 
 create or replace function nova.publish()
 returns void language sql security definer set search_path = public as $$
   insert into public.settings as t (key, value, is_public)
-    select 'prog_nova', jsonb_build_object('on', c.enabled, 'path', '/nova/', 'icon', 'tag', 'cats', to_jsonb(c.cats), 'names', '{}'::jsonb, 'title', 'نوفا للمطاعم',
+    select 'prog_nova', jsonb_build_object('on', c.enabled, 'path', '/nova/', 'icon', 'tag', 'cats', to_jsonb(c.cats), 'names', '{}'::jsonb, 'title', 'برنامج مطعم',
       'open', 'دخول موظفي المطعم', 'mine', 'برنامج مطعمي', 'ask', 'برنامج لطاولاتك وكرسوناتك',
       'askNote', 'لصاحب المطعم: الكرسون يأخذ الطلب من جواله، فيصل المطبخ فوراً، وتُحسب فاتورة الطاولة.',
       'invite', 'في دليل حماة برنامج لمطاعم الصالة: طلبات الطاولات من جوال الكرسون إلى المطبخ والمحاسب.',
@@ -20,7 +20,7 @@ $$;
 create or replace function nova.link(p_card bigint, p_url text)
 returns boolean language plpgsql security definer set search_path = public as $$
 begin
-  if p_url !~ '^https://[a-z0-9-]{1,30}\.nova\.majid\.cfd/$' then return false; end if;
+  if p_url !~ '^https://[a-z0-9-]{1,30}\.mataam\.majid\.cfd/$' then return false; end if;
   if not exists (select 1 from public.listings l, nova.config c where l.id = p_card and l.status = 'approved' and l.category_id = any (c.cats)) then return false; end if;
   perform nova.unlink(p_url);
   update nova.config set live = live || jsonb_build_object(p_card::text, p_url);
