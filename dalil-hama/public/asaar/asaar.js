@@ -6,8 +6,8 @@
 //   /asaar/#i          فاتورة من لوحة صاحب المحل
 //   /asaar/#n=رقم      «هل تريد إضافة بضاعتك؟» من بطاقة في الدليل: يضيف بضاعته ثم يطلب نشرها، وتوافق الإدارة (v1.34.0، migration 0042؛ وصورة شام كاش 0043)
 // الرمز بعد # فلا يصل إلى سجلات الخادم.
-import { rpc, esc, toLatinDigits, normalize, fmtNum, timeAgo, store, telHref, isMobile, normalizePhone, waHref } from './core.js';
-import { qr } from './qr.js?v=1';
+import { rpc, esc, toLatinDigits, normalize, fmtNum, timeAgo, store, telHref, isMobile, normalizePhone, waHref } from '/assets/js/core.js';
+import { qr } from '/assets/js/qr.js?v=1';
 
 const $ = (s, r = document) => r.querySelector(s);
 const box = $('#box');

@@ -1,13 +1,13 @@
 // عامل الخدمة: يجعل الدليل يعمل بسرعة وحتى دون إنترنت بعد أول زيارة.
-const VERSION = 'dh-v189';
+const VERSION = 'dh-v190';
 /** قارئ صور الإعلانات (نحو 9 ميغابايت): يبقى على الجهاز بين الإصدارات فلا يُنزَّل مع كل تحديث. يتغير الرقم مع ocr.js إن تغيّرت ملفاته */
 const VAULT = 'dh-ocr-1';
 const SHELL = [
   '/',
-  '/assets/css/app.css?v=36',
+  '/assets/css/app.css?v=37',
   '/assets/js/theme.js?v=3',
-  '/assets/js/app.js?v=102',
-  '/assets/js/salawat.js?v=5',
+  '/assets/js/app.js?v=103',
+  '/assets/js/programs.js',
   '/assets/js/specialty.js?v=1',
   '/assets/js/neighbors.js?v=4',
   '/assets/js/core.js',
@@ -19,10 +19,17 @@ const SHELL = [
   '/manifest.webmanifest',
 ];
 
-const OWN = /^\/(?:assets\/|manifest\.webmanifest$|favicon\.svg$)/;
+// ملفات الدليل، وملفات js/css لبرنامج في مجلده (/fajr/site.js)
+const OWN = /^\/(?:assets\/|[a-z]+\/[\w-]+\.(?:js|css)$|manifest\.webmanifest$|favicon\.svg$)/;
+
+/** أزرار البرامج من سجلها programs.js (site وcss): كل ملف وحده، وملف محذوف لا يوقف تثبيت الدليل */
+async function programs(c) {
+  const list = (await (await c.match('/assets/js/programs.js')).text()).matchAll(/\b(?:site|css): '([^']+)'/g);
+  await Promise.all([...list].map((m) => c.add(m[1]).catch(() => {})));
+}
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL).then(() => programs(c))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {

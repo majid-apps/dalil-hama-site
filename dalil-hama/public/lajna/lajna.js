@@ -3,7 +3,7 @@
 //   /lajna/#c=slug     تسجيل أهل الحي على المازوت (الاسم الثلاثي، الرقم الوطني، الهاتف، الأفراد، البناء والشقة، الشارع)
 //   /lajna/#a=رمز      لوحة رئيس اللجنة أو العضو: القائمة والدفعات والاستيراد والأعضاء
 // الرمز بعد # فلا يصل إلى سجلات الخادم. الرقم الوطني لا يقرؤه إلا من معه رابط لجنة، ولا شيء منه في الدليل العام.
-import { rpc, esc, toLatinDigits, fmtNum, waHref } from './core.js';
+import { rpc, esc, toLatinDigits, fmtNum, waHref } from '/assets/js/core.js';
 
 const box = document.getElementById('box');
 const SAVED = 'dh:lj-a';

@@ -1,6 +1,7 @@
 // دليل حماة — صفحة صاحب الرقم (/r/#رمز): «موافق، انشروا» أو تعديل أو إبلاغ أو حذف رقمه وحده أو بطاقته كاملة (migrations 0012 و0014 و0019).
 // الرمز بعد # فلا يصل إلى سجلات الخادم، ولا يتغير شيء إلا بضغط زر.
 import { rpc, esc, formatPhone, fmtNum } from './core.js';
+import { PROGRAMS } from './programs.js';
 
 const box = document.getElementById('box');
 const readToken = () => { const h = location.hash.slice(1); try { return decodeURIComponent(h).replace(/^t=/, '').trim(); } catch { return h; } };
@@ -58,7 +59,7 @@ function render() {
        <p class="o-note" style="margin:0 0 12px">وإن كان الرقم أو أي معلومة خاطئة فاختاروا من الأزرار التالية:</p>`
     : `<p>حصلنا على رقمكم باسم «${esc(info.name)}» من تطبيق «دليل حماة»، الدليل الإلكتروني لأهل المدينة. فإن كان الرقم أو أي معلومة خاطئة أو تغيّرت، فعدّلوها أو احذفوا الرقم أو أبلغونا برسالة.</p>`}
     ${tools()}
-    ${info.published ? `<div class="o-acts" style="margin-top:10px"><a class="btn btn-soft" href="/asaar/#c=${esc(token)}">أضف بضاعتي إلى بطاقتي</a><a class="btn btn-soft" href="/?l=${info.id}">عرض البطاقة في الدليل</a></div>` : ''}`;
+    ${info.published ? `<div class="o-acts" style="margin-top:10px">${Object.values(PROGRAMS).filter((p) => p.owner).map((p) => `<a class="btn btn-soft" href="${p.owner.href}${esc(token)}">${p.owner.label}</a>`).join('')}<a class="btn btn-soft" href="/?l=${info.id}">عرض البطاقة في الدليل</a></div>` : ''}`;
 }
 
 function askReject() {
