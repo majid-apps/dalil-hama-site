@@ -2471,7 +2471,7 @@ function editListing(id, preset = {}) {
     ${id ? `<details><summary class="muted" style="cursor:pointer">سجل التعديلات على هذا النشاط</summary><ul class="audit mt" id="audit"><li class="muted">جارٍ التحميل…</li></ul></details>` : ''}
     <div class="form-foot">
       <button class="btn btn-primary" type="submit">${I('check', 'sm')}حفظ</button>
-      ${id ? `<a class="btn btn-soft" href="/?l=${id}" target="_blank">${I('eye', 'sm')}عرض</a><button class="btn btn-soft" type="button" id="merge-btn">${I('merge', 'sm')}دمج</button>${(r.phones || []).length ? `<button class="btn btn-soft" type="button" id="excl-btn">${I('x', 'sm')}استبعاد رقم نهائياً</button>` : ''}<button class="btn btn-danger" type="button" id="del-btn" aria-label="حذف">${I('trash', 'sm')}</button>` : ''}
+      ${id ? `<a class="btn btn-soft" href="/?l=${id}" target="_blank">${I('eye', 'sm')}عرض</a><button class="btn btn-soft" type="button" id="merge-btn">${I('merge', 'sm')}دمج</button><button class="btn btn-soft" type="button" id="num-btn">${I('list', 'sm')}رقم البطاقة #${id}</button>${(r.phones || []).length ? `<button class="btn btn-soft" type="button" id="excl-btn">${I('x', 'sm')}استبعاد رقم نهائياً</button>` : ''}<button class="btn btn-danger" type="button" id="del-btn" aria-label="حذف">${I('trash', 'sm')}</button>` : ''}
     </div>
   </form>`;
   const sh = openSheet(id ? `تعديل: ${esc(r.name)}` : 'نشاط جديد', body);
@@ -2523,6 +2523,7 @@ function editListing(id, preset = {}) {
     const exb = sh.querySelector('#excl-btn');
     if (exb) exb.onclick = () => excludeListing(r, () => { closeSheet(); reroute(); });
     sh.querySelector('#del-btn').onclick = () => deleteListing(id);
+    sh.querySelector('#num-btn').onclick = async () => { if (await mayClose()) renumberDialog(id); };
     sh.querySelector('#merge-btn').onclick = async () => {
       if (!(await mayClose())) return; // الدمج يفتح نافذة أخرى فتضيع التعديلات غير المحفوظة
       mergeDialog(id);
@@ -2645,7 +2646,8 @@ function auditItem(l) {
   const act = { create: 'أضاف', update: 'عدّل', delete: 'حذف', import: 'استورد' }[l.action] || l.action;
   let chg = '';
   if (l.action === 'update' && l.changes) {
-    chg = Object.entries(l.changes).map(([k, [a, b]]) => {
+    chg = Object.entries(l.changes).filter(([, v]) => Array.isArray(v)).map(([k, [a, b]]) => {
+      if (k === 'id') return `رقم البطاقة: <del>#${esc(a)}</del> ← <ins>#${esc(b)}</ins>`;
       const lab = FIELD_LABEL[k] || k;
       if (k === 'category_id') return `${lab}: <del>${esc(catName(a))}</del> ← <ins>${esc(catName(b))}</ins>`;
       if (k === 'status') return `${lab}: <del>${STATUS[a] || a}</del> ← <ins>${STATUS[b] || b}</ins>`;
@@ -3300,6 +3302,44 @@ function viewIO(el) {
   csvImportPanel($('#imp-host'), { onDone: () => viewIO(el) });
 }
 
+/** تغيير رقم بطاقة واحدة (0053): رقم فارغ، أو تبادل مع صاحبة الرقم بعد التأكيد، أو التالي في مجموعتها */
+const RENUM_ERR = { gone: 'البطاقة غير موجودة، حدّث الصفحة', first: 'نفّذ ترقيم الدليل أولاً', nocat: 'اختر تصنيف البطاقة واحفظه أولاً', range: 'اكتب رقماً من 1 إلى 999999', same: 'هذا رقمها الحالي' };
+function renumberDialog(id, done) {
+  const r = A.byId.get(id);
+  if (!r) return;
+  const sh = openSheet('رقم البطاقة', `<form class="form" id="num-form">
+    <p style="margin:0"><b>${esc(r.name)}</b><br><span class="muted">رقمها الآن <bdi dir="ltr">#${id}</bdi></span></p>
+    <label class="field"><span>الرقم الجديد</span><input class="input" name="n" dir="ltr" inputmode="numeric" autocomplete="off" maxlength="7"></label>
+    <p class="muted" id="num-hint" style="margin:0">الأرقام 1–999 خاصة، و1–19 تظهر أول القوائم.</p>
+    <div class="form-foot"><button class="btn btn-primary">غيّر الرقم</button><button class="btn btn-soft" type="button" id="num-auto">التالي في مجموعتها</button></div></form>`);
+  const form = sh.querySelector('#num-form');
+  const val = () => Number(toLatinDigits(form.elements.n.value).replace(/\D/g, '')) || 0;
+  form.oninput = () => {
+    const o = A.byId.get(val());
+    sh.querySelector('#num-hint').textContent = !val() ? 'الأرقام 1–999 خاصة، و1–19 تظهر أول القوائم.' : o ? `يحمله الآن «${o.name}»؛ يمكن أن تتبادلا الرقمين.` : 'رقم فارغ ✓';
+  };
+  const send = async (n, swap = false) => {
+    form.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    try {
+      const x = await rpc('admin_card_renumber', { p_id: id, p_new: n, p_swap: swap });
+      if (x.error === 'taken') {
+        if (await confirmBox(`الرقم ${n} تحمله «${esc(x.name)}». هل تتبادلان؟ تأخذ هي الرقم ${id}.`, { ok: 'تبادل' })) return await send(n, true);
+        return;
+      }
+      if (!x.ok) return toast(RENUM_ERR[x.error] || 'لم يتغير الرقم', true);
+      toast(`صار رقمها ${x.id} ✓${x.swapped ? ` و«${x.swapped.name}» رقمها ${x.swapped.id}` : ''}`);
+      closeSheet();
+      // أرقام البطاقتين والملاحظات والإعدادات التي تذكرهما تغيّرت في القاعدة: تُجلب الفروقات
+      await loadAll(A.listings).catch(() => toast('تغيّر الرقم، وتعذّر تحديث الشاشة: أعد فتح الإدارة', true));
+      if (done) done(); else route();
+    } catch (err) { toast(err.status === 404 ? 'يحتاج تحديث قاعدة البيانات (install-db)' : errMsg(err), true); } finally {
+      form.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+    }
+  };
+  form.onsubmit = (e) => { e.preventDefault(); if (val()) send(val()); else toast(RENUM_ERR.range, true); };
+  sh.querySelector('#num-auto').onclick = () => send(null);
+}
+
 /** ترقيم البطاقات حسب المجال (0050): معاينة من القاعدة، ثم التنفيذ. بعد المرة الأولى يرقّم ما بقي برقم مؤقت فوق المليون وحده */
 async function numbersPanel(host) {
   let d;
@@ -3314,6 +3354,15 @@ async function numbersPanel(host) {
     <tbody>${d.groups.map((g) => `<tr style="border-top:1px solid var(--line)"><td style="padding:6px 4px"><b>${esc(g.title)}</b><br><small class="muted"><bdi dir="ltr">${g.lo} – ${g.hi}</bdi></small></td>${d.first ? n(g.approved) + n(g.pending) : `<td colspan="2" style="padding:6px 4px">${fmtNum(g.used)}${g.approved + g.pending ? ` + ${fmtNum(g.approved + g.pending)}` : ''}</td>`}${n(g.free)}</tr>`).join('')}</tbody></table></div>
     ${d.full ? `<div class="warnbox mt">لا تتسع: ${esc(d.full)}</div>` : ''}
     ${d.cards && !d.full ? `<button class="btn btn-primary mt" type="button" id="num-go">${d.first ? 'نفّذ الترقيم' : 'أعطها أرقامها'}</button>` : ''}`;
+  if (!d.first) {
+    host.insertAdjacentHTML('beforeend', `<form class="mt" id="num-one" style="display:flex;gap:8px;align-items:end"><label class="field" style="flex:1"><span>تغيير رقم بطاقة: اكتب رقمها الحالي</span><input class="input" name="id" dir="ltr" inputmode="numeric" autocomplete="off"></label><button class="btn btn-soft">التالي</button></form>`);
+    $('#num-one', host).onsubmit = (e) => {
+      e.preventDefault();
+      const id = Number(toLatinDigits(e.target.elements.id.value).replace(/\D/g, ''));
+      if (!A.byId.has(id)) return toast('لا توجد بطاقة بهذا الرقم', true);
+      renumberDialog(id, () => { if (host.isConnected) numbersPanel(host); });
+    };
+  }
   const go = $('#num-go', host);
   if (go) go.onclick = async () => {
     if (!(await confirmBox(d.first ? 'تغيير أرقام كل البطاقات الآن؟ يُنفّذ مرة واحدة، ولا رجوع عنه إلا بنسخة احتياطية.' : 'إعطاء هذه البطاقات أرقامها الدائمة؟', { ok: 'نفّذ' }))) return;

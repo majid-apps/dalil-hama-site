@@ -222,6 +222,7 @@ async function loadData() {
 
 /** بعد ترقيم البطاقات (0050): ما حُفظ على هذا الجهاز بالأرقام القديمة يُنقل مرة واحدة، والرابط القديم يفتح بطاقته برقمها الجديد */
 const REV_KEY = 'dh:card-rev';
+const SEQ_KEY = 'dh:card-seq';   // آخر تبديل رقم مفرد طُبّق هنا (settings.card_moves، 0053)
 async function cardsMoved() {
   const rev = state.settings.card_rev;
   if (!rev) return;
@@ -230,10 +231,12 @@ async function cardsMoved() {
   const ph = (/^#p=(\d+)/.exec(location.hash) || [])[1];
   const lost = l && (!it || (ph && !(it.p || []).includes(ph)));   // رقم الرابط لبطاقة أخرى الآن: رقم الهاتف فيه يكشف ذلك
   const fix = store.get(REV_KEY) !== rev;
-  if (!lost && !fix) return;
+  const mv = state.settings.card_moves || { seq: 0, m: [] };
+  const news = fix ? [] : mv.m.filter(([n]) => n > (store.get(SEQ_KEY) || 0));
+  if (!lost && !fix && !news.length) return;
   const lists = ['dh:favs', 'dh:recs', 'dh:recent'];
   const maps = ['dh:wasent', 'dh:vq-sent'];
-  if (fix) for (const id of Object.keys(PROGRAMS_ON())) { lists.push(`dh:${id}-cards`); maps.push(`dh:${id}`); }
+  if (fix || news.length) for (const id of Object.keys(PROGRAMS_ON())) { lists.push(`dh:${id}-cards`); maps.push(`dh:${id}`); }
   const isMap = (v) => v && typeof v === 'object' && !Array.isArray(v);
   const ids = new Set(lost ? [l] : []);
   if (fix) {
@@ -243,11 +246,14 @@ async function cardsMoved() {
   const all = [...ids].filter((x) => x > 0);
   const to = {};
   for (let i = 0; i < all.length; i += 300) Object.assign(to, await rpc('cards_moved', { p_ids: all.slice(i, i + 300) }));
-  if (fix) {
-    for (const k of lists) { const v = store.get(k); if (Array.isArray(v)) store.set(k, [...new Set(v.map((x) => to[x] || x))]); }
-    for (const k of maps) { const v = store.get(k); if (isMap(v)) store.set(k, Object.fromEntries(Object.entries(v).map(([x, y]) => [x.replace(/^\d+/, (n) => to[n] || n), y]))); }
+  // كل الأجهزة مرة واحدة بعد الترقيم الكامل، ثم كل تبديل مفرد بترتيبه
+  for (const t of fix ? [to] : news.map(([, x]) => x)) {
+    for (const k of lists) { const v = store.get(k); if (Array.isArray(v)) store.set(k, [...new Set(v.map((x) => t[x] || x))]); }
+    for (const k of maps) { const v = store.get(k); if (isMap(v)) store.set(k, Object.fromEntries(Object.entries(v).map(([x, y]) => [x.replace(/^\d+/, (n) => t[n] || n), y]))); }
+  }
+  if (fix || news.length) {
     state.favs = new Set(store.get('dh:favs', [])); state.recs = new Set(store.get('dh:recs', [])); state.recent = store.get('dh:recent', []);
-    store.set(REV_KEY, rev);
+    store.set(REV_KEY, rev); store.set(SEQ_KEY, mv.seq);
     state.viewKey = ''; sync();
   }
   if (lost && to[l] && to[l] !== l && state.byId.has(to[l])) {
