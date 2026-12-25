@@ -221,6 +221,8 @@ dialog.confirm p b .ico { vertical-align: -5px; color: var(--brand); }
 .adbtns { display: flex; gap: 8px; }
 .adrow .adbtn { min-height: 46px; padding: 0 14px; gap: 6px; font-size: 15px; flex: 1; justify-content: center; }
 .adbtns .btn-primary { flex: 2; }
+.adonly { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: .9rem; }
+.adonly input { width: 20px; height: 20px; }
 .vq-bar { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 12px; padding: 10px 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-1); text-align: start; cursor: pointer; }
 .vq-ic { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--bg-2); color: var(--brand); flex: none; }
 .vq-tx { flex: 1; min-width: 0; display: grid; }

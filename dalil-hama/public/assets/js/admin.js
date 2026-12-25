@@ -1414,7 +1414,7 @@ function drawCandBulk(box, { curRows, redraw, el }) {
 let kitP = null; let kitRev = -1; let nearP = null; let nearAt = 0;
 /** عدة القراءة على بيانات هذه اللحظة، وشبكة المعالم (تُبنى مرة كل 10 دقائق: من البطاقات المنشورة وحدها كما يراها الزائر) */
 async function adTools() {
-  const { adKit } = await import('./ad.js?v=4');
+  const { adKit } = await import('./ad.js?v=5');
   if (!kitP || kitRev !== A.rev) { kitRev = A.rev; kitP = adKit({ listings: A.listings, cats: A.cats, areas: A.areas, parseMap, day: dayDam() }); }
   if (!nearP || Date.now() - nearAt > 600000) {
     nearAt = Date.now();
@@ -1428,6 +1428,26 @@ async function adTools() {
 let adOut = [];      // نتائج الجلسة، الأحدث أولاً: { id, kind, title, html, undo, act }
 let adSeq = 0;
 let adStatus = '';
+let adAddrOnly = false;   // «للعناوين فقط»: لا بطاقة جديدة ولا تغيير اسم أو رقم، ربط العنوان وحده
+/** معالم العنوان التي بلا بطاقة تُحفظ في settings.landmarks عند أول معلم له بطاقة، فيعرف البحث أين هي */
+async function adLandmarks(loc) {
+  const near = loc && loc.marks[0] && A.byId.get(loc.marks[0].row.i);
+  const names = near ? [...new Set(loc.loose)].filter((n) => n.length > 3 && n.length < 40 && n.split(' ').length <= 5) : [];
+  if (!names.length) return [];
+  const [s] = await rest('settings?key=eq.landmarks&select=value');
+  if (!s || !s.value || !Array.isArray(s.value.items)) return [];
+  const fresh = names.filter((n) => !s.value.items.some((i) => i[0] === n));
+  if (fresh.length) await rest('settings?key=eq.landmarks', { method: 'PATCH', body: { value: { ...s.value, items: [...s.value.items, ...fresh.map((n) => [n, near.id, near.address || near.area || ''])] } } });
+  return fresh;
+}
+
+/** منشور للعنوان فقط: ما رُبط به، وما حُفظ من معالمه */
+async function adAddress(address, loc) {
+  const saved = await adLandmarks(loc);
+  adPush({ kind: 'same', title: 'رُبط العنوان، بلا بطاقة جديدة', html: `${adLinksHtml({ address, area: loc.area, lat: null }, loc)}${saved.length ? `<div class="muted">حُفظت في المعالم: ${esc(saved.join('، '))}</div>` : ''}` });
+  return true;
+}
+
 let adText = '';     // ما كُتب في الصندوق ولم يُضف بعد: يبقى حين تُعاد الشاشة
 const adQueue = [];   // منشورات لُصقت أثناء قراءة ما قبلها
 let adDrafts = [];   // صور لم يُقرأ منها رقم أو اسم، أو رقمها موجود: تنتظر ضغطة
@@ -1459,6 +1479,16 @@ function adPush(o) { adOut.unshift({ id: ++adSeq, ...o }); adOut = adOut.slice(0
 
 /** ينفّذ قرار plan: يكتب في القاعدة ويسجّل النتيجة مع زر التراجع */
 async function adApply(p, ad, via) {
+  // عنوان بلا اسم ولا رقم، أو «للعناوين فقط»
+  if (p.loc && p.address && p.action === 'bad') return adAddress(p.address, p.loc);
+  // لا يحقق شروط النشر (رقم مع اسم أو نشاط، أو اسم مؤكد مع مكان) وله عنوان: يُستفاد من عنوانه وحده
+  const publishable = (ad.phones.length && (ad.name || (p.body && p.body.category_id))) || (ad.sure && (ad.address || ad.map_url));
+  if (p.action === 'new' && p.body.address && (adAddrOnly || !publishable)) return adAddress(p.body.address, p.loc);
+  if (adAddrOnly && p.action === 'update') {
+    const body = Object.fromEntries(Object.entries(p.body).filter(([k]) => ['address', 'area', 'lat', 'lng', 'map_url', 'admin_note'].includes(k)));
+    if (!body.address && !body.area && body.lat == null) return adAddress(p.row.address, p.loc);
+    p = { ...p, body, changes: p.changes.filter((c) => /العنوان|الحي|موقع|الخريطة/.test(c)), hints: [] };
+  }
   const phones = (p.body && p.body.phones) || ad.phones;
   if (p.action === 'bad') { adPush({ kind: 'bad', html: esc(p.why) }); return false; }
   if (p.action === 'none') {
@@ -1519,6 +1549,7 @@ const adBoxHtml = () => `<div id="ad-box" class="adbox">
   <div class="adrow"><textarea class="input" id="ad-txt" rows="4" aria-label="نص الإعلان" placeholder="الصق المنشور هنا: يُضاف فوراً، وإن كان رقمه موجوداً تُحدَّث بطاقته…"></textarea>
     <div class="adbtns"><label class="btn btn-soft adbtn" title="صور إعلانات أو لقطات شاشة" style="cursor:pointer">${I('upload', 'sm')}<span>صور</span><input type="file" id="ad-img" accept="image/*" multiple hidden></label>
     <button class="btn btn-primary adbtn" type="button" id="ad-go">${I('plus', 'sm')}<span>إضافة</span></button></div></div>
+  <label class="adonly"><input type="checkbox" id="ad-only"${adAddrOnly ? ' checked' : ''}> للعناوين فقط (بلا بطاقة جديدة)</label>
   <div id="ad-st" class="ad-st" role="status" aria-live="polite" hidden></div>
   <div id="ad-drafts" class="addrafts"></div>
   <div id="ad-out" class="adout"></div></div>`;
@@ -1603,6 +1634,7 @@ function adBoxInit(root, redraw) {
     const res = $('#ad-out .ad-r'); if (res) res.scrollIntoView({ block: 'center' });   // النتيجة أمامه دون تمرير
   };
   $('#ad-go', root).onclick = readText;
+  $('#ad-only', root).onchange = (e) => { adAddrOnly = e.target.checked; };
   txt.addEventListener('focus', () => { adTools().catch(() => {}); }, { once: true });   // تجهيز الربط قبل اللصق فلا ينتظره
 
   /** الصور واحدة بعد أخرى: ما قُرئ اسمه ورقمه يُضاف فوراً، والرقم الموجود يُعرض للتأكيد لأن قراءة الصورة قد تخطئ */
@@ -1611,7 +1643,7 @@ function adBoxInit(root, redraw) {
     if (adBusy.n) { toast('انتظر انتهاء القراءة الجارية', true); return; }
     adBusy.n = 1; let added = 0;
     try {
-      const [{ readImage }, { adPhones }] = await Promise.all([import('./ocr.js?v=4'), import('./ad.js?v=4')]);
+      const [{ readImage }, { adPhones }] = await Promise.all([import('./ocr.js?v=5'), import('./ad.js?v=5')]);
       for (const [i, f] of files.entries()) {
         const tag = files.length > 1 ? `صورة ${i + 1} من ${files.length}: ` : '';
         let text = ''; let a = null; let err = ''; let doubt = [];
