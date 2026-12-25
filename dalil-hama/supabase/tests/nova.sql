@@ -18,6 +18,12 @@ begin
   perform tt.ok(public.nv_info(l1)->>'name' = 'مطعم صالة تجربة' and public.nv_info(l2)->>'name' is null, 'السفري ليس منه');
   perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000ee","role":"authenticated"}', true);
   perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000ee', true);
+  perform tt.ok(not nova.link(l2, 'https://x.mataam.majid.cfd/') and not nova.link(l1, 'https://evil.example/'), 'لا ربط لسفري ولا لرابط غريب');
+  perform tt.ok(nova.link(l1, 'https://x.mataam.majid.cfd/'), 'ربط البطاقة');
+  perform tt.ok((select value->'keys'->>(l1::text) ~ '^[0-9a-f]{22}$' from public.settings where key = 'prog_nova'), 'الزر على البطاقة وحدها');
+  perform tt.ok((select public.nv_open(value->'keys'->>(l1::text))->>'url' from public.settings where key = 'prog_nova') = 'https://x.mataam.majid.cfd/', 'الزر يعطي رابط النسخة');
+  perform nova.unlink('https://x.mataam.majid.cfd/');
+  perform tt.ok((select value->'keys' from public.settings where key = 'prog_nova') = '{}', 'فك الربط');
   perform public.nova_admin('power', '{"on":false}');
   perform tt.ok(public.nv_info(l1)->>'error' = 'off' and (select value->>'on' from public.settings where key = 'prog_nova') = 'false', 'الإيقاف العام يخفي الزر');
   perform tt.ok(not has_schema_privilege('anon', 'nova', 'usage') and not has_function_privilege('anon', 'public.nova_admin(text,jsonb)', 'execute'), 'الزائر لا يصل إلى الإدارة');
