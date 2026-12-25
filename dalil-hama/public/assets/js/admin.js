@@ -787,7 +787,7 @@ function rowOps(r) {
   return `${ph ? ib(telHref(ph), 'phone', 'اتصال') : ''}${wa ? ib(waHref(wa), 'wa', 'واتساب', 'target="_blank" rel="noopener"') : ''}${notice}${map ? ib(esc(map), 'map', 'الخريطة', 'target="_blank" rel="noopener"') : ''}`
     + `${ib(`/?l=${r.id}`, 'eye', 'عرض في الدليل')}`
     + (ph && r.status === 'approved' ? P.hook('rowOps', r).join('') : '')
-    + (ph && r.status === 'approved' ? progList().filter((p) => p.on && (p.cats || []).includes(r.category_id)).map((p) => `<button class="icon-btn" type="button" data-prog="${p.id}:${r.id}" aria-label="${esc(p.title)}" title="${esc(p.title)}">${I(p.icon, 'sm')}</button>`).join('') : '')
+    + (ph && r.status === 'approved' ? progList().filter((p) => p.on && progFits(p, r)).map((p) => `<button class="icon-btn" type="button" data-prog="${p.id}:${r.id}" aria-label="${esc(p.title)}" title="${esc(p.title)}">${I(p.icon, 'sm')}</button>`).join('') : '')
     + `<button class="icon-btn" type="button" data-mergerow="${r.id}" aria-label="دمج مع بطاقة أخرى" title="دمج">${I('merge', 'sm')}</button>`
     + `<button class="icon-btn danger" type="button" data-delrow="${r.id}" aria-label="حذف" title="حذف">${I('trash', 'sm')}</button>`
     + `<button class="btn btn-soft" type="button" data-edit="${r.id}">${I('edit', 'sm')}تعديل</button>`;
@@ -808,6 +808,8 @@ function listingRow(r, { select = true, ops = '' } = {}) {
 
 const progList = () => Object.entries(A.settings || {}).filter(([k, p]) => /^prog_[a-z]{2,20}$/.test(k) && p && p.path === `/${k.slice(5)}/`)
   .map(([k, p]) => ({ ...p, id: k.slice(5), title: String(p.title || k.slice(5)), icon: /^[a-z-]{1,20}$/.test(p.icon || '') ? p.icon : 'tag' }));
+/** تصنيف البطاقة ضمن البرنامج، أو في اسمها كلمة من `names` (كما في app.js) */
+const progFits = (p, r) => (p.cats || []).includes(r.category_id) || (Array.isArray((p.names || {})[r.category_id]) && p.names[r.category_id].some((w) => typeof w === 'string' && w && String(r.name).toLowerCase().includes(w)));
 const progCall = (p, p_act, p_arg = {}) => api(`/rest/v1/rpc/${p.id}_admin`, { method: 'POST', body: { p_act, p_arg } });
 /** حال كل برنامج وحده: برنامج متعطل لا يمنع عرض غيره */
 async function loadProgs() {
@@ -3105,6 +3107,7 @@ const SITE_FILES = [
   'mawaed/index.html', 'mawaed/mawaed.js',
   'tahalil/index.html', 'tahalil/tahalil.js', 'tahalil/catalog.js',
   'dawa/index.html', 'dawa/dawa.js',
+  'dorak/index.html', 'dorak/dorak.js', 'dorak/catalog.js',
   'assets/js/neighbors.js',
   'assets/js/specialty.js',
   'assets/js/ocr-digits.js',

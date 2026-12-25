@@ -1265,6 +1265,8 @@ async function drawNeighbors(id) {
 
 /** البرامج المستقلة (docs/PROGRAMS.md): كل برنامج يصف نفسه في settings.prog_<اسمه>، ولا يعرف الدليل عنه شيئاً غير ذلك.
  *  {on, path, icon, cats, open, ask, askNote, mine, keys: {رقم البطاقة: رمز}}. برنامج موقوف أو محذوف أو وصفه تالف: لا زر، ولا أثر على البطاقة */
+/** تصنيف البطاقة ضمن تصنيفات البرنامج، أو في اسمها كلمة من `names` = {التصنيف: [كلمات]} (مغاسل ضمن صيانة السيارات) */
+const progFits = (p, c, n) => (Array.isArray(p.cats) && p.cats.includes(c)) || (Array.isArray((p.names || {})[c]) && p.names[c].some((w) => typeof w === 'string' && w && String(n).toLowerCase().includes(w)));
 function progsOf(it) {
   const out = [];
   for (const [k, p] of Object.entries(state.settings)) {
@@ -1273,7 +1275,7 @@ function progsOf(it) {
     const key = (p.keys || {})[it.i]; const cards = store.get(`dh:${id}-cards`);
     const mine = Array.isArray(cards) && cards.includes(it.i);
     const open = /^[\w-]{22}$/.test(key || '') ? key : '';
-    if (open || mine || (Array.isArray(p.cats) && p.cats.includes(it.c))) out.push({ p, open, mine, icon: /^[a-z-]{1,20}$/.test(p.icon || '') ? p.icon : 'tag' });
+    if (open || mine || progFits(p, it.c, it.n)) out.push({ p, open, mine, icon: /^[a-z-]{1,20}$/.test(p.icon || '') ? p.icon : 'tag' });
   }
   return out;
 }
