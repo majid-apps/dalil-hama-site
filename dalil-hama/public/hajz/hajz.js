@@ -45,6 +45,16 @@ const ERR = {
 const errText = (e) => ERR[e] || 'تعذّر الاتصال. تحقق من الإنترنت وحاول مجدداً.';
 const call = (fn, args = {}, opts) => rpc(fn, args, opts).catch(() => ({ ok: false }));
 
+// الدفع بشام كاش: برنامج مستقل (/sham/) يُسأل برقم البطاقة. إن غاب أو لم يكن لصاحبها حساب فلا زر
+const PAY = {};
+const fillPay = () => document.querySelectorAll('[data-pay]:empty').forEach(async (n) => {
+  const c = n.dataset.pay; PAY[c] ??= call('sm_of', { p_card: Number(c) }); const r = await PAY[c];
+  if (!r.ok) { if (!r.error) delete PAY[c]; return; }
+  if (!n.firstChild && /^[\w-]{22}$/.test(r.key)) n.innerHTML = `<a class="b full" style="margin-top:10px" href="/sham/#${r.key}${n.dataset.sum ? `=${n.dataset.sum}` : ''}">ادفع بشام كاش</a>`;
+});
+/** مكان الزر؛ sum المبلغ وno رقم الحجز يصلان إلى صفحة الدفع بعد # */
+const payHtml = (card, sum = '', no = '') => { queueMicrotask(fillPay); return `<div data-pay="${Number(card)}" data-sum="${sum || no ? `${sum || ''}.${no}` : ''}"></div>`; };
+
 let sayT;
 function say(t) { const n = $('#say'); n.textContent = t; n.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => n.classList.remove('on'), 2800); }
 function open(title, html, onSubmit) {
@@ -144,6 +154,7 @@ const mineHtml = (b) => {
   const [t, c] = ST[b.st] || ST.lost; const K = kindOf(b.kind);
   return `<div class="card" data-code="${esc(b.code)}"><h2>${esc(b.name)}</h2><span class="st ${c}">${t}</span>${whatOf(b).map((x) => `<p>${esc(x)}</p>`).join('')}<p class="mut">رقم الحجز <bdi dir="ltr">${b.no}</bdi></p>
     ${b.st === 'hold' ? '<p style="margin-top:8px">بقيت خطوة: أرسل الرسالة خلال ربع ساعة ليصل حجزك.</p>' : b.st === 'new' ? '<p class="mut" style="margin-top:4px">يصلك التأكيد على واتساب، وتجده هنا أيضاً.</p>' : b.st === 'gone' ? '<p class="mut" style="margin-top:4px">لم يصل تأكيد، فصار الموعد متاحاً لغيرك.</p>' : ''}
+    ${b.st === 'ok' && b.cost && b.card ? payHtml(b.card, b.cost, b.no) : ''}
     <div class="acts" style="margin-top:12px">${b.st === 'hold' ? '<button class="b main full" type="button" data-m="send">أرسل على واتساب</button>' : ''}${b.st === 'gone' || b.st === 'no' || b.st === 'lost' ? `<a class="b main" href="#${esc(b.key)}" data-m="hide">اختر موعداً آخر</a>` : `${b.st === 'hold' ? '' : `<a class="b wa" target="_blank" rel="noopener" href="${esc(waHref(b.phone, `السلام عليكم، بخصوص الحجز رقم ${b.no}، ${whenText(K, b)}:`))}">واتساب</a>`}<button class="b" type="button" data-m="cancel">إلغاء الحجز</button>`}${['ok', 'hold', 'new'].includes(b.st) && !past(b) ? '' : '<button class="b" type="button" data-m="hide">إخفاء</button>'}</div></div>`;
 };
 /** حال حجوزاتي من الخادم. بلا إنترنت: كما كانت */
@@ -211,6 +222,7 @@ function customer(key) {
     box.innerHTML = `<div class="head"><div><h1>${esc(v.name)}</h1>${v.address ? `<p class="mut">${esc(v.address)}</p>` : ''}</div><a class="b sm" href="${telHref(v.phone)}">اتصال</a></div>
       ${mine.map(mineHtml).join('')}${v.live ? '' : `<div class="note"><b>معاينة</b><p>${ERR.not_yet}</p></div>`}${v.note ? `<div class="note">${esc(v.note)}</div>` : ''}
       ${v.paused ? `<div class="card"><p>${ERR.paused}</p></div>` : !v.units.length || (!K.nights && !v.parts.length) ? '' : `<div id="pick"></div>${v.units.length === 1 && U().p ? `<p class="mut" style="margin:0 2px 12px">السعر: ${cash(U().p)} ${K.per}</p>` : ''}`}
+      ${payHtml(v.card)}
       <p class="mut" style="text-align:center"><a href="/?l=${v.card}">البطاقة في دليل حماة</a></p>`;
     if ($('#pick')) drawPick();
     window.scrollTo(0, y);
@@ -239,7 +251,7 @@ function customer(key) {
       const said = K.ask.map((q) => { const x = clean(f[`q_${q.k}`].value, 120); return x ? `${q.l.replace(/ \(اختياري\)|؟/g, '')}: ${x}` : ''; }).filter(Boolean);
       const r = await call('hj_book', args); if (!live) return;
       if (!r.ok) { if (r.error === 'taken') { dlg.close(); say(ERR.taken); load(true); } else formErr(errText(r.error)); return; }
-      saveMine({ ...r, ok: undefined, ask: said, cost: price }); dlg.close(); from = ''; till = ''; part = null; qty = 1;
+      saveMine({ ...r, ok: undefined, ask: said, cost: price, card: v.card }); dlg.close(); from = ''; till = ''; part = null; qty = 1;
       mine = myList().filter((b) => b.key === key); draw(); window.scrollTo(0, 0); load(true);
     });
   };
@@ -330,7 +342,7 @@ function desk(tok, S = null, focus = null) {
     if (!live) return;
     const k = K(); document.title = S.name; if (!mon) mon = monthOf(S.today); const y = window.scrollY;
     const wait = S.bookings.filter((b) => b.st === 'new'); const next = S.bookings.filter((b) => b.st !== 'new'); const list = day ? S.bookings.filter((b) => isOn(b, day)) : next.slice(0, 20);
-    box.innerHTML = `<div class="head"><div><h1>${esc(S.name)}</h1><p class="mut">${k.of}. <a href="/?l=${S.card}">البطاقة</a>${Object.keys(desks()).length > 1 || myList().length ? '، <a href="#" data-do="all">كل لوحاتي</a>' : ''}</p></div>${S.ready ? '<button class="b sm" type="button" data-do="set">إعدادات</button>' : ''}</div>
+    box.innerHTML = `<div class="head"><div><h1>${esc(S.name)}</h1><p class="mut">${k.of}. <a href="/?l=${S.card}">البطاقة</a>، <a href="/sham/#s=${S.card}">شام كاش</a>${Object.keys(desks()).length > 1 || myList().length ? '، <a href="#" data-do="all">كل لوحاتي</a>' : ''}</p></div>${S.ready ? '<button class="b sm" type="button" data-do="set">إعدادات</button>' : ''}</div>
       ${!S.ready ? `<div class="card stack"><h2>أكمل الإعداد</h2><p>اكتب ما يُحجز عندك${k.nights ? '' : ' وفترات اليوم'}، وتجده معبأً بمثال تعدّله.</p><button class="b main full" type="button" data-do="setup">ابدأ الإعداد</button></div>`
     : S.status === 'live' ? (S.paused ? '<div class="note"><b>الحجز متوقف مؤقتاً</b><p>لا يظهر الزر على بطاقتك حتى تعيد تشغيله من الإعدادات.</p></div>' : '')
       : S.status === 'sent' ? '<div class="note"><b>طلبك عند إدارة الدليل</b><p>يظهر زر الحجز على بطاقتك بعد الموافقة. يمكنك تسجيل حجوزاتك الآن.</p></div>'

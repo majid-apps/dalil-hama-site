@@ -40,6 +40,16 @@ const ERR = {
 const errText = (e) => ERR[e] || 'تعذّر الاتصال. تحقق من الإنترنت وحاول مجدداً.';
 const call = (fn, args = {}, opts) => rpc(fn, args, opts).catch(() => ({ ok: false }));
 
+// الدفع بشام كاش: برنامج مستقل (/sham/) يُسأل برقم البطاقة. إن غاب أو لم يكن لصاحبها حساب فلا زر
+const PAY = {};
+const fillPay = () => document.querySelectorAll('[data-pay]:empty').forEach(async (n) => {
+  const c = n.dataset.pay; PAY[c] ??= call('sm_of', { p_card: Number(c) }); const r = await PAY[c];
+  if (!r.ok) { if (!r.error) delete PAY[c]; return; }
+  if (!n.firstChild && /^[\w-]{22}$/.test(r.key)) n.innerHTML = `<a class="b full" style="margin-top:10px" href="/sham/#${r.key}${n.dataset.sum ? `=${n.dataset.sum}` : ''}">ادفع بشام كاش</a>`;
+});
+/** مكان الزر؛ sum المبلغ وno رقم الحجز يصلان إلى صفحة الدفع بعد # */
+const payHtml = (card, sum = '', no = '') => { queueMicrotask(fillPay); return `<div data-pay="${Number(card)}" data-sum="${sum || no ? `${sum || ''}.${no}` : ''}"></div>`; };
+
 let sayT;
 function say(t) { const n = $('#say'); n.textContent = t; n.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => n.classList.remove('on'), 2800); }
 function open(title, html, onSubmit) {
@@ -213,6 +223,7 @@ function patient(key) {
     const x = $('.days') ? $('.days').scrollLeft : 0;
     $('#time').innerHTML = `<div class="card"><h2 style="margin-bottom:10px">متى؟</h2>${v.paused ? `<p>${ERR.paused}</p>` : !cur ? `<p>لا وقت متاح في الأيام القادمة${sel.size || who ? ' لما اخترته. غيّر الاختيار، أو اتصل بالمحل' : '. اتصل بالمحل'}.</p>`
     : `<div class="days">${days.map((d) => `<button class="day" type="button" data-d="${d.d}" aria-pressed="${d.d === day}"${d.t.length ? '' : ' disabled style="opacity:.5"'}>${dayName(d.d, v.today)}<small>${dm(d.d)}</small>${d.t.length ? '' : '<small>غير متاح</small>'}</button>`).join('')}</div>${isFull() ? `<p class="mut" style="margin:6px 0 12px">هذه الخدمة تأخذ اليوم كله، من ${time(cur.t[0])}.</p><button class="b main full" type="button" data-t="${cur.t[0]}">احجز ${esc(longDay(day))}</button>` : `${grid(am, 'صباحاً')}${grid(pm, 'بعد الظهر')}`}`}</div>
+      ${payHtml(v.card)}
       <p class="mut" style="text-align:center"><a href="/?l=${v.card}">البطاقة في دليل حماة</a></p>`;
     if ($('.days')) $('.days').scrollLeft = x;
   };
@@ -332,7 +343,7 @@ function desk(tok, S = null) {
         <p class="mut">${S.services.length ? `${S.services.slice(0, 6).map((t) => `${esc(t.n)} (${t.a ? 'اليوم كله' : mins(t.m)})`).join('، ')}${S.services.length > 6 ? `، و${fmtNum(S.services.length - 6)} غيرها` : ''}.` : `علّم ما تقدّمه ومدة كل خدمة، فيُحجز لها وقتها الكافي وحده. السعر اختياري. بلا قائمة يأخذ كل حجز ${mins(S.slot)}.`}</p></div>
       <div class="card"><div class="bar"><h2>${W.team}</h2><button class="b sm main" type="button" data-do="staff">تعديل</button></div>
         <p class="mut">${S.staff.length === 1 ? `${S.staff[0].n ? esc(S.staff[0].n) : 'واحد'}: حجز واحد في الوقت نفسه.` : `${S.staff.map((s) => `${esc(seatName(S.staff, s.i, W))}${s.o.length ? ` (غائب ${s.o.map((k) => DAYS[k]).join(' و')})` : ''}`).join('، ')}.`}</p></div>`;
-    box.innerHTML = `<div class="head"><div><h1>${esc(S.name)}</h1><p class="mut">لوحة الحجوزات. <a href="/?l=${S.card}">البطاقة</a>${others ? '، <a href="#" data-do="all">لوحاتي</a>' : ''}</p></div><button class="b sm" type="button" data-do="set">إعدادات</button></div>
+    box.innerHTML = `<div class="head"><div><h1>${esc(S.name)}</h1><p class="mut">لوحة الحجوزات. <a href="/?l=${S.card}">البطاقة</a>، <a href="/sham/#s=${S.card}">شام كاش</a>${others ? '، <a href="#" data-do="all">لوحاتي</a>' : ''}</p></div><button class="b sm" type="button" data-do="set">إعدادات</button></div>
       ${statusHtml()}
       ${store.get(KEPT) || !S.ready ? '' : '<div class="note"><b>احفظ رابط لوحتك</b><p>لا توجد كلمة مرور. هذا الرابط وحده يعيد لك لوحتك إن غيّرت جوالك. لا ترسله لأحد.</p><div class="acts"><button class="b sm main" type="button" data-do="keep">نسخ رابط لوحتي</button><button class="b sm" type="button" data-do="kept">حفظته</button></div></div>'}
       ${S.ready ? '' : tests + week}

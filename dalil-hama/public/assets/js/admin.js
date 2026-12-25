@@ -3114,6 +3114,8 @@ const SITE_FILES = [
   'islah/index.html', 'islah/islah.js', 'islah/catalog.js',
   'khidma/index.html', 'khidma/khidma.js', 'khidma/catalog.js',
   'hajz/index.html', 'hajz/hajz.js', 'hajz/catalog.js',
+  'wafir/index.html', 'wafir/wafir.js',
+  'sham/index.html', 'sham/sham.js',
   'assets/js/neighbors.js',
   'assets/js/specialty.js',
   'assets/js/ocr-digits.js',
