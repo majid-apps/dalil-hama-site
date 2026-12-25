@@ -63,7 +63,7 @@ const ROADW = 'شارع|طريق|دوار|ساحة|أوتوستراد|اوتوس
 const REL_RE = new RegExp(`${W0}[وب]?(?:${RELW})${W1}\\s+[${AR}]`);
 const ROAD_RE = new RegExp(`${W0}[وب]?(?:ال)?(?:${ROADW})${W1}\\s*[${AR}\\d]`);
 const NOT_ADDR = /عن طريق|مواد (?:ال)?بناء|بعد الظهر|قبل الظهر|قبل نفاد|بعد البيع|خدمات? ما بعد|بين يديكم|من بعد|طريقك|فوق ال?\d+ (?:ألف|الف)|بعد التجربة|قبل الشراء|داخل وخارج|ضمن (?:مواصفات|أفضل|افضل)/;
-const HOURS = /(?:^|[\s،,.\-–])(?:و?(?:ال)?دوام|دوامنا|أوقات|اوقات|ساعات|من الساعة|من الساعه|الساع[ةه](?=\s*\d)|يومياً|يوميا|نستقبل\S*|للتواصل|للحجز|للاستفسار|للطلب|هاتف|موبايل|جوال|واتس\S*|واتساب|تلفون|تليفون|رقم(?=\s*(?:[:：]|(?:ال)?(?:هاتف|موبايل|جوال|واتس)))|ارقام|أرقام|اتصل\S*|أسعار\S*|اسعار\S*|بأسعار|باسعار|عروض|خصم|حسم|توصيل|السعر|سعر|بسعر|يوجد|لدينا|أهلا|اهلا|بانتظاركم|ننتظركم|تفضلوا|شرفونا|متوفر|صفحتنا|تابعونا|انستا\S*|فيس\S*)(?=[\s:：،,.]|$)[\s\S]*$/;
+const HOURS = /(?:^|[\s،,.\-–])(?:و?(?:ال)?دوام|دوامنا|أوقات|اوقات|ساعات|من الساعة|من الساعه|الساع[ةه](?=\s*\d)|يومياً|يوميا|نستقبل\S*|ل?لتواصل|موجو[دت]\S*|جمل[ةه] ومفرق|بتشرفونا|بدلك|للحجز|للاستفسار|للطلب|هاتف|موبايل|جوال|واتس\S*|واتساب|تلفون|تليفون|رقم(?=\s*(?:[:：]|(?:ال)?(?:هاتف|موبايل|جوال|واتس)))|ارقام|أرقام|اتصل\S*|أسعار\S*|اسعار\S*|بأسعار|باسعار|عروض|خصم|حسم|توصيل|السعر|سعر|بسعر|يوجد|لدينا|أهلا|اهلا|بانتظاركم|ننتظركم|تفضلوا|شرفونا|متوفر|صفحتنا|تابعونا|انستا\S*|فيس\S*)(?=[\s:：،,.]|$)[\s\S]*$/;
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const loose = (s) => esc(s).replace(/[أإآا]/g, '[أإآا]').replace(/[ةه](?=\s|$)/g, '[ةه]').replace(/[يى](?=\s|$)/g, '[يى]').replace(/\s+/g, '\\s+');
 
@@ -72,8 +72,10 @@ export function tidyAddress(raw, areas = []) {
   let t = ` ${toLatinDigits(String(raw || '')).replace(BIDI, '').replace(/[\p{Extended_Pictographic}\ufe0f*_~#•·▪●|"«»“”!؟?]+/gu, ' ').replace(/\.{2,}|…/g, ' ')} `;
   t = t.replace(/^\s*(?:ال)?(?:عنوان|عنواننا|موقعنا|موقع|مكاننا|مكان|مقرنا)\s*(?:الجديد)?\s*[:：\-–]?\s*/, ' ').replace(HOURS, ' ').replace(new RegExp(`${W0}(?:بشكل )?مباشر(?:ةً?|ه)?(?=\\s*(?:[،,.\\-–\\n]|$))`, 'g'), ' ')
     .replace(new RegExp(`${W0}(ب?)اول${W1}`, 'g'), '$1أول').replace(new RegExp(`${W0}(ب?)اخر${W1}`, 'g'), '$1آخر');
+  t = t.replace(/^\s*(?:ال)?(?:عنوان|محل)\s*[:：\-–]?\s*(?=\S)/, ' ');   // «الموقع: عنوان البياض…» و«العنوان المحل حماه…»
   t = t.replace(/(?:\+|00)?\d[\d\s\-./]{5,}\d/g, ' ');
   t = t.replace(new RegExp(`${W0}(?:سوريا|سورية|محافظة حما[ةه]|مدينة حما[ةه])${W1}`, 'g'), '،').replace(new RegExp(`(^|[،,\\-–/:.])\\s*(?:في\\s+|ب)?حما[ةه]\\s*(?=[،,\\-–/:.]|$|\\s(?:حي|شارع|${RELW.replace(/\|شمال.*$/, '')}))`, 'g'), '$1');
+  t = t.replace(/(?<![\u0621-\u064A])نفس (?=بناء|بناية|مجمع)/g, '، ').replace(/(?<![\u0621-\u064A])بعدو(?![\u0621-\u064A])/g, 'بعده').replace(/\s+بتطلع(?:\s+(?:شي\s+)?\S+\s+درج(?:ات|ة|ه)?)?/g, '، ');
   t = t.replace(/^\s*(?:في\s+)?حما[ةه]\s+(?=[\u0621-\u064A])/, ' ');
   for (const a of areas) if (!/^حي /.test(a)) t = t.replace(new RegExp(`(^|[\\s،,\\-–])في\\s+(?:حي\\s+)?(${loose(a)})${W1}`), '$1$2');
   t = t.replace(/(^|[\s،,\-–/])حي\s+البعث/g, '$1الكرامة').replace(/مجمع الأسد الطبي/g, 'مجمع الأطفال')
@@ -98,10 +100,12 @@ const PROMO = /^(?:بسم الله|السلام|بفضل|عرض|عروض|حصر�
 /** حرف مكرر ثلاثاً («الغاااالي») أو كلمات عرض: نداء ترويج لا اسم */
 const CRY = /([\u0621-\u064A])\1{2,}/;
 const NAME_CLAUSE = /(?:^|\s)[اإأ]?سم\s*(?:ال)?(?:محل|نشاط|مؤسسة|مؤسسه|شركة|شركه|مركز|مطعم|مكتب|صالون|معرض)\s*[:：-]?\s*([^\n]*)/;
-const BIZ = 'متجر|محل|محلات|مؤسسة|مؤسسه|شركة|شركه|مركز|ورشة|ورشه|مطعم|صيدلية|صيدليه|معرض|مكتب|مكتبة|مكتبه|عيادة|عياده|الدكتور|الدكتورة|دكتور|دكتورة|المهندس|المحامي|مجمع|سوبر ?ماركت|ماركت|ميني ?ماركت|فرن|مخبز|مخابز|حلويات|مطبعة|مطبعه|كافيه|مقهى|صالون|استديو|ستوديو|معمل|مصنع|بقالية|ملحمة|جزارة|مشفى|مستوصف|مخبر|مختبر|نادي|روضة|معهد|فندق|مغسلة|مشغل|بوتيك|أزياء|ازياء|مفروشات|موبيليا|مجوهرات|عطورات|ألبسة|البسة|أحذية|احذية|ستائر|بصريات|نظارات|موبايلات|كوافير|كوافيرة|محمصة|بن|مطابخ|ديكور|صالة|مزرعة|مشتل|كازية|معلم|تكسي|مغسل|عسل|مدرسة|حضانة|أكاديمية|اكاديمية|فروج|شاورما|بوظة|سناك|كهربائيات|أدوات|ادوات';
-const NAME_STOP = new Set(['في', 'على', 'من', 'مع', 'عن', 'الى', 'إلى', 'يوجد', 'لدينا', 'بإدارة', 'بادارة', 'يقدم', 'تقدم', 'نقدم', 'للبيع', 'رقم', 'هاتف', 'للتواصل', 'العنوان', 'عنواننا', 'تضمن', 'يضمن', 'لكل', 'جميع', 'بأسعار', 'باسعار', 'يعلن', 'تعلن', 'يرحب', 'ترحب', 'بحماة', 'حماة', 'حماه', 'مقابل', 'جانب', 'بجانب', 'قرب', 'خلف', 'فوق', 'حي', 'شارع', 'يوفر', 'توفر', 'نوفر', 'لدى', 'هو', 'هي', 'الآن', 'الان', 'وصل', 'وصلنا', 'افتتاح', 'بمناسبة', 'خصم', 'عروض', 'يتوفر', 'متوفر', 'كل', 'بكل', 'التي', 'الذي', 'حيث', 'نحن', 'ونحن', 'جاهز', 'جاهزون', 'مستعد', 'أفضل', 'افضل', 'بخبرة', 'خبرة', 'دوام', 'الدوام', 'صارت', 'صار', 'انتقل', 'انتقلت', 'بشارع', 'بحي', 'أهلا', 'اهلا', 'يسرنا', 'يسعدنا', 'عند', 'داخل', 'ضمن', 'اختصاصي', 'اختصاص', 'أخصائي', 'اخصائي', 'أخصائية', 'اختصاصية', 'عنوان', 'الفرع', 'فرع', 'السعر', 'لطب', 'لجراحة', 'لأمراض', 'لتقويم', 'طبيب', 'طبيبة', 'جراح', 'جراحة']);
+const BIZ = 'متجر|ملبوسات|محل|محلات|مؤسسة|مؤسسه|شركة|شركه|مركز|ورشة|ورشه|مطعم|صيدلية|صيدليه|معرض|مكتب|مكتبة|مكتبه|عيادة|عياده|الدكتور|الدكتورة|دكتور|دكتورة|المهندس|المحامي|مجمع|سوبر ?ماركت|ماركت|ميني ?ماركت|فرن|مخبز|مخابز|حلويات|مطبعة|مطبعه|كافيه|مقهى|صالون|استديو|ستوديو|معمل|مصنع|بقالية|ملحمة|جزارة|مشفى|مستوصف|مخبر|مختبر|نادي|روضة|معهد|فندق|مغسلة|مشغل|بوتيك|أزياء|ازياء|مفروشات|موبيليا|مجوهرات|عطورات|ألبسة|البسة|أحذية|احذية|ستائر|بصريات|نظارات|موبايلات|كوافير|كوافيرة|محمصة|بن|مطابخ|ديكور|صالة|مزرعة|مشتل|كازية|معلم|تكسي|مغسل|عسل|مدرسة|حضانة|أكاديمية|اكاديمية|فروج|شاورما|بوظة|سناك|كهربائيات|أدوات|ادوات';
+const NAME_STOP = new Set(['في', 'على', 'من', 'مع', 'عن', 'الى', 'إلى', 'يوجد', 'لدينا', 'بإدارة', 'بادارة', 'يقدم', 'تقدم', 'نقدم', 'للبيع', 'رقم', 'هاتف', 'للتواصل', 'العنوان', 'عنواننا', 'تضمن', 'يضمن', 'لكل', 'جميع', 'بأسعار', 'باسعار', 'يعلن', 'تعلن', 'يرحب', 'ترحب', 'بحماة', 'حماة', 'حماه', 'مقابل', 'جانب', 'بجانب', 'قرب', 'خلف', 'فوق', 'حي', 'شارع', 'يوفر', 'توفر', 'نوفر', 'لدى', 'هو', 'هي', 'الآن', 'الان', 'وصل', 'وصلنا', 'افتتاح', 'بمناسبة', 'خصم', 'عروض', 'يتوفر', 'متوفر', 'كل', 'بكل', 'التي', 'الذي', 'حيث', 'نحن', 'ونحن', 'جاهز', 'جاهزون', 'مستعد', 'أفضل', 'افضل', 'بخبرة', 'خبرة', 'دوام', 'الدوام', 'صارت', 'صار', 'انتقل', 'انتقلت', 'بشارع', 'بحي', 'أهلا', 'اهلا', 'يسرنا', 'يسعدنا', 'عند', 'داخل', 'ضمن', 'اختصاصي', 'اختصاص', 'أخصائي', 'اخصائي', 'أخصائية', 'اختصاصية', 'عنوان', 'الفرع', 'فرع', 'السعر', 'ب', 'بس', 'فقط', 'بكرا', 'بكرة', 'بكره', 'اليوم', 'غدا', 'غداً', 'لغاية', 'بدلك', 'ونحنا', 'نحنا', 'قبالو', 'موجود', 'لطب', 'لجراحة', 'لأمراض', 'لتقويم', 'طبيب', 'طبيبة', 'جراح', 'جراحة']);
+/** جملة عرض أو كلام للزبون لا اسم محل */
+const SPEECH = new RegExp(`${W0}(?:بس|سعر|السعر|والسعر|بسعر|حرق|لغاية|لغايه|بتشرفونا|شرفونا|للتواصي|مشمولة|المشمولة|بكرا+|بكر[ةه]|الجمع[ةه]|الخميس|بدلك|ونحنا|نحنا|قبالو|بحر|تريند|التريند|العروض|المقاسات|المراحل|مبروك|اسألي?|اسئلي?)${W1}|\\d+\\s*(?:ألف|الف|ليرة|ليره|ل\\.?س)`);
 const GENERIC = /^(?:(?:ال)?(?:محل|محلات|مركز|شركة|شركه|مكتب|ورشة|ورشه|معلم|عيادة|معرض|مطعم|مؤسسة|معمل|صالون)\s*)$/;
-const FILLER = /^(?:للبيع|جديد|مستعمل|كبير|صغير|كامل|تجاري|تجارية|مميز|متخصص|متخصصة|لبيع|بيع|لصيانة)$/;
+const FILLER = /^(?:ولادي|ولاديه?|رجالي|رجاليه?|نسائي|نسواني|بناتي|شبابي|شتوي|شتوية|صيفي|صيفية|للبيع|جديد|مستعمل|كبير|صغير|كامل|تجاري|تجارية|مميز|متخصص|متخصصة|لبيع|بيع|لصيانة)$/;
 /** سطر من قراءة صورة: تبقى الكلمات العربية وحدها (القراءة تضيف رموزاً وحروفاً لاتينية من الزخارف) */
 const ocrClean = (l) => l.split(/\s+/).filter((t) => /^[-–،:]$/.test(t) || new RegExp(`[${AR}]{2,}`).test(t) || /^\d{1,2}$/.test(t)).join(' ').replace(/^[-–—:،.\d\s]+|[-–—:،.\s]+$/g, '').trim();
 const clean = (l) => l.replace(/[\p{Extended_Pictographic}\ufe0f\u200d*_~#•·▪●|«»"“”✦✧★☆♡❀]+/gu, ' ').replace(/\s+/g, ' ').trim();
@@ -223,14 +227,14 @@ export function adKit({ listings, cats, areas, parseMap, day }) {
   }
 
   /** اسم النشاط من سطر: كلمة نشاط وما بعدها حتى 5 كلمات، ولا يُؤخذ بعد «جانب/مقابل…» لأنه معلم لا الاسم */
-  function bizName(text) {
+  function bizName(text, bad = () => false) {
     for (const m of text.matchAll(new RegExp(`(?:^|[^\\p{L}])((?:ال)?(?:${BIZ})(?:[ \\t]+(?:[\\p{Script=Arabic}]+\\.?|[A-Za-z][\\w&'.]*|&|-)){1,6})`, 'gu'))) {
       const before = text.slice(0, m.index + 1);
-      if (new RegExp(`${W0}[وب]?(?:${RELW}|شارع|دوار|من|عند|في|على)\\s*$`).test(before)) continue;
+      if (new RegExp(`${W0}[وب]?(?:${RELW}|شارع|دوار|عن|عند|في|على|(?:قريب[ةه]?|القرب|أمتار|امتار|متر|دقائق)\\s+من)\\s*$`).test(before)) continue;
       const w = m[1].split(/\s+/); const keep = [w[0]];
-      for (const x of w.slice(1)) { if (NAME_STOP.has(x) || x === '-') break; keep.push(x); if (keep.length > 5) break; }
+      for (const x of w.slice(1)) { if (NAME_STOP.has(x) || NAME_STOP.has(x.replace(/(.)\1+/g, '$1')) || x === '-') break; keep.push(x); if (keep.length > 5) break; }
       while (keep.length > 1 && /^(?:و|&|-|أو|او|ل)$/.test(keep[keep.length - 1])) keep.pop();
-      if (keep.length > 1 && !FILLER.test(keep[1]) && !(keep.length === 2 && /^(?:البيع|الشراء|بيع|طبي|المحل|كهربائي|كهربائية|منزلية|جديدة?)$/.test(keep[1]))) return keep.join(' ');
+      if (keep.length > 1 && !FILLER.test(keep[1]) && !bad(keep.join(' ')) && !(keep.length === 2 && /^(?:البيع|الشراء|بيع|طبي|المحل|كهربائي|كهربائية|منزلية|جديدة?)$/.test(keep[1]))) return keep.join(' ');
     }
     return '';
   }
@@ -240,7 +244,7 @@ export function adKit({ listings, cats, areas, parseMap, day }) {
 
   /** يستخرج من نص إعلان: الاسم ودرجة الثقة به، الأرقام، العنوان والحي، رابط الخرائط والموقع، والتصنيف، وفروعه إن عدّدها */
   function parse(raw, { ocr = false } = {}) {
-    const txt = toLatinDigits(String(raw || '')).replace(/\r/g, '').replace(BIDI, '').replace(/\u00a0/g, ' ').replace(/#[^\s#]+/g, (h) => h.replace(/_/g, ' ')).replace(/[ \t]_+[ \t]/g, ' - ').replace(BARE_URL, (u) => `https://${u}`);
+    const txt = toLatinDigits(String(raw || '')).replace(/\r/g, '').replace(BIDI, '').replace(/[ـ\u064B-\u0652]+/g, '').replace(/\u00a0/g, ' ').replace(/#[^\s#]+/g, (h) => h.replace(/_/g, ' ')).replace(/[ \t]_+[ \t]/g, ' - ').replace(BARE_URL, (u) => `https://${u}`);
     const urls = uniq((txt.match(AD_URL) || []).map((u) => u.replace(/[).,،]+$/, '')));
     const phones = adPhones(txt);
     const four = [...txt.matchAll(/رباعي\D{0,12}(\d{4})(?!\d)/g)].map((m) => m[1]);
@@ -306,27 +310,39 @@ export function adKit({ listings, cats, areas, parseMap, day }) {
     const nm = NAME_CLAUSE.exec(body);
     const stated = agency || !nm ? agency : clean(nm[1]).replace(/[^\p{L}\p{N}\s&'.()-]+/gu, ' ').split(/\s+/).filter(Boolean).slice(0, 5).join(' ');
     const free = list.filter((x, i) => !used.has(i) && !x.pin).map((x) => x.t.replace(/(?:\+|00)?\d[\d \-./]{5,}\d/g, ' ').trim()).filter((l) => l && !LABEL.test(l));
-    if (lead) free.unshift(lead.replace(/(?:\+|00)?\d[\d \-./]{5,}\d/g, ' ').replace(/[\s\-–—:،,]+$/, ''));
+    if (lead && !LABEL.test(lead)) free.unshift(lead.replace(/(?:\+|00)?\d[\d \-./]{5,}\d/g, ' ').replace(/[\s\-–—:،,]+$/, ''));
+    const people = new Set([...list.filter((x) => hasNum(x.t)).map((x) => x.t), ...rawLines.filter((l) => /^\s*[📞☎📱📲]/u.test(l)).map(clean)].map((x) => x.replace(/(?:\+|00)?\d[\d \-./]{5,}\d/g, ' ').trim()));   // «رقم + اسم شخص»: جهة اتصال لا اسم محل
     const heads = free.map((l) => l.replace(/^.{0,60}?(?:افتتاح|انطلاق)\s+(?!قريب)/, '')).filter((l) => l && !PROMO.test(l) && !CRY.test(l));
-    const dr = free.map((l) => new RegExp(`(?:^|\\s)((?:د\\s*[./]\\s*|الدكتورة?\\s+|دكتورة?\\s+)[${AR}]{2,}(?:\\s+[${AR}]{2,}){1,3})`).exec(l)).find(Boolean);
+    // اسم الحي أو المدينة، أو معلم يذكره النص («مقابل صالون كذا»)، أو جملة عرض: ليست اسم المحل
+    const flat = ` ${normalize(txt).replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+    const REL_N = [...new Set(RELW.split('|').map(normalize))].join('|');
+    const bad = (n) => {
+      const k = normalize(n).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+      if (!k || /^(?:مدينه )?حماه$/.test(k) || areaNames.some((a) => normalize(a) === k)) return true;
+      return new RegExp(`(?:^| )[وب]?(?:${REL_N}) (?:(?:عياده|عياده الدكتور|الدكتور|محل) )?${esc(k)}(?: |$)`).test(flat);
+    };
+    const noName = (n) => bad(n) || SPEECH.test(n) || CRY.test(n);
+    const dr = free.map((l) => new RegExp(`(?:^|\\s)((?:د\\s*[./]\\s*|الدكتورة?\\s+|دكتورة?\\s+)[${AR}]{2,}(?:\\s+[${AR}]{2,}){1,3})`).exec(l)).find((x) => x && !bad(x[1].trim()));
+    const branchOf = free.map((l) => new RegExp(`^(.{3,40}?)\\s*[-–—:]?\\s*فرع\\s+(?:ال)?[${AR}]{3,}`).exec(l)).find((x) => x && !noName(x[1]) && !LABEL.test(x[1]) && !PROMO.test(x[1]) && x[1].split(' ').length <= 5);
+    const latin = (() => { const c = new Map(); for (const w of (body.match(/[A-Z][A-Za-z&'’]{3,}(?: [A-Z][A-Za-z&'’]+)?/g) || [])) c.set(w, (c.get(w) || 0) + 1); return ([...c].sort((a, b) => b[1] - a[1]).find((x) => x[1] > 1 && new RegExp(`${W0}(?:من|مع|عند|لدى)\\s+${esc(x[0])}`).test(body) && !/^(?:whats|face|insta|tele)/i.test(x[0])) || [''])[0]; })();
     let name = ''; let sure = false; let job = '';
     if (stated && !GENERIC.test(stated)) { name = stated; sure = !ocr; }
     if (!name && dr) { name = dr[1].replace(/^(?:د\s*[./]\s*|(?:ال)?دكتور[ةه]?\s+)/, 'د. ').split(' ').reduce((l, w) => (l.end || (l.length > 1 && NAME_STOP.has(w)) ? Object.assign(l, { end: true }) : (l.push(w), l)), []).join(' '); sure = !ocr; job = specialty(txt); }
     if (!name) {
-      const b = bizName(heads.slice(0, 5).join('\n')) || bizName(free.join('\n'));
+      const b = (branchOf && clean(branchOf[1])) || bizName(heads.slice(0, 5).join('\n'), noName) || bizName(free.join('\n'), noName) || latin;
       if (b) { name = b; sure = !ocr; }
-      const short = heads.filter((l) => l.split(' ').length <= 6 && /[\p{L}]{3}/u.test(l) && !NOT_ADDR.test(l) && addrScore(l) < 2);
+      const short = heads.filter((l) => l.split(' ').length <= 6 && /[\p{L}]{3}/u.test(l) && !NOT_ADDR.test(l) && addrScore(l) < 2 && !noName(l) && !(people.has(l) && l.split(' ').length < 3) && !/\d|^(?:إعلان|اعلان|نحنا|نحن|لاقي|تابع|تابعوا|شو|ليش|صار|وين)(?:\s|$)/.test(l) && !NAME_STOP.has(l.split(' ')[0]));
       if (ocr) {
         // اسم المحل يتكرر عادة أعلى الإعلان وأسفله
         const freq = new Map(); for (const l of heads) for (const w of uniq(l.split(' '))) if (w.length >= 3) freq.set(w, (freq.get(w) || 0) + 1);
         name = name || short.slice(0, 6).find((l) => l.split(' ').some((w) => (freq.get(w) || 0) > 1)) || short[0] || '';
-      } else if (!name) name = short[0] || (heads[0] || '').split(/[.!،,:\-–—]/)[0].split(/\s+/).slice(0, 5).join(' ');
+      } else if (!name) name = short[0] || '';   // جملة من كلام الإعلان ليست اسماً: البطاقة تأخذ اسم تصنيفها ويُقال «ينقصه: الاسم»
     }
     name = name.replace(/[^\p{L}\p{N}\s&'.()-]+/gu, ' ').replace(/\s+/g, ' ').replace(/^[\s.\-–]+|[\s.\-–:]+$/g, '').trim();
     if (name.length > 60) name = name.slice(0, 60).replace(/\s+\S*$/, '');
     // ضع مسافة بين اللاتيني والعربي الملتصقين
     name = name.replace(new RegExp(`([A-Za-z])([${AR}])`, 'g'), '$1 $2').replace(new RegExp(`([${AR}])([A-Za-z])`, 'g'), '$1 $2');
-    if (name.length < 2) { name = ''; sure = false; }
+    if (name.length < 2 || (!stated && !ocr && noName(name))) { name = ''; sure = false; }
     if (name && job && !name.includes(job)) name = `${name} — ${job}`.slice(0, 100);
 
     const map_url = urls.find((u) => AD_MAP.test(u)) || '';
@@ -444,7 +460,9 @@ export function adKit({ listings, cats, areas, parseMap, day }) {
     const all = [...phones, ...ad.four];
     const loc = locate(ad, near);
     const address = fullAddress(ad, loc.area);
-    if (!all.length && !(ad.name && (ad.address || ad.map_url || ad.pin))) return { action: 'bad', why: ad.name ? 'لم أجد رقماً ولا عنواناً في النص.' : 'لم أجد اسماً ولا رقماً في النص.' };
+    // بلا رقم ولا اسم وفيه عنوان: يُضاف باسم نشاطه، فالعنوان نفسه يفيد الربط (قول مجيد 25/12)
+    const known = ad.name || ad.category_id || loc.marks.length || loc.loose.length;
+    if (!all.length && !(known && (ad.address || ad.map_url || ad.pin))) return { action: 'bad', why: ad.name ? 'لم أجد رقماً ولا عنواناً في النص.' : 'لم أجد اسماً ولا رقماً في النص.' };
 
     let hits = all.length ? listings.filter((r) => (r.phones || []).some((p) => phones.includes(p))) : [];
     // بلا رقم: الاسم الكامل نفسه في الحي نفسه فقط
@@ -490,7 +508,8 @@ export function adKit({ listings, cats, areas, parseMap, day }) {
       let tags = [...(r.tags || [])];
       // الاسم: «الجديد (القديم)» والاسمان في الوسوم
       const nameless = !r.name || /^بلا اسم/.test(r.name);
-      if (ad.name && (nameless || sameName(r.name, ad.name) < 0.5) && normalize(ad.name) !== normalize(r.name) && !tags.some((t) => normalize(t) === normalize(ad.name))) {
+      const inAddr = ad.name && normalize(r.address || '').includes(normalize(ad.name.split(' — ')[0]));   // معلم في عنوان البطاقة لا اسمها
+      if (ad.name && !inAddr && (nameless || sameName(r.name, ad.name) < 0.5) && normalize(ad.name) !== normalize(r.name) && !tags.some((t) => normalize(t) === normalize(ad.name))) {
         const nn = nameless ? ad.name : `${ad.name} (${baseName(r.name)})`.slice(0, 160);
         if (ad.sure && !duty && !r.verified) { set('name', nn, `الاسم صار «${nn}»`, nameless ? '' : r.name); if (!nameless) tags = uniq([...tags, baseName(r.name)]); } else hints.push({ name: nn });
       }

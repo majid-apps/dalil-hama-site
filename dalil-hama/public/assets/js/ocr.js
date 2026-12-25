@@ -1,6 +1,6 @@
 // قارئ صور الإعلانات (الإدارة): Tesseract محلي في المتصفح، لا شيء يُرسل خارج الموقع.
 // ثلاث قراءات: النص بعتبة محلية (تصلح لأي ألوان وخلفية)، ثم الأرقام المكتوبة ٠٩٣٣ (النموذج العربي لا يعرفها)، ثم الأرقام وحدها إن لم يظهر رقم.
-import { adPhones } from './ad.js?v=2';
+import { adPhones } from './ad.js?v=3';
 import DIGIT_SHAPES from './ocr-digits.js?v=1';
 
 const BASE = '/assets/vendor/tesseract';
