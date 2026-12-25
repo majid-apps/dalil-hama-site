@@ -64,7 +64,7 @@ AUTH_VERSION=v2.197.0
 API_ORIGINS="https://aposamir.github.io,null"
 # دفتر محل الكهرباء (majid-apps.github.io/kahraba): سطر مستقل عن سطر المسبحة بقرار مجيد (8/12)، فتعديل أحدهما لا يمسّ الآخر.
 # دوال kh_* بلا تسجيل دخول، وبياناتها مشفّرة على جوال المحل، فلا يكشف هذا شيئاً.
-KAHRABA_ORIGINS="https://majid-apps.github.io"
+KAHRABA_ORIGINS="https://majid-apps.github.io,https://kahraba.majid.cfd"
 # Firebase القديم للمسبحة (مشروع billion-salawat): يبقى نسخة احتياطية حيّة يكتب فيها السيرفر ويقرأ منها (tasbih-sync)
 TASBIH_FB=${DH_TASBIH_FB:-https://billion-salawat-default-rtdb.firebaseio.com}
 # بصمات الملفات الرسمية (x86_64 ثم aarch64)
