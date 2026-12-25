@@ -3108,6 +3108,7 @@ const SITE_FILES = [
   'tahalil/index.html', 'tahalil/tahalil.js', 'tahalil/catalog.js',
   'dawa/index.html', 'dawa/dawa.js',
   'dorak/index.html', 'dorak/dorak.js', 'dorak/catalog.js',
+  'qita/index.html', 'qita/qita.js', 'qita/catalog.js',
   'assets/js/neighbors.js',
   'assets/js/specialty.js',
   'assets/js/ocr-digits.js',

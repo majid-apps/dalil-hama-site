@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>اطلب قطعة</title>
+<meta name="description" content="اكتب سيارتك والقطعة واسأل المحل عنها على واتساب.">
+<meta property="og:title" content="اطلب قطعة">
+<meta property="og:description" content="اكتب سيارتك والقطعة واسأل المحل عنها.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a3a35">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/css/app.css?v=37">
+<style>
+  body { padding-bottom: 0; }
+  .qt { max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 14px calc(90px + env(safe-area-inset-bottom)); }
+  .qt h1 { font-family: var(--font-display); font-size: 25px; line-height: 1.4; margin: 0; overflow-wrap: anywhere; }
+  .qt h2 { font-size: 17px; margin: 0; }
+  .qt p { margin: 0; }
+  .qt .mut { color: var(--muted); font-size: 14px; }
+  .qt .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 2px 14px; }
+  .qt .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; box-shadow: var(--shadow-1); }
+  .qt .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .qt label { display: block; font-size: 14px; font-weight: 700; margin-bottom: 12px; }
+  .qt input, .qt select, .qt textarea { width: 100%; margin-top: 5px; min-height: 48px; padding: 10px 14px; font-size: 16px; font-weight: 400; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); }
+  .qt input:focus, .qt select:focus, .qt textarea:focus { outline: 2px solid var(--brand); outline-offset: 0; }
+  .qt .b { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 0 16px; border: 0; border-radius: 14px; font-weight: 700; background: var(--brand-soft); color: var(--brand); text-decoration: none; }
+  .qt .b.main { background: var(--brand); color: var(--brand-ink); }
+  .qt .b.wa { background: var(--wa-soft); color: var(--wa-ink); }
+  .qt .b.bad { background: var(--danger-soft); color: var(--danger); }
+  .qt .b.sm { min-height: 42px; padding: 0 12px; font-size: 14px; }
+  .qt .b.full { width: 100%; }
+  .qt .b:disabled { opacity: .5; }
+  .qt .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .qt [hidden] { display: none !important; }
+  .qt h3 { font-size: 15px; margin: 16px 0 4px; }
+  .qt label.opt { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0; padding: 4px 0; font-size: 16px; font-weight: 400; }
+  .qt label.opt input { flex: none; width: 22px; height: 22px; min-height: 0; margin: 0; accent-color: var(--brand); }
+  .qt label.opt small { display: block; color: var(--muted); font-size: 13px; }
+  .qt .note p { margin: 4px 0 8px; }
+  .qt .note { background: var(--gold-soft); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; font-size: 15px; }
+  .qt .note .acts { margin-top: 10px; }
+  .qt .err { color: var(--danger); font-size: 14px; font-weight: 700; }
+  .qt .err:empty { display: none; }
+  .qt details summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+  .qt details[open] summary { margin-bottom: 12px; }
+  .qt dialog { width: min(520px, calc(100vw - 24px)); border: 0; border-radius: 20px; padding: 18px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-3); }
+  .qt dialog::backdrop { background: rgba(5,25,22,.5); }
+  .qt dialog h2 { margin-bottom: 12px; }
+  .qt dialog p { margin-bottom: 14px; }
+  .qt .say { position: fixed; inset-inline: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); margin: 0 auto; width: fit-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: 14px; background: var(--ink); color: var(--bg); font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .qt .say.on { opacity: 1; }
+  .qt .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 0; border-top: 1px solid var(--line); }
+  .qt .row:first-of-type { border-top: 0; }
+  .qt .row b small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
+  .qt .stack > * + * { margin-top: 10px; }
+  .qt .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+  .qt .med { border-top: 1px solid var(--line); padding-top: 14px; }
+  .qt .med:first-child { border-top: 0; padding-top: 0; }
+  .qt select { padding-inline: 10px; }
+  .qt .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .qt .chips .b { max-width: 100%; overflow-wrap: anywhere; text-align: start; }
+  .qt .list { margin: 8px 0 0; padding: 0; list-style: none; }
+  .qt .list li { padding: 8px 0; border-top: 1px solid var(--line); }
+  .qt .seg { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 8px 0 10px; }
+  .qt .seg.s3 { grid-template-columns: repeat(3, 1fr); }
+  .qt .seg label { margin: 0; }
+  .qt .seg input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; padding: 0; }
+  .qt .seg span { display: flex; align-items: center; justify-content: center; min-height: 46px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); font-size: 15px; }
+  .qt .seg input:checked + span { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); font-weight: 700; }
+  .qt .seg input:focus-visible + span { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .qt .item { border-top: 1px solid var(--line); padding: 14px 0 6px; }
+  .qt .item:first-child { border-top: 0; }
+  .qt .out { display: block; padding: 12px 0; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+  .qt .out small { display: block; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main class="qt"><div id="box"><p class="mut">جارٍ التحميل…</p></div><dialog id="dlg"></dialog><div class="say" id="say" role="status" aria-live="polite"></div></main>
+<script type="module" src="/qita/qita.js?v=1"></script>
+</body>
+</html>
