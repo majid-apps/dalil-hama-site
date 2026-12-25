@@ -168,7 +168,7 @@ async function fullSync() {
 }
 
 /** ما تغيّر منذ نسخة معروفة (مع خمس دقائق احتياط)، ودمجه فيها */
-const syncSince = (base) => rpc('sync', { since: new Date(new Date(base.now).getTime() - 5 * 60000).toISOString() });
+const syncSince = async (base) => rpc('sync', { since: new Date(new Date(base.now).getTime() - 5 * 60000).toISOString() });
 function merge(base, res) {
   if (res.full) return strip({ ...res, fullAt: Date.now() });
   const map = new Map(base.items.map((it) => [it.i, it]));
@@ -184,11 +184,13 @@ async function loadData() {
     cached = store.get(CACHE_KEY);
     if (cached && cached.items) { await bigSet(CACHE_KEY, cached); store.del(CACHE_KEY); }
   }
+  const stale = !cached || !cached.fullAt || Date.now() - cached.fullAt > FULL_SYNC_EVERY;
+  const net = stale ? fullSync() : syncSince(cached);   // يبدأ الجلب فوراً، وملفات البرامج معه لا قبله
+  net.catch(() => {});
   await P.ready;   // أزرار البرامج تُرسم مع البطاقات من أول مرة
   if (cached && cached.items) applyData(cached);
   try {
-    const stale = !cached || !cached.fullAt || Date.now() - cached.fullAt > FULL_SYNC_EVERY;
-    const res = stale ? await fullSync() : await syncSince(cached);
+    const res = await net;
     if (!res.full && !res.items.length && !res.removed.length && JSON.stringify(res.cats) === JSON.stringify(cached.cats)
       && JSON.stringify(res.areas) === JSON.stringify(cached.areas)
       && JSON.stringify(res.settings) === JSON.stringify(cached.settings)) {
@@ -1283,7 +1285,7 @@ const progHtml = (it) => progsOf(it).map(({ p, open, mine, icon }) => (open || m
   : `<div class="owner-note">${I(icon)}<span style="flex:1"><b>${esc(p.ask)}</b><br>${esc(p.askNote)}</span><a class="btn btn-soft" href="${p.path}#n=${it.i}">ابدأ</a></div>`)).join('');
 // تفاصيل النشاط
 let shownItem = '';   // ما رُسم في النافذة المفتوحة
-const itemKey = (it) => (it ? JSON.stringify([it.n, it.c, it.p, it.w, it.nw, it.a, it.d, it.m, it.g, it.y, it.x, it.s, it.e, it.t, it.v, it.f, P.hook('line', it), appLabel(it), progLine(it)]) : `بلا بطاقة ${state.fresh}`);
+const itemKey = (it) => (it ? JSON.stringify([it.n, it.c, it.p, it.w, it.nw, it.a, it.d, it.m, it.g, it.y, it.x, it.s, it.e, it.t, it.v, it.f, P.hook('actions', it, state.catById.get(it.c)), P.hook('line', it), appLabel(it), progLine(it)]) : `بلا بطاقة ${state.fresh}`);
 /** بعد المزامنة: بطاقة مفتوحة من نسخة الجهاز وصلت الآن أو تغيّرت تُرسم من جديد، إلا إن كان الزائر يكتب فيها */
 function refreshItem() {
   const id = Number(((openSheetKey || '').match(/^item:(\d+)$/) || [])[1]);

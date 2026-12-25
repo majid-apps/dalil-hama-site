@@ -1,21 +1,21 @@
 // سجل البرامج التي لها أزرار أو شاشة داخل الدليل (docs/PROGRAMS.md): سطر واحد لكل برنامج، وكل ما يخصه في مجلده.
 // حذف برنامج = حذف مجلده وسطره هنا. تعديل ملف منه = رفع رقم ?v= في سطره وحده (وVERSION في sw.js).
-// site: أزراره في الدليل. admin: شاشته في الإدارة، وview اسمها ومكانها. css: تنسيق أزراره (ومثله سطر <link> في index.html). owner: زره في صفحة صاحب الرقم.
+// site: أزراره في الدليل. admin: شاشته في الإدارة، وview اسمها ومكانها. css: تنسيق أزراره (ومثله سطر <link> في index.html). lazy: ملف يحمّله site.js عند الضغط، ويُحفظ مسبقاً ليعمل دون إنترنت. owner: زره في صفحة صاحب الرقم.
 // هذا الملف يُستورد بلا ?v= فيُتحقق منه مع كل فتح، ويقرؤه sw.js ليحفظ ملفات البرامج دون إنترنت: أبقِ الروابط نصوصاً صريحة.
 export const PROGRAMS = {
   fajr: { site: '/fajr/site.js?v=1', css: '/fajr/site.css?v=1', admin: '/fajr/admin.js?v=1', view: ['fajr', 'الحملة', 'moon'] },
-  tasbih: { site: '/tasbih/site.js?v=1', css: '/tasbih/site.css?v=1', admin: '/tasbih/admin.js?v=1', view: ['tasbih', 'المسبحة', 'heart'] },
+  tasbih: { site: '/tasbih/site.js?v=1', css: '/tasbih/site.css?v=1', lazy: '/tasbih/salawat.js?v=6', admin: '/tasbih/admin.js?v=1', view: ['tasbih', 'المسبحة', 'heart'] },
   asaar: { site: '/asaar/site.js?v=1', admin: '/asaar/admin.js?v=1', view: ['goods', 'طلبات نشر البضاعة', 'tag'], owner: { href: '/asaar/#c=', label: 'أضف بضاعتي إلى بطاقتي' } },
 };
 
-/** يحمّل ملف كل برنامج وحده (part: site أو admin) ويعطيه kit من الدليل. برنامج محذوف أو معطوب يُتجاوز ولا يمنع شيئاً.
+/** يحمّل ملف كل برنامج وحده (part: site أو admin) ويعطيه kit من الدليل وسطره. برنامج محذوف أو معطوب يُتجاوز ولا يمنع شيئاً.
  *  ready: اكتملت الملفات، أو مضى الوقت (شبكة بطيئة) فيبدأ الدليل دونها، ويُستدعى late(id) حين يصل المتأخر أو يفشل.
  *  hook(اسم، …): نتائج كل برنامج فيه هذه الدالة، بترتيب السجل، بلا الفارغ. */
 export function loadPrograms(part, kit, late = () => {}, wait = 2500) {
   const mods = {}; const failed = {};
   let started = false;
   const ids = Object.keys(PROGRAMS).filter((id) => PROGRAMS[id][part]);
-  const jobs = ids.map((id) => import(PROGRAMS[id][part]).then((m) => { mods[id] = m.mount(kit); })
+  const jobs = ids.map((id) => import(PROGRAMS[id][part]).then((m) => { mods[id] = m.mount(kit, PROGRAMS[id]); })
     .catch((e) => { failed[id] = true; console.warn(`برنامج ${id} لم يُحمَّل`, e); }).then(() => { if (started) late(id); }));
   const ready = Promise.race([Promise.all(jobs), new Promise((r) => { setTimeout(r, wait); })]).then(() => { started = true; });
   const hook = (name, ...a) => ids.map((id) => {

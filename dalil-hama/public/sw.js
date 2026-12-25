@@ -1,5 +1,5 @@
 // عامل الخدمة: يجعل الدليل يعمل بسرعة وحتى دون إنترنت بعد أول زيارة.
-const VERSION = 'dh-v190';
+const VERSION = 'dh-v191';
 /** قارئ صور الإعلانات (نحو 9 ميغابايت): يبقى على الجهاز بين الإصدارات فلا يُنزَّل مع كل تحديث. يتغير الرقم مع ocr.js إن تغيّرت ملفاته */
 const VAULT = 'dh-ocr-1';
 const SHELL = [
@@ -22,9 +22,9 @@ const SHELL = [
 // ملفات الدليل، وملفات js/css لبرنامج في مجلده (/fajr/site.js)
 const OWN = /^\/(?:assets\/|[a-z]+\/[\w-]+\.(?:js|css)$|manifest\.webmanifest$|favicon\.svg$)/;
 
-/** أزرار البرامج من سجلها programs.js (site وcss): كل ملف وحده، وملف محذوف لا يوقف تثبيت الدليل */
+/** أزرار البرامج من سجلها programs.js (site وcss وlazy): كل ملف وحده، وملف محذوف لا يوقف تثبيت الدليل */
 async function programs(c) {
-  const list = (await (await c.match('/assets/js/programs.js')).text()).matchAll(/\b(?:site|css): '([^']+)'/g);
+  const list = (await (await c.match('/assets/js/programs.js')).text()).matchAll(/\b(?:site|css|lazy): '([^']+)'/g);
   await Promise.all([...list].map((m) => c.add(m[1]).catch(() => {})));
 }
 

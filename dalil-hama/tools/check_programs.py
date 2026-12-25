@@ -20,7 +20,7 @@ def ok(c, msg):
 # 1) السجل: كل ملف مذكور موجود، ومن مجلد برنامجه، وبرقم إصدار
 for pid, line in lines.items():
     ok(pid in progs, f'programs.js: سطر {pid} بلا مجلد public/{pid}/')
-    for f in re.findall(r"(?:site|css|admin): '([^']+)'", line):
+    for f in re.findall(r"(?:site|css|lazy|admin): '([^']+)'", line):
         m = re.fullmatch(rf'/{pid}/([\w.-]+)\?v=\d+', f)
         ok(m and (PUB / pid / m[1]).exists(), f'programs.js: {f} غير موجود أو خارج مجلد {pid}')
         if f.split('?')[0].endswith('.css'):
