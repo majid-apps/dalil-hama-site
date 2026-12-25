@@ -3151,7 +3151,7 @@ const SITE_FILES = [
   'sayara/index.html', 'sayara/sayara.js',
   'nadi/index.html', 'nadi/nadi.js',
   'nova/index.html', 'nova/nova.js',
-  'hesab/index.html', 'hesab/hesab.js', 'mahal/index.html', 'mahal/mahal.js',
+  'hesab/index.html', 'hesab/hesab.js', 'mahal/index.html', 'mahal/mahal.js', 'madrasa/index.html', 'madrasa/madrasa.js',
   'assets/js/neighbors.js',
   'assets/js/specialty.js',
   'assets/js/ocr-digits.js',
