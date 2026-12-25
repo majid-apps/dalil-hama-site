@@ -16,6 +16,8 @@ declare l1 bigint; l2 bigint; l3 bigint; a jsonb; b jsonb; ta text; ka text; tb 
   pic text := 'data:image/jpeg;base64,' || repeat('A', 100); id1 int; car jsonb := '{"cid":"aaaaaaaa1","make":"  كيا ","model":"ريو","year":"2010","km":"150000","gear":"manual","fuel":"petrol","color":"أبيض","price":"85000000","note":"نظيفة"}';
 begin
   select jsonb_object_agg(key, value) into other from public.settings where key <> 'prog_sayara';
+  perform tt.ok((select bool_and(sayara.fits(23, n)) from unnest(array['فلان — تجارة سيارات وقطع غيار', 'معرض الخواجة للسيارات', 'معرض الاصدقاء لبيع وتأجير السيارات', 'سيارات للبيع في حماة', 'Hama Cars', 'Trust Auto']) n), 'من يبيع سيارات يُدعى');
+  perform tt.ok(not exists (select 1 from unnest(array['معرض لتأجير السيارات', 'البحر لغسيل السيارات', 'معرض القدح لزينة السيارات', 'معرض الأمير للدراجات النارية', 'شركة لقطع غيار السيارات', 'ورشة دهان سيارات', 'Motorcycle Workshop', 'Ali car rental']) n where sayara.fits(23, n)), 'والتأجير والغسيل والزينة والقطع وحدها لا');
   insert into public.listings (name, category_id, phones, status, area, address) values ('معرض تجربة للسيارات', 23, '{0944000001}', 'approved', 'طريق حلب', 'طريق حلب، جانب دوار تجربة') returning id into l1;
   insert into public.listings (name, category_id, phones, status) values ('موقف باصات تجربة', 23, '{0944000002}', 'approved') returning id into l2;
   insert into public.listings (name, category_id, phones, status) values ('بقالية سيارات', 10, '{0944000003}', 'approved') returning id into l3;
