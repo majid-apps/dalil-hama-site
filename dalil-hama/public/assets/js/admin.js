@@ -3110,6 +3110,7 @@ const SITE_FILES = [
   'dorak/index.html', 'dorak/dorak.js', 'dorak/catalog.js',
   'qita/index.html', 'qita/qita.js', 'qita/catalog.js',
   'islah/index.html', 'islah/islah.js', 'islah/catalog.js',
+  'khidma/index.html', 'khidma/khidma.js', 'khidma/catalog.js',
   'assets/js/neighbors.js',
   'assets/js/specialty.js',
   'assets/js/ocr-digits.js',
