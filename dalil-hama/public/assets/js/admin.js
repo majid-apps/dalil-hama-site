@@ -1481,7 +1481,9 @@ function adPush(o) { adOut.unshift({ id: ++adSeq, ...o }); adOut = adOut.slice(0
 async function adApply(p, ad, via) {
   // عنوان بلا اسم ولا رقم، أو «للعناوين فقط»
   if (p.loc && p.address && p.action === 'bad') return adAddress(p.address, p.loc);
-  if (adAddrOnly && p.action === 'new') return adAddress(p.body.address, p.loc);
+  // لا يحقق شروط النشر (رقم مع اسم أو نشاط، أو اسم مؤكد مع مكان) وله عنوان: يُستفاد من عنوانه وحده
+  const publishable = (ad.phones.length && (ad.name || (p.body && p.body.category_id))) || (ad.sure && (ad.address || ad.map_url));
+  if (p.action === 'new' && p.body.address && (adAddrOnly || !publishable)) return adAddress(p.body.address, p.loc);
   if (adAddrOnly && p.action === 'update') {
     const body = Object.fromEntries(Object.entries(p.body).filter(([k]) => ['address', 'area', 'lat', 'lng', 'map_url', 'admin_note'].includes(k)));
     if (!body.address && !body.area && body.lat == null) return adAddress(p.row.address, p.loc);
