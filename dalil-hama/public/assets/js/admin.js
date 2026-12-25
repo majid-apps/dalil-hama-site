@@ -3116,6 +3116,8 @@ const SITE_FILES = [
   'hajz/index.html', 'hajz/hajz.js', 'hajz/catalog.js',
   'wafir/index.html', 'wafir/wafir.js',
   'sham/index.html', 'sham/sham.js',
+  'sayara/index.html', 'sayara/sayara.js',
+  'nadi/index.html', 'nadi/nadi.js',
   'assets/js/neighbors.js',
   'assets/js/specialty.js',
   'assets/js/ocr-digits.js',

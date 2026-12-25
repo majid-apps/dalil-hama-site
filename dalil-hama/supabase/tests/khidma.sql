@@ -22,10 +22,14 @@ begin
   insert into public.listings (name, category_id, phones, status) values ('تكسي تجربة', 23, '{0944000005}', 'approved') returning id into l5;
   insert into public.listings (name, category_id, phones, status) values ('معهد تجربة', 39, '{0944000006}', 'approved') returning id into l6;
   insert into public.listings (name, category_id, phones, status) values ('كلية تجربة', 39, '{0944000007}', 'approved') returning id into l7;
-  perform tt.err(public.sv_ask(l4), 'gone', 'معرض سيارات'); perform tt.err(public.sv_ask(l7), 'gone', 'كلية');
+  perform tt.err(public.sv_ask(l4), 'gone', 'معرض سيارات'); perform tt.ok(public.sv_ask(l7)->>'kind' = 'school', 'الكلية صارت «مدارس وجامعات» (0057)');
   perform tt.ok(public.sv_ask(l1)->>'kind' = 'estate' and public.sv_ask(l5)->>'kind' = 'ride' and public.sv_ask(l6)->>'kind' = 'teach', 'النوع من البطاقة');
   perform tt.ok(khidma.kind(31, 'مكتب كذا للسياحة') = 'travel' and khidma.kind(31, 'سفريات كذا') = 'ride' and khidma.kind(28, 'كذا للشحن') = 'cargo' and khidma.kind(108, 'كذا') = 'tank' and khidma.kind(96, 'كذا') = 'soft' and khidma.kind(97, 'كذا') = 'net', 'وبقية الأنواع');
   perform tt.ok(not exists (select 1 from unnest(array['estate','travel','ride','cargo','tank','teach','soft','net']) k where khidma.word(k, true) is null or khidma.word(k, false) is null), 'لكل نوع نص');
+  -- 0057: المجالات العشرة
+  perform tt.ok((select bool_and(khidma.kind(c, n) = k and khidma.fits(c, n)) from (values (34, 'مكتب هندسي', 'eng'), (38, 'مدرسة كذا', 'school'), (1, 'مشفى كذا', 'hosp'), (42, 'جمعية كذا', 'help'), (47, 'الشيخ كذا', 'raqi'), (35, 'حوالات كذا', 'cash'), (74, 'مختار كذا', 'mukhtar'), (45, 'كذا', 'other'), (44, 'عيادة بيطرية', 'vet'), (22, 'مغسل وزيوت كذا', 'care'), (39, 'معهد كذا', 'teach')) v(c, n, k)), 'المجالات العشرة من تصنيفها');
+  perform tt.ok(not khidma.fits(44, 'محل عصافير') and not khidma.fits(40, 'جامع كذا') and not khidma.fits(41, 'مديرية كذا') and not khidma.fits(46, 'ساحة كذا'), 'ولا زر لمحل حيوانات بلا طب، ولا لمسجد ودائرة ومعلم');
+  perform tt.ok((select count(*) from unnest(array['estate','travel','ride','cargo','tank','teach','soft','net','eng','school','hosp','help','raqi','cash','vet','care','mukhtar','other']) k where khidma.word(k, true) is not null and khidma.word(k, false) is not null) = 18, 'ولكل منها نص');
   perform tt.ok(public.sv_ask(l1)->>'mode' = 'new' and not exists (select 1 from khidma.desks), 'السؤال وحده لا ينشئ شيئاً');
   perform tt.err(public.sv_ask(l1, null, '0944000001', '', 'x', true), 'bad', 'نوع غير معروف عند الاشتراك'); perform tt.err(public.sv_ask(l1, null, '0132222222', '', '', true), 'mobile', 'الأرضي مرفوض');
   a := public.sv_ask(l1, null, '0944000001', '  شقق   وأراضٍ ', 'estate', true); ta := a->>'token'; ka := a->>'key';

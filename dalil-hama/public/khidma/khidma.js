@@ -7,7 +7,7 @@
 //   /khidma/#a=رمز    فتح اللوحة على جهاز آخر
 // الطلب والاسم والرقم والعنوان والجواب والدفتر لا تصل إلى الخادم. لا يستورد من الدليل إلا core.js.
 import { rpc, esc, toLatinDigits, fmtNum, store, telHref, isMobile, normalizePhone, waHref, timeAgo } from '/assets/js/core.js';
-import { KINDS } from './catalog.js?v=1';
+import { KINDS } from './catalog.js?v=2';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -247,7 +247,7 @@ function reply(t) {
   box.innerHTML = `<div class="head"><div><h1>طلب ${esc(o.name || 'زبون')}</h1><p class="mut">${esc(o.shop)}</p></div><a class="b sm" href="${telHref(o.phone)}">اتصال</a></div>
     <form class="card"><h2>${esc(sum(o.kind, o.v))}</h2>${listHtml(o.kind, o.v)}${o.pic ? '<p class="mut">معه صور يرسلها في المحادثة.</p>' : ''}
       <div class="seg" style="margin-top:14px"><label style="grid-column:1/-1"><input type="radio" name="w" value="y"><span>${yes}</span></label><label><input type="radio" name="w" value="q"><span>أحتاج تفاصيل</span></label><label><input type="radio" name="w" value="x"><span>أعتذر</span></label></div>
-      <div data-on="y" hidden><div class="two"><label>${K.price} بالليرة السورية، من<input name="lo" inputmode="numeric" dir="ltr" maxlength="15"></label><label>إلى (اختياري)<input name="hi" inputmode="numeric" dir="ltr" maxlength="15"></label></div>
+      <div data-on="y" hidden>${K.price ? `<div class="two"><label>${K.price} بالليرة السورية، من<input name="lo" inputmode="numeric" dir="ltr" maxlength="15"></label><label>إلى (اختياري)<input name="hi" inputmode="numeric" dir="ltr" maxlength="15"></label></div>` : ''}
         ${K.day ? `<div class="two"><label>${K.day}<select name="day"><option value="">بلا تحديد</option>${[0, 1, 2, 3, 4, 5, 6, 7, 10, 14].map((n) => `<option>${esc(near(addDays(today(), n)))}</option>`).join('')}</select></label><label>الساعة (اختياري)<input name="at" maxlength="30" placeholder="بعد العصر"></label></div>` : ''}</div>
       <label data-on="q" hidden>ما الذي تحتاج معرفته؟<input name="q" maxlength="200"></label>
       <label data-on="x" hidden>السبب<select name="x">${K.nope.map((x) => `<option>${x}</option>`).join('')}</select></label>
@@ -268,7 +268,7 @@ function reply(t) {
     if (!w) { bad('اختر الجواب أولاً.', $('[name=w]', box)); return; }
     const out = [];
     if (w === 'y') {
-      const n = {}; for (const k of ['lo', 'hi']) { n[k] = amount(f[k].value); if (n[k] === false) { bad('السعر غير صحيح.', f[k]); return; } }
+      const n = {}; for (const k of K.price ? ['lo', 'hi'] : []) { n[k] = amount(f[k].value); if (n[k] === false) { bad('السعر غير صحيح.', f[k]); return; } }
       if (n.lo && n.hi && n.hi < n.lo) { bad('السعر الأعلى أقل من الأدنى.', f.hi); return; }
       const cash = (x) => `${fmtNum(x)} ل.س`; const at = K.day ? clean(f.at.value, 30) : '';
       out.push(`✅ ${yes}`);
