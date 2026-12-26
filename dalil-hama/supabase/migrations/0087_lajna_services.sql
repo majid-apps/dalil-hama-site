@@ -448,4 +448,8 @@ delete from lajna.campaigns k where k.kind = 'mazout'
 update lajna.campaigns set title = 'المازوت' where kind = 'mazout';
 
 select lajna.publish();
+
+-- «استقبل الطلبات من بطاقتك» لا يُعرض على المخاتير ولجان الأحياء (طلب مجيد 26/12)
+update khidma.config set cats = array_remove(cats, 74::bigint);
+select khidma.publish();
 notify pgrst, 'reload schema';
