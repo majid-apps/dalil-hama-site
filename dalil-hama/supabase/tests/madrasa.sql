@@ -18,6 +18,10 @@ begin
   perform tt.ok((select value->'cats' = '[38]' and value->'names' ? '39' and value->>'path' = '/madrasa/' and value->'page' = 'true' and is_public from public.settings where key = 'prog_madrasa'), 'الدعوة على المدارس والمعاهد');
   perform tt.ok(public.md_info(l1)->>'name' = 'مدرسة تجربة' and public.md_info(l2)->>'name' is null, 'المدرّس الخصوصي ليس منه');
   perform tt.ok(public.md_info(l3)->>'name' = 'معهد تجربة', 'المعهد من اسمه');
+  -- الثانويات الفنية كالمعاهد (0082)
+  insert into public.listings (name, category_id, status) values ('الثانوية الصناعية التجريبية', 39, 'approved') returning id into l4;
+  insert into public.listings (name, category_id, status) values ('مدرسة الصناعة التجريبية', 39, 'approved') returning id into l5;
+  perform tt.ok(public.md_info(l4)->>'name' is not null and public.md_info(l5)->>'name' is not null and (select value->'names'->'39' ? 'معهد' from public.settings where key = 'prog_madrasa'), 'الدعوة للثانويات الفنية في «مدرسون ومعاهد»');
   -- «مساجد ومعاهد شرعية» (0081): الدعوة للمعهد لا للجامع، والمسبحة للاثنين (الحملة تفتحها)
   insert into public.categories (id, name, icon) values (40, 'مساجد ومعاهد شرعية', '🕌') on conflict (id) do update set name = excluded.name;
   insert into public.listings (name, category_id, status) values ('معهد جامع تجربة', 40, 'approved') returning id into l4;

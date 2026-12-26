@@ -24,7 +24,7 @@ async function show() {
     document.querySelector('#again').addEventListener('click', show);
     return;
   }
-  const inst = /معهد|أكاديمي|academy|مركز/i.test(r.name || '');   // كما في madrasa.config.names
+  const inst = /معهد|أكاديمي|academy|مركز|شرعي|تكية|مدرسة الصناعة|ثانوي.*(?:صناع|زراع|فني|فنون|تجار|مهني|نسوي|بيطر)/i.test(r.name || '');   // كما في madrasa.config.names، والثانويات الشرعية والفنية كالمعاهد (مجيد 26/12)
   const title = inst ? 'برنامج المعهد' : r.name ? 'برنامج المدرسة' : 'برنامج المدرسة والمعهد';
   const msg = `مرحباً، أريد تجربة ${title}${r.name ? ` لـ«${r.name}» (بطاقة رقم ${card})` : ''}.`;
   box.innerHTML = `<h1>${title}</h1>${r.name ? `<p class="mut">${esc(r.name)}</p>` : ''}
