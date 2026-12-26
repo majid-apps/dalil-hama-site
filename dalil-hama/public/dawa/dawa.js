@@ -46,6 +46,8 @@ const fillPay = () => document.querySelectorAll('[data-pay]:empty').forEach(asyn
 /** مكان الزر؛ sum المبلغ وno رقم الحجز يصلان إلى صفحة الدفع بعد # */
 const payHtml = (card, sum = '', no = '') => { queueMicrotask(fillPay); return `<div data-pay="${Number(card)}" data-sum="${sum || no ? `${sum || ''}.${no}` : ''}"></div>`; };
 
+/** مبلغ مكتوب بأي صيغة ← أرقام فقط. النقطة والفاصلة تفصلان الآلاف وحدها («25.000»)، فالكسر («12.5») يُرفض ولا يصير 125 */
+const whole = (s) => { const t = toLatinDigits(s).replace(/[\s٬\u200e\u200f]/g, ''); return /^\d{1,3}([.,،٫]\d{3})+$/.test(t) ? t.replace(/[.,،٫]/g, '') : t; };
 let sayT;
 function say(t) { const n = $('#say'); n.textContent = t; n.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => n.classList.remove('on'), 2800); }
 function open(title, html, onSubmit) {
@@ -79,7 +81,7 @@ const failBox = (title, text, again) => {
   if (again) $('#again').onclick = again;
 };
 const loading = () => { box.innerHTML = '<p class="mut">جارٍ التحميل…</p>'; };
-const clean = (s, n = 80) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+const clean = (s, n = 80) => toLatinDigits(s).replace(/\s+/g, ' ').trim().slice(0, n);
 const line = ([n, q]) => (q > 1 ? `${n} × ${q}` : n);
 const money = (n) => `${fmtNum(n)} ل.س`;
 /** يفتح واتساب من ضغطة المستخدم نفسها؛ وإن منع المتصفح النافذة ففي الصفحة نفسها */
@@ -203,7 +205,7 @@ function reply(t) {
       if (!n && !s) continue;
       if (!n) { bad('اكتب اسم الدواء.', $('[data-n]', r)); return; }
       if (!s) { bad(`اختر الجواب: ${n}`, $('input[type=radio]', r)); return; }
-      const alt = clean($('[data-a]', r).value); const raw = toLatinDigits($('[data-p]', r).value).replace(/[\s,٬.]/g, '');
+      const alt = clean($('[data-a]', r).value); const raw = whole($('[data-p]', r).value);
       if (s === 'a' && !alt) { bad(`اكتب اسم البديل: ${n}`, $('[data-a]', r)); return; }
       if (s !== 'n' && raw && !/^[1-9]\d{0,8}$/.test(raw)) { bad(`السعر غير صحيح: ${n}`, $('[data-p]', r)); return; }
       if (s !== 'n') { have += 1; if (raw) { priced += 1; sum += Number(raw); } }

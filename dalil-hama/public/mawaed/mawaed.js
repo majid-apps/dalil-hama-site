@@ -128,7 +128,7 @@ const mineHtml = (b) => {
   const [t, s] = ST[b.st] || ST.new; const alive = ['hold', 'new', 'ok'].includes(b.st);
   return `<div class="card" data-code="${esc(b.code)}"><h2>${t}</h2><p class="when">${esc(longDay(b.d))}، ${time(b.at)}</p><p>${esc(b.name)}</p><p class="mut">${s}</p>
     ${alive ? `<p class="mut" style="margin-top:8px">رقم الحجز <bdi class="no">${b.no}</bdi></p>` : ''}
-    <div class="acts" style="margin-top:12px">${alive ? `<a class="b ${b.st === 'hold' ? 'main' : 'wa'}" data-m="wa" target="_blank" rel="noopener" href="${esc(waHref(b.phone, mineText(b)))}">${b.st === 'hold' ? 'أرسل الحجز على واتساب' : 'واتساب العيادة'}</a>` : `<a class="b main" href="#${esc(b.key)}">اختر موعداً آخر</a>`}
+    <div class="acts" style="margin-top:12px">${alive ? `<a class="b ${b.st === 'hold' ? 'main' : 'wa'}" data-m="wa" target="_blank" rel="noopener" href="${esc(waHref(b.phone, toLatinDigits(mineText(b))))}">${b.st === 'hold' ? 'أرسل الحجز على واتساب' : 'واتساب العيادة'}</a>` : `<a class="b main" href="#${esc(b.key)}">اختر موعداً آخر</a>`}
       ${b.phone ? `<a class="b" href="${telHref(b.phone)}">اتصال</a>` : ''}<button class="b ${alive ? 'bad' : ''}" type="button" data-m="${alive ? 'cancel' : 'hide'}">${alive ? 'إلغاء الموعد' : 'إخفاء'}</button></div></div>`;
 };
 /** يجدد حال الحجوزات المحفوظة. رسالة أُرسلت ولم يصل خبرها إلى الخادم (نت ضعيف) يُعاد إبلاغها */
@@ -191,8 +191,8 @@ function patient(key) {
     v = r; mine = m; draw();
   };
   const book = (at) => {
-    const me = store.get(ME) || {};
-    open('تأكيد الموعد', `<p class="when">${esc(longDay(day))}، ${time(at)}</p>
+    const me = store.get(ME) || {}; const on = day;   // اليوم المكتوب في النافذة: التحديث خلفها قد يبدّل اليوم المختار إن امتلأ
+    open('تأكيد الموعد', `<p class="when">${esc(longDay(on))}، ${time(at)}</p>
       <label>اسم المريض<input name="name" maxlength="60" autocomplete="name" value="${esc(me.name || '')}"></label>
       <label>رقم الجوال<input name="phone" type="tel" dir="ltr" maxlength="20" autocomplete="tel" value="${esc(me.phone || '')}"></label>
       <label>سبب الزيارة (اختياري)<input name="why" maxlength="100" placeholder="كشف جديد، مراجعة، ألم ضرس"></label>
@@ -202,7 +202,7 @@ function patient(key) {
       if (name.length < 2) { formErr('اكتب اسم المريض.'); f.name.focus(); return; }
       if (!/^\+?\d{9,15}$/.test(phone)) { formErr('اكتب رقم جوال صحيحاً لتتصل بك العيادة عند الحاجة.'); f.phone.focus(); return; }
       store.set(ME, { name, phone });
-      const r = await call('bk_book', { p_key: key, p_day: day, p_at: at });
+      const r = await call('bk_book', { p_key: key, p_day: on, p_at: at });
       if (!live) return;
       if (!r.ok) { if (r.error === 'taken') { dlg.close(); say(ERR.taken); load(true); } else formErr(errText(r.error)); return; }
       saveMine({ code: r.code, no: r.no, d: r.d, at: r.at, key, name: v.name, phone: v.phone, address: v.address, why: f.why.value.trim(), st: 'hold' });

@@ -48,6 +48,8 @@ const fillPay = () => document.querySelectorAll('[data-pay]:empty').forEach(asyn
 /** مكان الزر؛ sum المبلغ وno رقم الحجز يصلان إلى صفحة الدفع بعد # */
 const payHtml = (card, sum = '', no = '') => { queueMicrotask(fillPay); return `<div data-pay="${Number(card)}" data-sum="${sum || no ? `${sum || ''}.${no}` : ''}"></div>`; };
 
+/** مبلغ مكتوب بأي صيغة ← أرقام فقط. النقطة والفاصلة تفصلان الآلاف وحدها («25.000»)، فالكسر («12.5») يُرفض ولا يصير 125 */
+const whole = (s) => { const t = toLatinDigits(s).replace(/[\s٬\u200e\u200f]/g, ''); return /^\d{1,3}([.,،٫]\d{3})+$/.test(t) ? t.replace(/[.,،٫]/g, '') : t; };
 let sayT;
 function say(t) { const n = $('#say'); n.textContent = t; n.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => n.classList.remove('on'), 2800); }
 function open(title, html, onSubmit) {
@@ -136,7 +138,7 @@ const mineHtml = (b) => {
   const [t, s] = ST[b.st] || ST.new; const alive = ['hold', 'new', 'ok'].includes(b.st);
   return `<div class="card" data-code="${esc(b.code)}"><h2>${t}</h2><p class="when">${esc(longDay(b.d))}، ${time(b.at)}</p><p>${esc(b.name)}</p><p class="mut">${s}</p>${alive && ((b.t || []).length || b.more) ? `<p style="margin-top:8px">${[...(b.t || []), b.more].filter(Boolean).map(esc).join('، ')}</p>` : ''}${alive ? fastNote(b) : ''}${b.rx && ['new', 'ok'].includes(b.st) ? '<p class="mut" style="margin-top:8px">أرسل صورة الوصفة في محادثة واتساب نفسها.</p>' : ''}
     ${alive ? `<p class="mut" style="margin-top:8px">رقم الحجز <bdi class="no">${b.no}</bdi></p>` : ''}
-    <div class="acts" style="margin-top:12px">${alive ? `<a class="b ${b.st === 'hold' ? 'main' : 'wa'}" data-m="wa" target="_blank" rel="noopener" href="${esc(waHref(b.phone, mineText(b)))}">${b.st === 'hold' ? 'أرسل الطلب على واتساب' : 'واتساب المركز'}</a>` : `<a class="b main" href="#${esc(b.key)}">اختر موعداً آخر</a>`}
+    <div class="acts" style="margin-top:12px">${alive ? `<a class="b ${b.st === 'hold' ? 'main' : 'wa'}" data-m="wa" target="_blank" rel="noopener" href="${esc(waHref(b.phone, toLatinDigits(mineText(b))))}">${b.st === 'hold' ? 'أرسل الطلب على واتساب' : 'واتساب المركز'}</a>` : `<a class="b main" href="#${esc(b.key)}">اختر موعداً آخر</a>`}
       ${b.phone ? `<a class="b" href="${telHref(b.phone)}">اتصال</a>` : ''}<button class="b ${alive ? 'bad' : ''}" type="button" data-m="${alive ? 'cancel' : 'hide'}">${alive ? 'إلغاء الموعد' : 'إخفاء'}</button></div></div>`;
 };
 /** يجدد حال الحجوزات المحفوظة. رسالة أُرسلت ولم يصل خبرها إلى الخادم (نت ضعيف) يُعاد إبلاغها */
@@ -191,7 +193,7 @@ function patient(key) {
   };
   const sum = () => {
     const l = chosen(); const n = $('#sum'); n.hidden = !l.length; if (!l.length) return;
-    const p = l.reduce((x, t) => x + (t.p || 0), 0); const all = l.every((t) => t.p);
+    const p = l.reduce((x, t) => x + (t.p || 0), 0); const all = !more && !rx && l.every((t) => t.p);
     n.innerHTML = `<p><b>اخترت:</b> ${l.map((t) => esc(t.n)).join('، ')}</p>${p ? `<p style="margin-top:6px"><b>${all ? 'المجموع' : 'مجموع ما له سعر'}:</b> ${money(p)}</p>` : ''}${fast() ? `<p style="margin-top:6px"><b>يلزم صيام ${hoursWords(fast())}.</b> الأفضل أن تختار وقتاً في الصباح.</p>` : ''}`;
   };
   // بطاقة الاختيار تُرسم مرة واحدة، فلا يضيع ما كتبه المريض مع التحديث كل دقيقة
@@ -253,8 +255,8 @@ function patient(key) {
   };
   box.oninput = (e) => {
     if (e.target.id === 'q') { q = e.target.value; $('#list').innerHTML = listHtml(); }
-    if (e.target.id === 'more') more = e.target.value.trim();
-    if (e.target.id === 'rx') rx = e.target.checked;
+    if (e.target.id === 'more') { more = toLatinDigits(e.target.value).trim(); sum(); }
+    if (e.target.id === 'rx') { rx = e.target.checked; sum(); }
     if (e.target.dataset.test) { const n = e.target.dataset.test; if (e.target.checked) sel.add(n); else sel.delete(n); sum(); }
   };
   box.onclick = (e) => {
@@ -356,7 +358,7 @@ function desk(tok, S = null) {
         const out = [];
         for (const r of dlg.querySelectorAll('[data-n]')) {
           if (!$('[data-on]', r).checked) continue;
-          const raw = toLatinDigits($('[data-p]', r).value).replace(/[\s,٬.]/g, '');
+          const raw = whole($('[data-p]', r).value);
           if (raw && !/^[1-9]\d{0,8}$/.test(raw)) { r.closest('details').open = true; formErr(`السعر غير صحيح: ${r.dataset.n}`); $('[data-p]', r).focus(); return; }
           out.push({ n: r.dataset.n, p: raw ? Number(raw) : null, f: S.img ? 0 : Number($('[data-f]', r).value) });
         }

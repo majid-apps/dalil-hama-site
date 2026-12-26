@@ -50,6 +50,8 @@ export function num(v, thousands = false) {
   if (thousands && /^\d{1,3}(?:\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
   return /^(?:\d+\.?\d*|\.\d+)$/.test(t) && Number(t) > 0 ? Number(t) : null;
 }
+/** رقم هاتف كما كُتب (٠٩… أو +963…) ← الصيغة المحلية التي يفهمها زر واتساب */
+const tel = (v) => normalizePhone(v).replace(/\D/g, '');
 const syp = (n, cur) => `${fmtNum(n)} <small>${esc(cur)}</small>`;
 /** السعر المكتوب بالليرة ← ما يُرسل، أو null. «25.000» خمسة وعشرون ألفاً، و«5$» يُرفض ولا يُقرأ خمس ليرات */
 function price(v) {
@@ -185,7 +187,7 @@ function customer(key, own = false) {
   };
   const stamp = () => {
     const n = $('#at'); if (!n || !d) return;
-    n.innerHTML = fail ? `<span class="err">لا اتصال: قد تكون الأسعار تغيّرت منذ ${esc(timeAgo(d.at))}.</span>` : `آخر تحديث ${esc(timeAgo(d.at))}. الأسعار تتحدّث وحدها.`;
+    n.innerHTML = fail ? `<span class="err">لا اتصال. آخر تحديث عندك ${esc(timeAgo(d.at))}، وقد تكون الأسعار تغيّرت.</span>` : `آخر تحديث ${esc(timeAgo(d.at))}. الأسعار تتحدّث وحدها.`;
   };
   const draw = () => {
     document.title = own ? `أسعار ${d.name}` : `اطلب من ${d.name}`;
@@ -229,7 +231,7 @@ function customer(key, own = false) {
       store.set(ME, me);
       const { rows, total: t } = bill();
       const text = [`طلب جديد من دليل حماة: ${d.name}`, '', ...rows.map((r) => `• ${r.name}${r.unit ? ` (${r.unit})` : ''}: ${fmtNum(r.n)} × ${fmtNum(r.syp)} = ${fmtNum(r.sum)}`), '', `المجموع: ${fmtNum(t)} ${d.cur}${me.get === 'bring' ? ' (دون أجرة التوصيل)' : ''}`,
-        `الاستلام: ${me.get === 'bring' ? `توصيل إلى ${me.addr}` : 'من المحل'}`, `الدفع: ${me.pay === 'sham' ? 'شام كاش' : 'نقداً عند الاستلام'}`, `الاسم: ${me.name}`, me.phone ? `الهاتف: ${me.phone}` : null].filter((x) => x !== null).join('\n');
+        `الاستلام: ${me.get === 'bring' ? `توصيل إلى ${me.addr}` : 'من المحل'}`, `الدفع: ${me.pay === 'sham' ? 'شام كاش' : 'نقداً عند الاستلام'}`, `الاسم: ${me.name}`, me.phone ? `الهاتف: ${toLatinDigits(me.phone)}` : null].filter((x) => x !== null).join('\n');
       if (wa) window.open(waHref(d.phone, text), '_blank', 'noopener'); else { dlg.close(); copy(text, 'نُسخ الطلب'); }
     });
     const f = $('form', dlg);
@@ -323,7 +325,7 @@ function welcome(msg = '') {
     e.preventDefault();
     const f = e.target; const b = $('button', f); b.disabled = true;
     try {
-      const r = await rpc('pr_new', { p_name: f.name.value, p_phone: toLatinDigits(f.phone.value).replace(/\D/g, '') });
+      const r = await rpc('pr_new', { p_name: f.name.value, p_phone: tel(f.phone.value) });
       if (!r.ok) { formErr(f, errText(r.error, r)); return; }
       store.set(MINE, r.token); store.del(KEPT);
       owner(r.token, r);
@@ -392,8 +394,8 @@ function owner(tok, S = null) {
       <div class="acts"><button class="b main">حفظ</button>${i ? '' : '<button class="b" value="more">حفظ وإضافة أخرى</button>'}<button class="b" type="button" data-x>إلغاء</button>${i ? '<button class="b bad" type="button" id="del">حذف</button>' : ''}</div>`, async (f, by) => {
       const p = price(f.price.value);
       if (!p) { formErr(f, ERR.price); return; }
-      if (!i && S.items.some((x) => x.name === f.name.value.trim().replace(/\s+/g, ' '))) { formErr(f, 'هذا الصنف موجود. اضغط عليه في القائمة لتغيير سعره.'); return; }
-      const er = await call('pr_items', { p_rows: [{ ...(i ? { id: i.id } : {}), name: f.name.value, unit: f.unit.value, sect: f.sect.value, ...p }] });
+      if (!i && S.items.some((x) => x.name === toLatinDigits(f.name.value).trim().replace(/\s+/g, ' '))) { formErr(f, 'هذا الصنف موجود. اضغط عليه في القائمة لتغيير سعره.'); return; }
+      const er = await call('pr_items', { p_rows: [{ ...(i ? { id: i.id } : {}), name: toLatinDigits(f.name.value), unit: toLatinDigits(f.unit.value), sect: toLatinDigits(f.sect.value), ...p }] });
       if (er) { formErr(f, er); return; }
       if (!live) return;
       say('حُفظ الصنف');
@@ -412,7 +414,7 @@ function owner(tok, S = null) {
     shop: () => open('إعدادات المحل', `<label>اسم المحل<input name="name" maxlength="60" required value="${esc(S.name)}"></label><label>جوال المحل (تصله الطلبات ويظهر للزبائن)<input name="phone" type="tel" dir="ltr" maxlength="20" value="${esc(S.phone)}"></label>
       <label>اسم العملة عند الزبون<select name="cur">${['ل.س', 'ل.س قديمة', 'ل.س جديدة'].map((c) => `<option${c === S.cur ? ' selected' : ''}>${c}</option>`).join('')}</select></label>${errBox}
       <div class="acts"><button class="b main">حفظ</button><button class="b" type="button" data-x>إلغاء</button></div>`, async (f) => {
-      const er = await call('pr_shop', { p_name: f.name.value, p_phone: toLatinDigits(f.phone.value).replace(/\D/g, ''), p_step: S.step, p_cur: f.cur.value });
+      const er = await call('pr_shop', { p_name: f.name.value, p_phone: tel(f.phone.value), p_step: S.step, p_cur: f.cur.value });
       if (er) formErr(f, er); else if (live) { dlg.close(); say('حُفظت الإعدادات'); }
     }),
     paste: () => open('لصق قائمة', `<p class="mut">كل صنف في سطر: الاسم ثم السعر. الصنف الموجود بالاسم نفسه يتغير سعره. ولبدء قسم اكتب اسمه وبعده نقطتان، مثل «مشروبات:».</p><label>القائمة، والأسعار بالليرة السورية<textarea name="t" rows="8" placeholder="${S.kind === 'meal' ? 'شاورما دجاج 25000&#10;بيتزا كبيرة 60000' : 'شاي أسود 45000&#10;سكر 14000'}" required></textarea></label>${errBox}
@@ -432,7 +434,7 @@ function owner(tok, S = null) {
       <label>اسم صاحب الحساب<input name="shamName" maxlength="60" autocomplete="off" value="${esc(S.sham_name)}"></label>
       <p class="mut">يراهما الزبون عند الدفع ليحوّل لك مباشرة. الرمز المكتوب يفيد من يدفع من الجوال نفسه لأنه ينسخه. تأكد منهما: الدليل لا يستلم المال ولا يستطيع إرجاعه.</p>${errBox}
       <div class="acts"><button class="b main">حفظ</button><button class="b" type="button" data-x>إلغاء</button></div>`, async (f) => {
-      const er = await call('pr_order', { p_deliver: f.deliver.checked, p_note: f.note.value, p_sham: toLatinDigits(f.sham.value), p_sham_name: f.shamName.value })
+      const er = await call('pr_order', { p_deliver: f.deliver.checked, p_note: toLatinDigits(f.note.value), p_sham: toLatinDigits(f.sham.value), p_sham_name: f.shamName.value })
         || (live && img !== null && img !== shown ? await call('pr_sham_set', { p_img: img }) : '');
       if (er) formErr(f, er); else if (live) { dlg.close(); say('حُفظت'); }
     });
