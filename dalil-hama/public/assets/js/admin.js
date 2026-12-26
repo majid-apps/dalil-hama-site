@@ -689,6 +689,19 @@ window.addEventListener('hashchange', async (e) => {
 let typed = false;
 document.addEventListener('input', (e) => { if (e.target.closest && e.target.closest('#content')) typed = true; });
 
+// العودة من أيقونة البرنامج وهو مفتوح (resume.js): الشاشة والبحث والموضع، ونافذة التعديل بما كُتب فيها ولم يُحفظ
+const KEEP = ['f', 'page', 'inboxTab', 'candTab', 'candQ', 'reportTab'];
+window.dhView = () => (window.dhResume || !A.me || !$('#content') ? null : { a: Object.fromEntries(KEEP.map((k) => [k, A[k]])), edit: sheet && sheet.draft ? sheet.draft() : null });
+function resumeRoute() {
+  const r = window.dhResume; window.dhResume = null;
+  if (r && r.v && r.v.a) Object.assign(A, r.v.a);
+  route();
+  if (!r) return;
+  window.scrollTo(0, r.y || 0);
+  const d = r.v && r.v.edit;
+  if (d && (!d.id || A.byId.has(d.id))) { editListing(d.id || null); if (sheet && sheet.fill) sheet.fill(d); }
+}
+
 async function start() {
   try { sessionStorage.removeItem('dh:preview'); } catch { /* ignore */ }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -708,7 +721,7 @@ async function start() {
     A.me = cached.me;
     applyData(cached);
     renderShell();
-    route();
+    resumeRoute();
     try { await fresh; } catch (e) {
       if (authDenied(e)) sessionExpired();
       else toast('تعذّر التحديث من الخادم: تظهر بيانات آخر فتح', true);
@@ -724,7 +737,7 @@ async function start() {
     await fresh;
     if (!A.me) return;
     renderShell();
-    route();
+    resumeRoute();
   } catch (e) {
     if (authDenied(e)) return sessionExpired();
     // بلا onclick مضمّن: سياسة أمان الصفحة (CSP) تمنعه فلا يعمل الزر
@@ -2573,6 +2586,14 @@ function editListing(id, preset = {}) {
   const snap = () => JSON.stringify([[...new FormData(form)], $$('.ph input', form).map((i) => i.value)]);
   const initial = snap();
   sheet.guard = () => snap() !== initial;
+  // ما في النافذة الآن (لـresume.js): خانات النموذج بترتيبها، والأرقام
+  const cells = () => [...form.elements].filter((x) => x.name);
+  sheet.draft = () => ({ id: id || 0, on: snap() !== initial, ph: [...form.querySelectorAll('#phones input')].map((x) => x.value), v: cells().map((x) => [x.name, x.type === 'checkbox' ? x.checked : x.value]) });
+  sheet.fill = (d) => {
+    if (!d.on) return;   // لم يُكتب شيء: بيانات البطاقة الحالية أحدث
+    sh.querySelector('#phones').innerHTML = (d.ph.length ? d.ph : ['']).map((x) => phoneInput(x)).join('');
+    cells().forEach((x, i) => { const c = d.v[i]; if (!c || c[0] !== x.name) return; if (x.type === 'checkbox') x.checked = c[1]; else x.value = c[1]; });
+  };
   const openedAt = r.updated_at;
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -3141,7 +3162,7 @@ const SITE_FILES = [
   'assets/js/app.js',
   'assets/js/config.js',
   'assets/js/core.js',
-  'assets/js/programs.js', 'assets/js/qr.js',
+  'assets/js/programs.js', 'assets/js/qr.js', 'assets/js/resume.js',
   'fajr/site.js', 'fajr/site.css', 'fajr/admin.js',
   'tasbih/site.js', 'tasbih/site.css', 'tasbih/salawat.js', 'tasbih/admin.js',
   'asaar/index.html', 'asaar/asaar.js', 'asaar/site.js', 'asaar/admin.js',
