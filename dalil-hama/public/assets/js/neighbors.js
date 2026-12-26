@@ -102,6 +102,7 @@ function addressKeys(address, skip, known, named) {
       const core = w.slice(head);
       if (!core.length && t === 'القلعه') { add({ k: 'قلعه', w, head: 0, label: 'القلعة' }); continue; }
       if (!core.length || (core.length === 1 && (NEVER.has(core[0]) || (kind(core[0]) && !(head && known(keyOf(w)))) || (core[0].length < 3 && !(road && /^\d+$/.test(core[0])))))) continue;
+      if (!head && !named(keyOf(w)) && (core.every((x) => /^\d+$/.test(x)) || (t === 'بعد' && /^\d/.test(core[0])))) continue;   // «على بعد 200 م» مسافة لا معلم
       const k = ALIAS[keyOf(w)] || keyOf(w);
       if (!skip.has(k)) add({ k, w, head, road, build, label: raw(rel && !build ? start - head : i, j) });
       i = j - 1;
