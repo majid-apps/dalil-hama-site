@@ -2611,7 +2611,7 @@ function editListing(id, preset = {}) {
     const b = ev.currentTarget, fe = form.elements;
     b.disabled = true;
     try {
-      const { pickPin } = await import('./pinmap.js?v=1');
+      const { pickPin } = await import('./pinmap.js?v=2');
       const has = fe.lat.value !== '' && fe.lng.value !== '';
       const others = A.listings.filter((x) => x.id !== id && x.lat != null && x.status !== 'rejected' && x.status !== 'hidden');
       const sameArea = others.filter((x) => fe.area.value && x.area === fe.area.value);
@@ -3240,6 +3240,7 @@ const SITE_FILES = [
   'assets/js/ocr-digits.js',
   'assets/js/ocr.js',
   'assets/js/pinmap.js',
+  'assets/maps/hama-streets.json',
   'assets/js/owner.js',
   'assets/js/search.js',
   'assets/js/theme.js',

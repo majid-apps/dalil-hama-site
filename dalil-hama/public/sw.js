@@ -1,12 +1,14 @@
 // عامل الخدمة: يجعل الدليل يعمل بسرعة وحتى دون إنترنت بعد أول زيارة.
-const VERSION = 'dh-v230';
+const VERSION = 'dh-v232';
 /** قارئ صور الإعلانات (نحو 9 ميغابايت): يبقى على الجهاز بين الإصدارات فلا يُنزَّل مع كل تحديث. يتغير الرقم مع ocr.js إن تغيّرت ملفاته */
 const VAULT = 'dh-ocr-1';
+/** شوارع حماة لخريطة الدبوس في الإدارة: تبقى على الجهاز بين الإصدارات. يتغير ?v= في pinmap.js مع تغيّر الملف */
+const MAPS = 'dh-maps-1';
 const SHELL = [
   '/',
   '/assets/css/app.css?v=38',
   '/assets/js/theme.js?v=3',
-  '/assets/js/resume.js?v=1',
+  '/assets/js/resume.js?v=2',
   '/assets/js/app.js?v=117',
   '/assets/js/trade.js?v=4',
   '/assets/js/programs.js',
@@ -37,7 +39,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== VAULT).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== VAULT && k !== MAPS).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -49,6 +51,8 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== location.origin) return;
 
   if (url.pathname.startsWith('/assets/vendor/tesseract/')) { e.respondWith(cacheFirst(req, VAULT)); return; }
+
+  if (url.pathname.startsWith('/assets/maps/')) { e.respondWith(cacheFirst(req, MAPS)); return; }
 
   // لوحة الإدارة: تُعرض النسخة المحفوظة فوراً ثم تُحدَّث في الخلفية (تظهر النسخة الجديدة عند الفتح التالي)
   if (url.pathname === '/admin' || url.pathname === '/admin/' || url.pathname === '/admin/index.html') {
