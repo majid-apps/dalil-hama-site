@@ -5,7 +5,7 @@ import {
 } from './core.js';
 import { SearchIndex, highlight, stem } from './search.js';
 import { loadPrograms } from './programs.js';
-import { tradeOf } from './trade.js?v=1';
+import { tradeOf } from './trade.js?v=2';
 import { SPECS, DOCTOR_CAT, DENTIST_CAT, specOf, specsOf, specCounts, specQuery } from './specialty.js?v=1';
 
 const ICONS = '/assets/img/icons.svg';
