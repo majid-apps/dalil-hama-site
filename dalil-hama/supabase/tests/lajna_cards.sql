@@ -32,6 +32,9 @@ begin
   perform tt.ok((public.lj_page(null, r->>'key')->>'ok')::boolean, 'معاينة الطلب');
   perform public.lajna_admin('decide', jsonb_build_object('id', r->'id', 'card', c1, 'ok', true));
   perform tt.ok(public.lj_state(t1)->>'state' = 'live' and public.lj_me(t1)->>'committee' = 'لجنة حي تجربة' and public.lj_me(t1)->>'role' = 'chair', 'الموافقة: رمز الجوال صار الرئيس، واسم اللجنة اسم البطاقة');
+  -- الزر خامل حتى تفعّل اللجنة خدمة (0087)
+  perform tt.ok((select value->'keys'->>c1::text from public.settings where key = 'prog_lajna') is null, 'الزر خامل قبل التفعيل');
+  perform public.lj_service(t1, true, 'mazout');
   select value->'keys'->>c1::text into k from public.settings where key = 'prog_lajna';
   perform tt.ok(k = r->>'key', 'زر البطاقة');
   r := public.lj_page(null, k); perform tt.ok((r->>'committee')::boolean and r->>'reg' is null, 'التسجيل برابط سرّي في الأصل');

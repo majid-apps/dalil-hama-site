@@ -2,7 +2,7 @@
 //   /lajna/            تعريف قصير (لا قائمة باللجان)
 //   /lajna/#n=رقم أو #رمز   من بطاقة اللجنة أو المختار (0079): التسجيل إن فعّله الرئيس، أو طلب البرنامج
 //   /lajna/#c=رمز      رابط صاحب الرقم من الإدارة: يفتح لوحة لجنته
-//   /lajna/#c=slug     تسجيل أهل الحي على المازوت (الاسم الثلاثي، الرقم الوطني، الهاتف، الأفراد، البناء والشقة، الشارع)
+//   /lajna/#c=slug.key.kind تسجيل أهل الحي على خدمة فعّلتها اللجنة (0087) (الاسم الثلاثي، الرقم الوطني، الهاتف، الأفراد، البناء والشقة، الشارع)
 //   /lajna/#a=رمز      لوحة رئيس اللجنة أو العضو: القائمة والدفعات والاستيراد والأعضاء
 // الرمز بعد # فلا يصل إلى سجلات الخادم. الرقم الوطني لا يقرؤه إلا من معه رابط لجنة، ولا شيء منه في الدليل العام.
 import { rpc, esc, toLatinDigits, fmtNum, waHref, normalizePhone } from '/assets/js/core.js';
@@ -29,10 +29,17 @@ const ERR = {
   empty: 'لا أسماء منتظرة لتُضاف إلى الدفعة.',
   rows: 'الملف كبير: 2000 سطر كحد أقصى في المرة.',
   not_eligible: 'لا يمكن التأكيد: اسمكم ليس في دفعة توزيع بعد.',
-  full: 'وصلتم الحد الأقصى من الروابط.',
+  full: 'وصلتم الحد الأقصى.',
+  busy: 'في هذه الخدمة أسماء مسجَّلة فلا تُزال. أغلقوا تسجيلها بدلاً من ذلك.',
+  svc_name: 'اكتبوا اسم الخدمة (من حرفين إلى 30).',
+  no_service: 'لم تُفعَّل أي خدمة بعد.',
 };
 const errText = (e) => ERR[e] || 'تعذّر الاتصال. تحقق من الإنترنت وحاول مجدداً.';
 const $ = (s, r = document) => r.querySelector(s);
+// خدمات أهل الحي: لا شيء مفعّل ولا يُذكر للأهالي حتى تفعّله اللجنة
+const PRESETS = [['mazout', 'المازوت', '🛢'], ['gas', 'الغاز', '🔥'], ['bread', 'الخبز', '🍞'], ['aid', 'المساعدات', '📦']];
+const svcIcon = (k) => (PRESETS.find((p) => p[0] === k) || [0, 0, '📋'])[2];
+const svcLinks = (list, href) => `<div class="lj-acts">${list.map((v) => `<a class="btn btn-gold btn-lg" href="${esc(href(v.kind))}">${svcIcon(v.kind)} ${esc(v.title)}</a>`).join('')}</div>`;
 const day = (v) => new Date(v + 'T12:00:00').toLocaleDateString('ar-SY-u-nu-latn');
 const myUrl = (slug, key, ref) => `${location.origin}/lajna/#r=${slug}.${key}.${ref}`; // الرابط الشخصي للمسجَّل
 /** عنوان الواجهة العلوية: الكلمة الأخيرة تُذهَّب */
@@ -49,19 +56,20 @@ function home() {
   const saved = localStorage.getItem(SAVED);
   hero('لجان الأحياء', 'خدمة لأهل الحي، بإشراف لجنة الحي أو المختار');
   box.innerHTML = `<div class="lj-box lj-center"><div class="lj-big">🏘</div><h2 style="justify-content:center">كيف أسجّل؟</h2>
-    <p>التسجيل على المازوت يتم عبر الرابط الذي ترسله لجنة حيّكم أو مختاركم. إن لم يصلكم الرابط فتواصلوا معهم.</p>
+    <p>التسجيل يتم عبر الرابط الذي ترسله لجنة حيّكم أو مختاركم. إن لم يصلكم الرابط فتواصلوا معهم.</p>
     ${saved ? `<a class="btn btn-soft" href="#a=${esc(saved)}">🗂 لوحة اللجنة</a>` : ''}</div>`;
 }
 
 // نص حالة المستفيد (يُستعمل من الاستعلام بالرقم الوطني ومن الرابط الشخصي)
 function statusHtml(r) {
+  const what = esc(r.title || 'المازوت');
   const b = r.batch;
   const det = b ? `<div class="lj-box" style="margin:10px 0"><b>الدفعة رقم ${fmtNum(b.id)}</b> — ${day(b.day)}${b.source ? ' · ' + esc(b.source) : ''}
     ${b.qty ? `<br>🛢 الكمية: ${esc(b.qty)}` : ''}${b.place ? `<br>📍 المكان: ${esc(b.place)}` : ''}${b.when ? `<br>🕒 الموعد: ${esc(b.when)}` : ''}</div>` : '';
   const hello = `<p>أهلاً <b>${esc(r.first)}</b>،</p>`;
   if (r.status === 'waiting') return `${hello}<p>أنتم مسجَّلون وبانتظار دوركم في التوزيع. حين يحين دوركم تصلكم رسالة بالكمية والمكان والموعد، وتظهر هنا أيضاً.</p>`;
-  if (r.confirmed) return `${hello}<p>✅ سجّلنا تأكيدكم لاستلام المازوت. شكراً لكم.</p>${det}`;
-  if (r.status === 'batch') return `${hello}<p>🎉 <b>حان دوركم</b> لاستلام المازوت. راجعوا التفاصيل ثم:<br>1) استلموا حصتكم 2) وقّعوا على القائمة الورقية عند اللجنة 3) اضغطوا «أؤكد الاستلام».</p>${det}`;
+  if (r.confirmed) return `${hello}<p>✅ سجّلنا تأكيدكم لاستلام ${what}. شكراً لكم.</p>${det}`;
+  if (r.status === 'batch') return `${hello}<p>🎉 <b>حان دوركم</b> لاستلام ${what}. راجعوا التفاصيل ثم:<br>1) استلموا حصتكم 2) وقّعوا على القائمة الورقية عند اللجنة 3) اضغطوا «أؤكد الاستلام».</p>${det}`;
   return `${hello}<p>سجّلت اللجنة استلامكم. <b>هل استلمتم فعلاً؟</b> نرجو تأكيدكم بعد توقيعكم على القائمة الورقية.</p>${det}`;
 }
 const canConfirm = (r) => r.status !== 'waiting' && !r.confirmed;
@@ -72,7 +80,7 @@ async function mine(ref) {
   const load = async () => {
     let r; try { r = await rpc('lj_my', { p_slug: slug || '', p_key: key || '', p_ref: rf || '' }); } catch { r = null; }
     if (!r || !r.ok) { hero(r && r.error === 'not_found' ? 'رابط غير صالح' : 'لم تُفتح الصفحة', ''); box.innerHTML = `<div class="lj-box lj-center"><div class="lj-big">⚠️</div><p>${r ? errText(r.error) : errText()}</p></div>`; return; }
-    hero('تسجيل المازوت', 'متابعة دوركم وتأكيد الاستلام');
+    hero(`تسجيل ${r.title || 'المازوت'}`, 'متابعة دوركم وتأكيد الاستلام');
     box.innerHTML = `<div class="lj-box"><div id="lj-my">${statusHtml(r)}</div>
       ${canConfirm(r) ? '<button class="btn btn-primary btn-lg" type="button" id="lj-ok" style="width:100%;min-height:54px;border-radius:16px">✅ أؤكد الاستلام</button>' : ''}</div>`;
     const ok = $('#lj-ok');
@@ -100,17 +108,20 @@ async function page(card, key) {
     try { state = (await rpc('lj_state', { p_token: tok })).state || ''; } catch { state = ''; }
     if (state === 'live') { mine = tok; keep(r.card, tok); }
   }
-  hero(r.name, 'توزيع المازوت على أهل الحي');
+  hero(r.name, 'خدمات أهل الحي');
   if (mine) { box.innerHTML = `<div class="lj-box lj-center"><div class="lj-big">🗂</div><a class="btn btn-gold btn-lg" href="#a=${esc(mine)}">لوحة اللجنة</a></div>`; return; }
   const ph = (r.phones || [])[0];
   if (r.committee) {
-    const call = ph ? `<div class="lj-acts"><a class="btn btn-soft" href="tel:${esc(ph)}">📞 اتصال</a>${/^09/.test(ph) ? `<a class="btn btn-wa" target="_blank" rel="noopener" href="${esc(waHref(ph, `السلام عليكم، أريد رابط التسجيل على المازوت (${r.name}).`))}">اطلبوا رابط التسجيل</a>` : ''}</div>` : '';
-    box.innerHTML = `<div class="lj-box lj-center"><div class="lj-big">🏘</div><h2 style="justify-content:center">التسجيل على المازوت</h2>
-      ${r.reg ? `<a class="btn btn-gold btn-lg" href="#c=${esc(r.reg)}">✅ سجّلوا أو استعلموا</a>` : `<p>التسجيل برابط ترسله اللجنة لأهل الحي. تواصلوا معها لتحصلوا عليه.</p>${call}`}</div>`;
+    const call = ph ? `<div class="lj-acts" style="margin-top:12px"><a class="btn btn-soft" href="tel:${esc(ph)}">📞 اتصال</a>${/^09/.test(ph) ? `<a class="btn btn-wa" target="_blank" rel="noopener" href="${esc(waHref(ph, `السلام عليكم، أريد رابط التسجيل في خدمات الحي (${r.name}).`))}">اطلبوا رابط التسجيل</a>` : ''}</div>` : '';
+    const list = r.services || [];
+    if (!list.length) { box.innerHTML = `<div class="lj-box lj-center"><button class="btn btn-soft btn-lg" type="button" disabled style="opacity:.55">تفعيل برنامج الخدمات لأهل الحي</button></div>`; return; }
+    box.innerHTML = `<div class="lj-box lj-center"><div class="lj-big">🏘</div><h2 style="justify-content:center">خدمات أهل الحي</h2>
+      ${r.reg ? `<p>اختاروا الخدمة للتسجيل أو الاستعلام:</p>${svcLinks(list, (k) => `#c=${r.reg}.${k}`)}`
+    : `<p>المفعّل الآن: <b>${list.map((v) => esc(v.title)).join('، ')}</b>. التسجيل برابط ترسله اللجنة لأهل الحي.</p>${call}`}</div>`;
     return;
   }
   const wait = '<p>وصل طلبكم إلى إدارة الدليل. بعد الموافقة افتحوا هذه الصفحة من الجوال نفسه فتظهر لوحة اللجنة.</p>';
-  box.innerHTML = `<div class="lj-box"><h2>برنامج للجنة الحي أو المختار</h2><p>يسجّل الأهالي من جوالاتهم برابط خاص، ثم تُرتَّب الدفعات وتُطبع أوراق الاستلام ويؤكد كل مستفيد استلامه.</p>
+  box.innerHTML = `<div class="lj-box"><h2>برنامج للجنة الحي أو المختار</h2><p>تفعّل اللجنة ما تريده (المازوت، الغاز، الخبز، المساعدات أو غيرها)، ويسجّل الأهالي من جوالاتهم برابط خاص، ثم تُرتَّب الدفعات وتُطبع أوراق الاستلام ويؤكد كل مستفيد استلامه.</p>
     ${state === 'wait' ? wait : `${state === 'refused' ? '<p class="lj-err">لم يُقبل الطلب السابق.</p>' : ''}<form class="lj-form" id="lj-ask" novalidate><label>رقم هاتف رئيس اللجنة أو المختار<input class="input" name="phone" inputmode="tel" dir="ltr" maxlength="20" required></label>
       <p class="lj-err" id="lj-ae" role="alert"></p><button class="btn btn-gold btn-lg" type="submit">اطلبوا البرنامج</button></form>`}</div>`;
   const f = $('#lj-ask');
@@ -144,14 +155,21 @@ async function claim(owner) {
 
 // ───────────────────────── تسجيل الأهالي ─────────────────────────
 async function register(ref) {
-  const [slug, key] = ref.split('.');
+  const [slug, key, kd = ''] = ref.split('.');
   let info;
-  try { info = await rpc('lj_info', { p_slug: slug || '', p_key: key || '' }); } catch { info = null; }
+  try { info = await rpc('lj_info', { p_slug: slug || '', p_key: key || '', p_kind: kd }); } catch { info = null; }
   if (!info || !info.ok) { hero(info && info.error === 'not_found' ? 'رابط غير صالح' : 'لم تُفتح الصفحة', ''); box.innerHTML = `<div class="lj-box lj-center"><div class="lj-big">⚠️</div><p>${info ? errText(info.error) : errText()}</p></div>`; return; }
-  hero(info.name, 'تسجيل أهل الحي على المازوت');
+  const list = info.services || [];
+  if (!info.kind || (!kd && list.length > 1)) {
+    hero(info.name, 'خدمات أهل الحي');
+    box.innerHTML = `<div class="lj-box lj-center"><p>${list.length ? 'اختاروا الخدمة:' : 'لم تُفعَّل هذه الخدمة.'}</p>${svcLinks(list, (k) => `#c=${slug}.${key}.${k}`)}</div>`;
+    return;
+  }
+  const kind = info.kind, what = esc(info.title);
+  hero(info.name, `تسجيل أهل الحي على ${info.title}`);
   // الإغلاق يوقف التسجيل الجديد وحده: من سجّل يبقى له الاستعلام وتأكيد الاستلام
-  box.innerHTML = `${info.open ? `<details class="lj-fold"><summary>❓ كيف أسجّل وأتابع دوري؟</summary><div>${GUIDE.resident()}</div></details><div class="lj-box"><h2>بيانات رب الأسرة</h2>
-    <div class="lj-trust"><span aria-hidden="true">🔒</span><span>سجّلوا بياناتكم مرة واحدة. تصل إلى لجنة الحي أو المختار وحدهم، وتُستعمل لتوزيع المازوت فقط.</span></div>
+  box.innerHTML = `${info.open ? `<details class="lj-fold"><summary>❓ كيف أسجّل وأتابع دوري؟</summary><div>${GUIDE.resident(what)}</div></details><div class="lj-box"><h2>بيانات رب الأسرة</h2>
+    <div class="lj-trust"><span aria-hidden="true">🔒</span><span>سجّلوا بياناتكم مرة واحدة. تصل إلى لجنة الحي أو المختار وحدهم، وتُستعمل لتوزيع ${what} فقط.</span></div>
     <form class="lj-form" id="lj-f" novalidate autocomplete="off">
       <label>الاسم الثلاثي<input class="input" name="name" maxlength="80" required autocomplete="name"></label>
       <label>الرقم الوطني <em>(11 رقماً)</em><input class="input" name="nid" inputmode="numeric" dir="ltr" maxlength="14" required></label>
@@ -169,14 +187,14 @@ async function register(ref) {
   const showStatus = async () => {
     const out = $('#lj-cr'), nid = checkNid();
     if (nid.length !== 11) { out.innerHTML = `<p class="lj-err">${ERR.nid}</p>`; return; }
-    let r; try { r = await rpc('lj_status', { p_slug: slug, p_key: key, p_nid: nid }); } catch { r = null; }
+    let r; try { r = await rpc('lj_status', { p_slug: slug, p_key: key, p_nid: nid, p_kind: kind }); } catch { r = null; }
     if (!r || !r.ok) { out.innerHTML = `<p class="lj-err">${r ? errText(r.error) : errText()}</p>`; return; }
     if (!r.found) { out.innerHTML = `<p>هذا الرقم الوطني غير مسجَّل. ${info.open ? 'سجّلوا من النموذج أعلاه.' : ERR.closed}</p>`; return; }
     out.innerHTML = statusHtml(r) + (canConfirm(r) ? '<button class="btn btn-primary btn-lg" type="button" id="lj-ok">✅ أؤكد الاستلام</button>' : '');
     const ok = $('#lj-ok');
     if (ok) ok.addEventListener('click', async () => {
       ok.disabled = true;
-      try { const c = await rpc('lj_confirm', { p_slug: slug, p_key: key, p_nid: nid }); if (c.ok) showStatus(); else { out.innerHTML = `<p class="lj-err">${errText(c.error)}</p>`; } } catch { out.innerHTML = `<p class="lj-err">${errText()}</p>`; }
+      try { const c = await rpc('lj_confirm', { p_slug: slug, p_key: key, p_nid: nid, p_kind: kind }); if (c.ok) showStatus(); else { out.innerHTML = `<p class="lj-err">${errText(c.error)}</p>`; } } catch { out.innerHTML = `<p class="lj-err">${errText()}</p>`; }
     });
   };
   $('#lj-c').addEventListener('submit', (ev) => { ev.preventDefault(); showStatus(); });
@@ -193,7 +211,7 @@ async function register(ref) {
     if (!f.elements.bldg.value.trim()) { e.textContent = ERR.bldg; return; }
     btn.disabled = true;
     try {
-      const r = await rpc('lj_register', { p_slug: slug, p_key: key, p_name: f.elements.name.value.trim(), p_nid: v('nid'), p_phone: normalizePhone(v('phone')), p_family: fam, p_bldg: f.elements.bldg.value.trim(), p_street: f.elements.street.value.trim() });
+      const r = await rpc('lj_register', { p_slug: slug, p_key: key, p_name: f.elements.name.value.trim(), p_nid: v('nid'), p_phone: normalizePhone(v('phone')), p_family: fam, p_bldg: f.elements.bldg.value.trim(), p_street: f.elements.street.value.trim(), p_kind: kind });
       if (r && r.ok) {
         const link = myUrl(slug, key, r.ref);
         hero('تم التسجيل', 'أنتم في قائمة الانتظار');
@@ -209,24 +227,65 @@ async function register(ref) {
 }
 
 // ───────────────────────── لوحة اللجنة ─────────────────────────
-const S = { token: '', me: null, tab: 'waiting', sort: 'time', q: '', batch: null, rows: [], sel: new Set(), seq: 0 };
+const S = { kind: '', token: '', me: null, tab: 'waiting', sort: 'time', q: '', batch: null, rows: [], sel: new Set(), seq: 0 };
 const SORTS = [['time', 'الأقدمية (الأول فالأول)'], ['street', 'الشارع ثم البناء'], ['bldg', 'البناء ثم الشارع'], ['family', 'الأكبر أسرة أولاً']];
 const sortOpts = () => SORTS.map(([k, n]) => `<option value="${k}"${S.sort === k ? ' selected' : ''}>${n}</option>`).join('');
-const regUrl = () => `${location.origin}/lajna/#c=${S.me.slug}.${S.me.reg_key}`; // رابط تسجيل أهل الحي
+const T = () => (S.me && S.me.title) || 'المازوت';
+const regUrl = () => `${location.origin}/lajna/#c=${S.me.slug}.${S.me.reg_key}.${S.me.kind}`; // رابط تسجيل أهل الحي
 const bLabel = (b) => `دفعة ${b.id}${b.source ? ' — ' + b.source : ''}${b.title ? ' — ' + b.title : ''}`;
 /** «3 أسماء»، «12 اسماً» */
 const names = (n) => (n === 1 ? 'اسم واحد' : n === 2 ? 'اسمان' : `${fmtNum(n)} ${n >= 3 && n <= 10 ? 'أسماء' : 'اسماً'}`);
 const STAT = { waiting: 'منتظر', batch: 'في دفعة', delivered: 'استلم' };
 
 async function admin(token) {
-  S.token = token;
+  S.token = token; S.kind = '';
   box.innerHTML = '<div class="lj-box lj-center"><p>جارٍ التحميل…</p></div>';
   let me;
   try { me = await rpc('lj_me', { p_token: token }); } catch { me = null; }
   if (!me || !me.ok) { hero(me && me.error === 'not_found' ? 'رابط غير صالح' : 'لم تُفتح اللوحة', ''); box.innerHTML = `<div class="lj-box lj-center"><div class="lj-big">⚠️</div><p>${me ? errText(me.error) : errText()}</p></div>`; return; }
-  S.me = me;
+  S.me = me; S.kind = me.kind || '';
   localStorage.setItem(SAVED, token);
+  if (!me.kind) { servicesView(); return; }
   await loadList(me);
+}
+
+/** تغيير الخدمة المعروضة: قائمتها ودفعاتها وحدها */
+async function pick(kind) {
+  S.kind = kind; S.tab = 'waiting'; S.batch = null; S.q = ''; S.sel.clear();
+  const q = $('#lj-q'); if (q) q.value = '';
+  await admin2();
+}
+async function admin2() {
+  let me;
+  try { me = await rpc('lj_me', { p_token: S.token, p_kind: S.kind }); } catch { me = null; }
+  if (!me || !me.ok) { toast(errText(me && me.error)); return; }
+  S.me = me; S.kind = me.kind || '';
+  if (!me.kind) { servicesView(); return; }
+  await loadList(me);
+}
+
+function servicesView() {
+  const m = S.me, chair = m.role === 'chair', on = m.services || [];
+  const has = (k) => on.find((v) => v.kind === k);
+  const rows = [...PRESETS.map(([k, n]) => [k, n]), ...on.filter((v) => !PRESETS.some((p) => p[0] === v.kind)).map((v) => [v.kind, v.title])];
+  hero(m.committee, 'خدمات أهل الحي');
+  box.innerHTML = `<div class="lj-box"><h2>ماذا تفعّل لجنتكم؟</h2><p>لا يظهر للأهالي إلا ما تفعّلونه، ولكل خدمة قائمتها ودفعاتها.</p>
+    ${rows.map(([k, n]) => `<div class="lj-row" style="grid-template-columns:1fr auto"><span><b>${svcIcon(k)} ${esc(n)}</b><small>${has(k) ? '✅ مفعّلة' : 'غير مفعّلة'}</small></span>
+      ${has(k) ? `<span><button class="btn btn-gold" type="button" data-svc="${esc(k)}">فتح</button>${chair ? ` <button class="btn btn-soft" type="button" data-off="${esc(k)}">إيقاف</button>` : ''}</span>` : chair ? `<button class="btn btn-primary" type="button" data-on="${esc(k)}">تفعيل</button>` : '<span></span>'}</div>`).join('')}
+    ${chair ? `<form class="lj-form" id="lj-s" novalidate style="margin-top:14px"><label>خدمة أخرى<input class="input" name="title" maxlength="30" placeholder="مثال: أسطوانات الأوكسجين"></label><button class="btn btn-soft" type="submit">➕ تفعيل</button></form>`
+    : on.length ? '' : '<p class="lj-note">التفعيل لرئيس اللجنة.</p>'}</div>`;
+  const f = $('#lj-s');
+  if (f) f.addEventListener('submit', (ev) => { ev.preventDefault(); const t = f.elements.title.value.trim(); if (t) setService(true, '', t); });
+}
+async function setService(on, kind, title = '') {
+  let r;
+  try { r = await rpc('lj_service', { p_token: S.token, p_on: on, p_kind: kind, p_title: title }); } catch { r = null; }
+  if (!r || !r.ok) { toast(errText(r && r.error)); return; }
+  if (!on && S.kind === kind) S.kind = '';
+  let me;
+  try { me = await rpc('lj_me', { p_token: S.token, p_kind: S.kind }); } catch { me = null; }
+  if (me && me.ok) { S.me = me; S.kind = me.kind || ''; }
+  servicesView();
 }
 
 const LIST_MAX = 1000; // أقصى ما تعيده lj_list (الافتراضي 500: كانت ورقة دفعة أكبر تُطبع ناقصة)
@@ -234,8 +293,8 @@ async function loadList(known) {
   const seq = ++S.seq;
   try {
     const [me, l] = await Promise.all([
-      known || rpc('lj_me', { p_token: S.token }),
-      rpc('lj_list', { p_token: S.token, p_status: S.tab, p_sort: S.sort, p_batch: S.batch, p_q: S.q, p_limit: LIST_MAX }),
+      known || rpc('lj_me', { p_token: S.token, p_kind: S.kind }),
+      rpc('lj_list', { p_token: S.token, p_status: S.tab, p_sort: S.sort, p_batch: S.batch, p_q: S.q, p_limit: LIST_MAX, p_kind: S.kind }),
     ]);
     if (seq !== S.seq) return; // وصل متأخراً بعد طلب أحدث (بحث أو تبويب آخر)
     if (me.ok) S.me = me;
@@ -272,9 +331,9 @@ function waMsg(r) {
   const link = myUrl(m.slug, m.reg_key, r.ref);
   const first = r.name.split(' ')[0];
   if (r.status === 'batch') {
-    return `السلام عليكم ${first}،\nحان دوركم لاستلام المازوت — ${m.committee}.\n${b.qty ? `🛢 الكمية: ${b.qty}\n` : ''}${b.place ? `📍 المكان: ${b.place}\n` : ''}${b.when ? `🕒 الموعد: ${b.when}\n` : ''}\nبعد الاستلام ووضع توقيعكم على القائمة الورقية، أكّدوا الاستلام من هذا الرابط:\n${link}`;
+    return `السلام عليكم ${first}،\nحان دوركم لاستلام ${T()} — ${m.committee}.\n${b.qty ? `🛢 الكمية: ${b.qty}\n` : ''}${b.place ? `📍 المكان: ${b.place}\n` : ''}${b.when ? `🕒 الموعد: ${b.when}\n` : ''}\nبعد الاستلام ووضع توقيعكم على القائمة الورقية، أكّدوا الاستلام من هذا الرابط:\n${link}`;
   }
-  return `السلام عليكم ${first}،\nسجّلت ${m.committee} استلامكم للمازوت. نرجو تأكيد الاستلام من هذا الرابط:\n${link}`;
+  return `السلام عليكم ${first}،\nسجّلت ${m.committee} استلامكم لحصة ${T()}. نرجو تأكيد الاستلام من هذا الرابط:\n${link}`;
 }
 function rowHtml(r) {
   return `<label class="lj-row"><input type="checkbox" data-id="${r.id}"${S.sel.has(r.id) ? ' checked' : ''}><i class="lj-av" aria-hidden="true">${esc(r.name.trim().charAt(0))}</i><span><b>${esc(r.name)}<span class="lj-tag s-${r.status}">${STAT[r.status]}</span>${r.confirmed ? '<span class="lj-tag ok">✔ أكّد الاستلام</span>' : ''}</b>
@@ -293,7 +352,9 @@ function drawList() {
   const q0 = $('#lj-q'), typed = q0 ? q0.value : S.q, at = q0 && document.activeElement === q0 ? q0.selectionStart : -1;
   const tabs = [['waiting', `منتظرون (${fmtNum(m.waiting)})`], ['batch', `في دفعات (${fmtNum(m.batch)})`], ['delivered', `استلموا (${fmtNum(m.delivered)})`], ['all', 'الكل']];
   const batchOpt = m.batches.map((b) => `<option value="${b.id}"${S.batch === b.id ? ' selected' : ''}>${esc(bLabel(b))} — ${fmtNum(b.done)}/${fmtNum(b.n)}</option>`).join('');
+  const svcs = m.services || [];
   box.innerHTML = `<div class="lj-box lj-print">
+    <div class="lj-tabs">${svcs.map((v) => `<button type="button" data-svc="${esc(v.kind)}" class="${v.kind === m.kind ? 'on' : ''}">${svcIcon(v.kind)} ${esc(v.title)}</button>`).join('')}<button type="button" data-go="services">${chair ? '➕ الخدمات' : 'الخدمات'}</button></div>
     <p class="lj-note" style="margin:0 0 12px">${chair ? '👑 رئيس اللجنة' : '👤 عضو'}${m.label ? ' — ' + esc(m.label) : ''} · التسجيل <b style="color:${m.open ? 'var(--wa-ink)' : 'var(--danger)'}">${m.open ? 'مفتوح' : 'مغلق'}</b></p>
     <div class="lj-stats"><div class="lj-stat"><b>${fmtNum(m.waiting)}</b><small>منتظر</small></div><div class="lj-stat"><b>${fmtNum(m.batch)}</b><small>في دفعة</small></div><div class="lj-stat"><b>${fmtNum(m.delivered)}</b><small>استلم${m.confirmed ? ` · ✔ ${fmtNum(m.confirmed)} أكّدوا` : ''}</small></div></div>
     <div class="lj-tabs">${tabs.map(([k, n]) => `<button type="button" data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>
@@ -316,7 +377,7 @@ function drawList() {
       <p class="lj-note" style="margin:12px 0 0">«هذه الأسماء» = ما يظهر في القائمة الآن حسب التبويب والدفعة والبحث. اختاروا دفعة لتخرج ورقة توزيعها بعنوانها وتاريخها وعمود توقيع.</p></div>
     <div class="lj-box"><h2>رابط التسجيل لأهل الحي</h2><p class="lj-link">${esc(url)}</p>
       <div class="lj-acts"><button class="btn btn-soft" type="button" data-go="copy">نسخ الرابط</button>
-      <a class="btn btn-wa" href="https://wa.me/?text=${encodeURIComponent('تسجيل المازوت — ' + m.committee + '\n' + url)}" target="_blank" rel="noopener">إرسال عبر واتساب</a></div></div>`;
+      <a class="btn btn-wa" href="https://wa.me/?text=${encodeURIComponent('تسجيل ' + T() + ' — ' + m.committee + '\n' + url)}" target="_blank" rel="noopener">إرسال عبر واتساب</a></div></div>`;
   if (at >= 0) { const el = $('#lj-q'); el.focus(); el.setSelectionRange(at, at); }
   drawSel();
 }
@@ -348,7 +409,7 @@ const GUIDE = {
     '<b>احفظوا رابط الإدارة</b> على جوالكم ولا ترسلوه لأحد: من يملكه يرى الأسماء. (أعضاء اللجنة لهم روابط خاصة، انظروا الخطوة 8.)',
     '<b>وزّعوا رابط التسجيل على أهل الحي:</b> في أسفل اللوحة «رابط التسجيل لأهل الحي»، واضغطوا «إرسال عبر واتساب» وانشروه في مجموعات الحي. يسجّل كل أب أسرة بياناته ويدخل «المنتظرين».',
     '<b>عندكم لوائح جاهزة؟</b> زر «استيراد لائحة جاهزة»: الصقوا الأسماء من Excel أو اختاروا ملف CSV. المكرر بالرقم الوطني يُتجاهل.',
-    '<b>جاء المازوت؟ أنشئوا «دفعة توزيع جديدة»:</b> المصدر (صهريج أو كازية) والتاريخ والكمية، وكمية الأسرة ومكان الاستلام وموعده، وعدد الأسماء والترتيب (الأقدمية، الشارع، البناء، أو الأكبر أسرة). يُختار أول الأسماء من المنتظرين تلقائياً.',
+    `<b>وصلت حصة ${T()}؟ أنشئوا «دفعة توزيع جديدة»:</b> المصدر والتاريخ والكمية، وكمية الأسرة ومكان الاستلام وموعده، وعدد الأسماء والترتيب (الأقدمية، الشارع، البناء، أو الأكبر أسرة). يُختار أول الأسماء من المنتظرين تلقائياً.`,
     '<b>أبلغوا أصحاب الدور:</b> في تبويب «في دفعات» اضغطوا «📲 أبلغه بدوره» بجانب كل اسم، فتفتح رسالة واتساب جاهزة بالكمية والمكان والموعد ورابطه الشخصي. اضغطوا «إرسال».',
     '<b>يوم التوزيع:</b> اطبعوا «ورقة توزيع الدفعة» (عنوانها وتاريخها ومصدرها وعمود توقيع). يستلم المستفيد ويوقّع، ثم حدّدوا من استلم (✓) واضغطوا «استلموا».',
     '<b>التأكيد:</b> يفتح المستفيد رابطه ويضغط «أؤكد الاستلام» فتظهر ✔ بجانب اسمه. ومن لم يؤكد اضغطوا له «📲 اطلب تأكيد الاستلام».',
@@ -362,17 +423,17 @@ const GUIDE = {
     'بعد الاستلام <b>حدّد الأسماء (✓)</b> واضغط «✅ استلموا». وإن حدّدت اسماً بالخطأ فاضغط «↩️ إلى المنتظرين».',
     'من أكّد استلامه بنفسه تظهر بجانبه <b>✔</b>؛ ومن لم يؤكد اضغط له «📲 اطلب تأكيد الاستلام».',
   ]) + '<p class="lj-tip">🔒 تذكّر: الأسماء والأرقام الوطنية أمانة، لا تُصوَّر ولا تُرسَل خارج اللجنة. وللإضافة أو الحذف الكبير راجع رئيس اللجنة.</p>',
-  resident: () => `<p>أهلاً بكم 🌿 هذه الخدمة لتوزيع المازوت على أهل الحي <b>بعدل وتنظيم</b>، ولا يضيع فيها اسم أحد.</p>` + steps([
+  resident: (what = esc(T())) => `<p>أهلاً بكم 🌿 هذه الخدمة لتوزيع ${what} على أهل الحي <b>بعدل وتنظيم</b>، ولا يضيع فيها اسم أحد.</p>` + steps([
     '<b>سجّلوا مرة واحدة:</b> الاسم الثلاثي، الرقم الوطني، رقم الهاتف، عدد أفراد الأسرة، رقم البناء والشقة (والشارع إن أردتم)، ثم «تسجيل».',
     '<b>احفظوا رابطكم الشخصي</b> الذي يظهر بعد التسجيل (صوّروا الشاشة أو انسخوه). منه تتابعون دوركم.',
     '<b>انتظروا دوركم:</b> أنتم في قائمة الانتظار، ولا حاجة لتسجيل ثانٍ. إن حاولتم تسجيل الرقم الوطني نفسه سيُقال لكم إنه مسجّل مسبقاً.',
     '<b>يحين دوركم:</b> تصلكم رسالة من اللجنة على واتساب بالكمية والمكان والموعد، وتجدونها أيضاً في رابطكم.',
     '<b>استلموا ووقّعوا</b> على القائمة الورقية عند اللجنة.',
     '<b>أكّدوا الاستلام:</b> افتحوا رابطكم واضغطوا «أؤكد الاستلام». شكراً لتعاونكم 🤍',
-  ]) + '<p class="lj-tip">🔒 بياناتكم تصل إلى لجنة الحي أو المختار وحدهم وتُستعمل لتوزيع المازوت فقط. ضاع رابطكم؟ اكتبوا رقمكم الوطني في خانة «سجّلتم سابقاً؟» في صفحة التسجيل.</p>',
+  ]) + '<p class="lj-tip">🔒 بياناتكم تصل إلى لجنة الحي أو المختار وحدهم وتُستعمل لتوزيع ${what} فقط. ضاع رابطكم؟ اكتبوا رقمكم الوطني في خانة «سجّلتم سابقاً؟» في صفحة التسجيل.</p>',
 };
 const RESIDENT_MSG = (committee, url) => `السلام عليكم 🌿
-بدأ *تسجيل المازوت إلكترونياً* بإشراف ${committee}، لتوزيع منظم وعادل لا يضيع فيه اسم أحد.
+بدأ *تسجيل ${T()} إلكترونياً* بإشراف ${committee}، لتوزيع منظم وعادل لا يضيع فيه اسم أحد.
 سجّلوا بياناتكم مرة واحدة (الاسم الثلاثي، الرقم الوطني، الهاتف، أفراد الأسرة، البناء والشقة) من الرابط:
 ${url}
 وحين يحين دوركم تصلكم رسالة بالكمية والمكان والموعد، وتؤكدون استلامكم من رابطكم الشخصي.
@@ -402,12 +463,12 @@ function batchForm() {
     <p>يُختار أول N اسماً من «المنتظرين» حسب الترتيب المطلوب، وينتقلون إلى هذه الدفعة.</p>
     <form class="lj-form" id="lj-b" novalidate>
       <label>اسم الدفعة <em>(اختياري)</em><input class="input" name="title" maxlength="80" placeholder="مثال: صهريج 20/12"></label>
-      <label>المصدر<select class="input" name="source"><option>صهريج</option><option>كازية</option><option value="">أخرى</option></select></label>
-      <label>كمية الأسرة <em>(تظهر في رسالة المستفيد)</em><input class="input" name="qty" maxlength="100" placeholder="مثال: 100 لتر لكل أسرة"></label>
+      ${S.me.kind === 'mazout' ? '<label>المصدر<select class="input" name="source"><option>صهريج</option><option>كازية</option><option value="">أخرى</option></select></label>' : '<label>المصدر <em>(اختياري)</em><input class="input" name="source" maxlength="30"></label>'}
+      <label>كمية الأسرة <em>(تظهر في رسالة المستفيد)</em><input class="input" name="qty" maxlength="100" placeholder="${S.me.kind === 'mazout' ? 'مثال: 100 لتر لكل أسرة' : 'مثال: حصة لكل أسرة'}"></label>
       <label>مكان الاستلام<input class="input" name="place" maxlength="100" placeholder="مثال: ساحة الحي قرب الجامع"></label>
       <label>موعد الاستلام<input class="input" name="when" maxlength="100" placeholder="مثال: الأحد 10 صباحاً حتى 2 ظهراً"></label>
       <label>التاريخ<input class="input" type="date" name="day" value="${new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Damascus' })}"></label>
-      <label>كمية المازوت باللتر <em>(اختياري)</em><input class="input" name="liters" inputmode="numeric" dir="ltr" maxlength="7"></label>
+      ${S.me.kind === 'mazout' ? '<label>كمية المازوت باللتر <em>(اختياري)</em><input class="input" name="liters" inputmode="numeric" dir="ltr" maxlength="7"></label>' : ''}
       <label>عدد الأسماء<input class="input" name="count" inputmode="numeric" dir="ltr" maxlength="5" required value="100"></label>
       <label>الترتيب<select class="input" name="sort">${sortOpts()}</select></label>
       <p>المنتظرون الآن: <b>${fmtNum(S.me.waiting)}</b></p>
@@ -418,11 +479,11 @@ function batchForm() {
     ev.preventDefault();
     const f = ev.target, e = $('#lj-e'), btn = f.querySelector('button');
     if (btn.disabled) return;
-    const int = (n) => parseInt(toLatinDigits(f.elements[n].value).replace(/[\s.,،٬٫]/g, ''), 10);   // «1,500» ألف وخمسمئة لا واحد
+    const int = (n) => parseInt(toLatinDigits(f.elements[n] ? f.elements[n].value : '').replace(/[\s.,،٬٫]/g, ''), 10);   // «1,500» ألف وخمسمئة لا واحد
     const count = int('count'), liters = int('liters') || 0;
     e.textContent = ''; btn.disabled = true;   // ضغطة ثانية تنشئ دفعة ثانية
     try {
-      const r = await rpc('lj_batch_create', { p_token: S.token, p_title: f.elements.title.value.trim(), p_liters: liters, p_count: count, p_sort: f.elements.sort.value, p_source: f.elements.source.value, p_day: f.elements.day.value || null, p_place: f.elements.place.value.trim(), p_when: f.elements.when.value.trim(), p_qty: f.elements.qty.value.trim() });
+      const r = await rpc('lj_batch_create', { p_token: S.token, p_title: f.elements.title.value.trim(), p_liters: liters, p_count: count, p_sort: f.elements.sort.value, p_source: f.elements.source.value, p_day: f.elements.day.value || null, p_place: f.elements.place.value.trim(), p_when: f.elements.when.value.trim(), p_qty: f.elements.qty.value.trim(), p_kind: S.kind });
       if (!r.ok) { e.textContent = errText(r.error); btn.disabled = false; return; }
       S.tab = 'batch'; S.batch = r.batch; S.sort = f.elements.sort.value; S.sel.clear();
       await loadList();
@@ -487,7 +548,7 @@ function importForm() {
     try {
       let added = 0, total = 0; const bad = [];
       for (let i = 0; i < rows.length; i += 1000) {
-        const r = await rpc('lj_import', { p_token: S.token, p_rows: rows.slice(i, i + 1000) });
+        const r = await rpc('lj_import', { p_token: S.token, p_rows: rows.slice(i, i + 1000), p_kind: S.kind });
         if (!r.ok) { e.textContent = errText(r.error); btn.disabled = false; return; }
         added += r.added; total += r.total; r.bad.forEach((n) => bad.push(from + i + n - 1));
       }
@@ -544,6 +605,9 @@ box.addEventListener('click', async (e) => {
   if (!t) return;
   if (t.dataset.notify) { rpc('lj_notified', { p_token: S.token, p_ids: [Number(t.dataset.notify)] }).catch(() => {}); t.textContent = t.textContent.replace(/ ✓$/, '') + ' ✓'; return; }
   if (t.dataset.help) { helpView(t.dataset.help); return; }
+  if (t.dataset.svc) { pick(t.dataset.svc); return; }
+  if (t.dataset.on) { setService(true, t.dataset.on); return; }
+  if (t.dataset.off) { if (confirm('إيقاف هذه الخدمة؟')) setService(false, t.dataset.off); return; }
   if (t.dataset.tab) { S.tab = t.dataset.tab; if (S.tab === 'waiting') S.batch = null;   // المنتظر بلا دفعة: الدفعة المختارة تُفرغ القائمة
     S.sel.clear(); await loadList(); }
   else if (t.dataset.do) doBulk(t.dataset.do);
@@ -558,6 +622,7 @@ box.addEventListener('click', async (e) => {
     else if (g === 'import') importForm();
     else if (g === 'members') members();
     else if (g === 'help') helpView();
+    else if (g === 'services') servicesView();
     else if (g === 'back') loadList();
     else if (g === 'csv') exportCsv();
     else if (g === 'print') window.print();
@@ -575,7 +640,7 @@ box.addEventListener('click', async (e) => {
       if (await send('lj_public', { p_on: !r.on })) toast(r.on ? 'أُوقف التسجيل من البطاقة.' : 'فُعّل التسجيل من البطاقة.');
     } else if (g === 'toggle') {
       if (!confirm(S.me.open ? 'إغلاق التسجيل؟ لن يستطيع الأهالي التسجيل حتى تفتحوه.' : 'فتح التسجيل؟')) return;
-      await send('lj_campaign_open', { p_open: !S.me.open });
+      await send('lj_campaign_open', { p_open: !S.me.open, p_kind: S.kind });
       loadList();
     }
   }
