@@ -151,12 +151,23 @@ function applyData(data) {
   if (!listView) { if (!keepView) state.viewKey = ''; sync(); }
   else if (!state.indexReady) { state.viewKey = ''; sync(); }
   const gen = ++state.dataGen;
+  resumeView();
   state.index.setDataChunked(state.items, state.cats, state.areas).then((ok) => {
     if (!ok || gen !== state.dataGen) return;
     const first = !state.indexReady;
     state.indexReady = true;
     if (needsIndex(params()) && (first || !keepView)) { state.viewKey = ''; sync(); }
+    resumeView();
   });
+}
+
+// العودة من أيقونة البرنامج وهو مفتوح (resume.js): القائمة نفسها وبطول ما كان ظاهراً منها وعند موضعها
+window.dhView = () => (window.dhResume ? null : { n: state.shown });
+function resumeView() {
+  const r = window.dhResume; if (!r || !state.loaded || (needsIndex(params()) && !state.indexReady)) return;
+  window.dhResume = null;
+  while (state.shown < Math.min((r.v && r.v.n) || 0, state.list.length) && $('#list')) appendPage();
+  window.scrollTo({ top: r.y || 0, behavior: 'instant' });
 }
 
 // الشاشات التي تبحث في الفهرس: بحث، تصنيف، حي، نواحي حماة، الأقرب
