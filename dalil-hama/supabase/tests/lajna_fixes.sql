@@ -29,7 +29,7 @@ begin
   perform tt.ok((r->>'waiting')::int + (r->>'batch')::int + (r->>'delivered')::int = (select count(*) from lajna.regs where campaign_id = cid), 'مجموع الأعداد = عدد المسجَّلين');
   perform tt.ok((select max_hits from private.rate_limits where kind = 'lajna_chk') >= 600, 'حد الاستعلام والتأكيد');
   perform tt.ok(not has_function_privilege('anon', 'lajna.natural(text)', 'execute') and not has_function_privilege('anon', 'lajna.west(text)', 'execute')
-    and has_function_privilege('anon', 'public.lj_register(text,text,text,text,text,int,text,text)', 'execute') and has_function_privilege('anon', 'public.lj_batch_create(text,text,int,int,text,text,date,text,text,text)', 'execute'), 'الصلاحيات كما كانت');
+    and has_function_privilege('anon', 'public.lj_register(text,text,text,text,text,int,text,text,text)', 'execute') and has_function_privilege('anon', 'public.lj_batch_create(text,text,int,int,text,text,date,text,text,text,text)', 'execute'), 'الصلاحيات كما كانت');
 end $$;
 \echo ALL LAJNA FIXES TESTS PASSED
 rollback;
