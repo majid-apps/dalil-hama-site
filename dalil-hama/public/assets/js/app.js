@@ -81,8 +81,7 @@ const FN_TAG = /^(?:موقع|لائحة|قائمة|بلا)-|^(?:مثبت|مكر�
 // موقع مقدَّر من معلم في العنوان (وسم موقع-تقريبي): تُذكر كلمة «تقريباً» بجانب المسافة
 const distText = (it, d) => fmtDistance(d) + ((it.t || []).includes('موقع-تقريبي') ? ' تقريباً' : '');
 const nearKind = (k) => NEAR_KINDS.find((x) => x.k === k) || null;
-// مخابز الحلويات ليست أفران خبز، والمعاهد الشرعية (في تصنيف المساجد) ليست جوامع
-const NEAR_NOT = { bread: /دونات|donut|مخبز\s+حلويات/i, mosque: /^(?!(?:ال)?(?:جامع|مسجد|مقام|مصلى|زاوية|ضريح)(?:\s|$))/ };
+const NEAR_NOT = { bread: /دونات|donut|مخبز\s+حلويات/i };   // مخابز الحلويات ليست أفران خبز
 const nearHas = (nk, it) => (!nk.tag || (it.t || []).includes(nk.tag)) && (!nk.loc || !!it.y) && (nk.cats.includes(it.c) || !!(nk.re && (!nk.reCats || nk.reCats.includes(it.c)) && nk.re.test(it.n))) && !(NEAR_NOT[nk.k] && NEAR_NOT[nk.k].test(it.n));
 const REPORT_KINDS = [
   ['wrong_number', 'رقم خاطئ'], ['wrong_info', 'معلومات ناقصة أو خاطئة'], ['closed', 'مغلق نهائياً'],
@@ -573,7 +572,7 @@ function card(it, terms = []) {
       <button class="btn btn-soft share" type="button" data-act="share" aria-label="مشاركة">${I('share', 'sm')}</button>
       ${adminOn() ? `<a class="btn btn-soft" href="/admin/#edit/${it.i}" aria-label="تعديل في الإدارة" title="تعديل في الإدارة">${I('edit', 'sm')}</a>` : ''}
     </div>
-    ${appLabel(it) ? `<div style="margin-top:8px">${appBtn(it)}</div>` : ''}${P.hook('line', it).join('')}${progLine(it)}
+    ${appLabel(it) ? `<div style="margin-top:8px">${appBtn(it)}</div>` : ''}${P.hook('line', it, cat).join('')}${progLine(it)}
   </article>`;
 }
 
@@ -1355,7 +1354,7 @@ const progHtml = (it) => progsOf(it).map(({ p, open, mine, icon }) => (open || m
   : `<div class="owner-note">${I(icon)}<span style="flex:1"><b>${esc(p.ask)}</b><br>${esc(p.askNote)}</span><a class="btn btn-soft" href="${p.path}#n=${it.i}">ابدأ</a></div>`)).join('');
 // تفاصيل النشاط
 let shownItem = '';   // ما رُسم في النافذة المفتوحة
-const itemKey = (it) => (it ? JSON.stringify([it.n, it.c, it.p, it.w, it.nw, it.a, it.d, it.m, it.g, it.y, it.x, it.s, it.e, it.t, it.v, it.f, P.hook('actions', it, state.catById.get(it.c)), P.hook('line', it), appLabel(it), progLine(it)]) : `بلا بطاقة ${state.fresh}`);
+const itemKey = (it) => (it ? JSON.stringify([it.n, it.c, it.p, it.w, it.nw, it.a, it.d, it.m, it.g, it.y, it.x, it.s, it.e, it.t, it.v, it.f, P.hook('actions', it, state.catById.get(it.c)), P.hook('line', it, state.catById.get(it.c)), appLabel(it), progLine(it)]) : `بلا بطاقة ${state.fresh}`);
 /** بعد المزامنة: بطاقة مفتوحة من نسخة الجهاز وصلت الآن أو تغيّرت تُرسم من جديد، إلا إن كان الزائر يكتب فيها */
 function refreshItem() {
   const id = Number(((openSheetKey || '').match(/^item:(\d+)$/) || [])[1]);

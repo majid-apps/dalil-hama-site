@@ -2,7 +2,7 @@
 // لافتة الرئيسية في index.html بين علامتي «برنامج: fajr»، وتنسيقها في site.css.
 const URL_ = 'https://majid.cfd/fajr/';
 const MOSQUE_CAT = /(^|\s)(مساجد|مسجد|جامع)(\s|$)/;
-// التصنيف «مساجد ومعاهد شرعية» (مجيد 26/12): الزرّان للمسجد وحده، والمعهد يبقى له «اتصال» و«واتساب»
+// التصنيف «مساجد ومعاهد شرعية» (مجيد 26/12): ما اسمه لا يبدأ بهذه الكلمات معهد شرعي
 const MOSQUE_NAME = /^(?:ال)?(?:جامع|مسجد|مقام|مصلى|زاوية|ضريح)(?:\s|$)/;
 
 export function mount(kit) {
@@ -11,16 +11,19 @@ export function mount(kit) {
     const m = ((kit.settings() || {}).fajr_girls || {})[it.i];
     return Number.isInteger(m) ? `<a class="btn btn-sahar btn-block" href="${URL_}?m=${m}&c=girls&src=dalil" target="_blank" rel="noopener" data-act="sahar">حُورُ السَّحَر 🌙</a>` : '';
   };
-  const buttons = (it, cat) => {
-    if (!cat || !MOSQUE_CAT.test(cat.n) || !MOSQUE_NAME.test(it.n)) return '';
+  const pair = (it, cat) => {
+    if (!cat || !MOSQUE_CAT.test(cat.n)) return '';
     const u = (c) => `${URL_}?m=${it.i}&c=${c}&src=dalil`;   // src=dalil: الحملة تعدّ من انضمّ من الدليل
     return `<a class="btn btn-fajr" href="${u('boys')}" target="_blank" rel="noopener" data-act="fajr">💪 فرسان الفجر</a><a class="btn btn-sahar" href="${u('girls')}" target="_blank" rel="noopener" data-act="sahar">حُورُ السَّحَر 🌙</a>`;
   };
+  // المسجد: الزرّان مكان «اتصال» و«واتساب». المعهد الشرعي: الزرّان في سطر تحت أزراره، فيبقى رقمه ظاهراً
+  const isMosque = (it) => MOSQUE_NAME.test(it.n);
+  const extra = (it, cat) => { const g = girls(it); if (g) return g; const p = isMosque(it) ? '' : pair(it, cat); return p && `<div style="display:flex;gap:8px">${p}</div>`; };
   return {
-    actions: buttons,
-    line: (it) => { const g = girls(it); return g ? `<div style="margin-top:8px">${g}</div>` : ''; },
-    // المسجد: زرّا الحملة في نافذته أيضاً (من رابط مشارَك أو نتيجة بحث)
-    detail: (it, cat) => { const b = buttons(it, cat); if (b) return `<div class="block"><p class="block-title">حملة الفجر في هذا المسجد</p><div style="display:flex;gap:8px">${b}</div></div>`;
-      const g = girls(it); return g ? `<div class="block">${g}</div>` : ''; },
+    actions: (it, cat) => (isMosque(it) ? pair(it, cat) : ''),
+    line: (it, cat) => { const x = extra(it, cat); return x ? `<div style="margin-top:8px">${x}</div>` : ''; },
+    // زرّا الحملة في نافذة البطاقة أيضاً (من رابط مشارَك أو نتيجة بحث)
+    detail: (it, cat) => { const x = isMosque(it) ? pair(it, cat) : extra(it, cat);
+      return x ? `<div class="block"><p class="block-title">${isMosque(it) ? 'حملة الفجر في هذا المسجد' : 'حملة الفجر في هذا المعهد'}</p>${isMosque(it) ? `<div style="display:flex;gap:8px">${x}</div>` : x}</div>` : ''; },
   };
 }

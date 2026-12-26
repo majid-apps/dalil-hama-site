@@ -18,12 +18,12 @@ begin
   perform tt.ok((select value->'cats' = '[38]' and value->'names' ? '39' and value->>'path' = '/madrasa/' and value->'page' = 'true' and is_public from public.settings where key = 'prog_madrasa'), 'الدعوة على المدارس والمعاهد');
   perform tt.ok(public.md_info(l1)->>'name' = 'مدرسة تجربة' and public.md_info(l2)->>'name' is null, 'المدرّس الخصوصي ليس منه');
   perform tt.ok(public.md_info(l3)->>'name' = 'معهد تجربة', 'المعهد من اسمه');
-  -- «مساجد ومعاهد شرعية» (0081): الدعوة للمعهد لا للجامع، والمسبحة للجامع لا للمعهد
+  -- «مساجد ومعاهد شرعية» (0081): الدعوة للمعهد لا للجامع، والمسبحة للاثنين (الحملة تفتحها)
   insert into public.categories (id, name, icon) values (40, 'مساجد ومعاهد شرعية', '🕌') on conflict (id) do update set name = excluded.name;
   insert into public.listings (name, category_id, status) values ('معهد جامع تجربة', 40, 'approved') returning id into l4;
   insert into public.listings (name, category_id, status) values ('جامع تجربة الفحص', 40, 'approved') returning id into l5;
   perform tt.ok(public.md_info(l4)->>'name' = 'معهد جامع تجربة' and public.md_info(l5)->>'name' is null, 'الدعوة للمعهد الشرعي لا للجامع');
-  perform tt.ok(tasbih.mosque_of('d' || l4) is null and tasbih.mosque_of('d' || l5) = 'd' || l5, 'المسبحة للجامع لا للمعهد');
+  perform tt.ok(tasbih.mosque_of('d' || l4) = 'd' || l4 and tasbih.mosque_of('d' || l5) = 'd' || l5, 'المسبحة للجامع والمعهد');
   perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000ee","role":"authenticated"}', true);
   perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000ee', true);
   perform tt.ok(not madrasa.link(-5, 'https://x.madrasa.majid.cfd/') and not madrasa.link(l1, 'https://evil.example/') and not madrasa.link(l1, 'https://evil.majid.cfd.example/'), 'لا ربط لبطاقة غير منشورة ولا لرابط غريب');
