@@ -9,7 +9,7 @@
 |---|---|---|---|---|
 | **المحاسبة** | مستودع `aposamir/shyra-trad` وحده | قاعدته وخادمه | سطر في `settings.apps` (زر على بطاقة صاحبه) | حذف السطر من الإدارة، ولا شيء في كود الدليل |
 | **شعيرة للبودرة الحرارية** | مستودع `aposamir/shyra-pwdr-cotg` وحده | قاعدته وحاويته (shyra-pwdr-cotg.majid.cfd) | سطر في `settings.apps` (زر على بطاقة صاحبه)، مثل المحاسبة | حذف السطر من الإدارة، ولا شيء في كود الدليل |
-| **فرسان الفجر وحور السحر** | مستودع `majid-apps/fajr-sahar` | قاعدته وخادمه (majid.cfd/fajr) | `public/fajr/`: `site.js` (زرّا بطاقة المسجد)، `site.css`، `admin.js` (شاشة «الحملة») | القسم 1-ب |
+| **فرسان الفجر وحور السحر** | مستودع `majid-apps/fajr-sahar` | قاعدته وخادمه (majid.cfd/fajr) | `public/fajr/`: `site.js` (زرّا بطاقة المسجد، وزر الحور وحده لبطاقة في `settings.fajr_girls`)، `site.css`، `admin.js` (شاشة «الحملة») | القسم 1-ب |
 | **المسبحة** | مستودع `aposamir/ibn-awf-Tasbih` | مخطط `tasbih` | `public/tasbih/`: `site.js` و`salawat.js` (زر المليارية واختيار المسجد)، `site.css`، `admin.js` (شاشة «المسبحة») | القسم 1-ب و`drop/tasbih.sql` |
 | **اطلب بضاعتك** | `public/asaar/` | مخطط `asaar` و`settings.prices` | `site.js` (أزرار البطاقة)، `admin.js` (طلبات النشر) | القسم 1-ب و`drop/asaar.sql` |
 | **لجان الأحياء** | `public/lajna/` | مخطط `lajna` | لا شيء (رابط مستقل) | القسم 1-ب و`drop/lajna.sql` |
