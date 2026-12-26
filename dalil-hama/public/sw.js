@@ -9,7 +9,7 @@ const SHELL = [
   '/assets/css/app.css?v=38',
   '/assets/js/theme.js?v=3',
   '/assets/js/resume.js?v=2',
-  '/assets/js/app.js?v=117',
+  '/assets/js/app.js?v=118',
   '/assets/js/trade.js?v=4',
   '/assets/js/programs.js',
   '/assets/js/specialty.js?v=1',

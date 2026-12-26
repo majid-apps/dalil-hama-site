@@ -16,7 +16,7 @@ begin
   perform lajna.publish();
   select slug, reg_key into sl, k from lajna.committees where id = v;
   perform tt.ok(public.lj_me(t)->>'kind' is null and public.lj_me(t)->'services' = '[]', 'لا خدمة تلقائية');
-  perform tt.ok((select value->'keys'->>c::text is null and value->>'ask' = 'تفعيل برنامج الخدمات لأهل الحي' from public.settings where key = 'prog_lajna'), 'الزر خامل');
+  perform tt.ok((select value->'keys'->>c::text is null and (value->>'idle')::boolean and value->>'ask' = 'تفعيل برنامج الخدمات لأهل الحي' from public.settings where key = 'prog_lajna'), 'الزر خامل');
   perform tt.ok(public.lj_register(sl, k, 'اسم ثلاثي كامل', '03010000001', '0944000001', 2, 'بناء')->>'error' = 'not_found', 'لا تسجيل قبل التفعيل');
   perform tt.ok(public.lj_batch_create(t, '', null, 5)->>'error' = 'no_service', 'لا دفعة قبل التفعيل');
   perform tt.ok((public.lj_service(t, true, 'mazout')->>'ok')::boolean, 'تفعيل المازوت');

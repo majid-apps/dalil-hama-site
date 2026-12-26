@@ -36,11 +36,10 @@ const ERR = {
 };
 const errText = (e) => ERR[e] || 'تعذّر الاتصال. تحقق من الإنترنت وحاول مجدداً.';
 const $ = (s, r = document) => r.querySelector(s);
-// خدمات أهل الحي: لا شيء مفعّل حتى تفعّله اللجنة. المازوت يظهر دائماً ولو خاملاً
+// خدمات أهل الحي: لا شيء مفعّل ولا يُذكر للأهالي حتى تفعّله اللجنة
 const PRESETS = [['mazout', 'المازوت', '🛢'], ['gas', 'الغاز', '🔥'], ['bread', 'الخبز', '🍞'], ['aid', 'المساعدات', '📦']];
 const svcIcon = (k) => (PRESETS.find((p) => p[0] === k) || [0, 0, '📋'])[2];
-const SOON = '<button class="btn btn-soft btn-lg" type="button" disabled style="opacity:.55">🛢 توزيع المازوت — لم تفعّله اللجنة بعد</button>';
-const svcLinks = (list, href) => `<div class="lj-acts">${list.map((v) => `<a class="btn btn-gold btn-lg" href="${esc(href(v.kind))}">${svcIcon(v.kind)} ${esc(v.title)}</a>`).join('')}${list.some((v) => v.kind === 'mazout') ? '' : SOON}</div>`;
+const svcLinks = (list, href) => `<div class="lj-acts">${list.map((v) => `<a class="btn btn-gold btn-lg" href="${esc(href(v.kind))}">${svcIcon(v.kind)} ${esc(v.title)}</a>`).join('')}</div>`;
 const day = (v) => new Date(v + 'T12:00:00').toLocaleDateString('ar-SY-u-nu-latn');
 const myUrl = (slug, key, ref) => `${location.origin}/lajna/#r=${slug}.${key}.${ref}`; // الرابط الشخصي للمسجَّل
 /** عنوان الواجهة العلوية: الكلمة الأخيرة تُذهَّب */
@@ -113,12 +112,12 @@ async function page(card, key) {
   if (mine) { box.innerHTML = `<div class="lj-box lj-center"><div class="lj-big">🗂</div><a class="btn btn-gold btn-lg" href="#a=${esc(mine)}">لوحة اللجنة</a></div>`; return; }
   const ph = (r.phones || [])[0];
   if (r.committee) {
-    const call = ph ? `<div class="lj-acts" style="margin-top:12px"><a class="btn btn-soft" href="tel:${esc(ph)}">📞 اتصال</a>${/^09/.test(ph) ? `<a class="btn btn-wa" target="_blank" rel="noopener" href="${esc(waHref(ph, (r.services || []).length ? `السلام عليكم، أريد رابط التسجيل في خدمات الحي (${r.name}).` : `السلام عليكم، نرجو تفعيل برنامج الخدمات لأهل الحي (${r.name}).`))}">${(r.services || []).length ? 'اطلبوا رابط التسجيل' : 'اطلبوا التفعيل'}</a>` : ''}</div>` : '';
+    const call = ph ? `<div class="lj-acts" style="margin-top:12px"><a class="btn btn-soft" href="tel:${esc(ph)}">📞 اتصال</a>${/^09/.test(ph) ? `<a class="btn btn-wa" target="_blank" rel="noopener" href="${esc(waHref(ph, `السلام عليكم، أريد رابط التسجيل في خدمات الحي (${r.name}).`))}">اطلبوا رابط التسجيل</a>` : ''}</div>` : '';
     const list = r.services || [];
-    box.innerHTML = `<div class="lj-box lj-center"><div class="lj-big">🏘</div><h2 style="justify-content:center">${list.length ? 'خدمات أهل الحي' : 'تفعيل برنامج الخدمات لأهل الحي'}</h2>
-      ${r.reg && list.length ? `<p>اختاروا الخدمة للتسجيل أو الاستعلام:</p>${svcLinks(list, (k) => `#c=${r.reg}.${k}`)}`
-    : list.length ? `<p>المفعّل الآن: <b>${list.map((v) => esc(v.title)).join('، ')}</b>. التسجيل برابط ترسله اللجنة لأهل الحي.</p>${call}`
-      : `<p>يفعّل رئيس اللجنة ما يريده من لوحته. لم تُفعَّل أي خدمة بعد.</p><div class="lj-acts">${SOON}</div>${call}`}</div>`;
+    if (!list.length) { box.innerHTML = `<div class="lj-box lj-center"><button class="btn btn-soft btn-lg" type="button" disabled style="opacity:.55">تفعيل برنامج الخدمات لأهل الحي</button></div>`; return; }
+    box.innerHTML = `<div class="lj-box lj-center"><div class="lj-big">🏘</div><h2 style="justify-content:center">خدمات أهل الحي</h2>
+      ${r.reg ? `<p>اختاروا الخدمة للتسجيل أو الاستعلام:</p>${svcLinks(list, (k) => `#c=${r.reg}.${k}`)}`
+    : `<p>المفعّل الآن: <b>${list.map((v) => esc(v.title)).join('، ')}</b>. التسجيل برابط ترسله اللجنة لأهل الحي.</p>${call}`}</div>`;
     return;
   }
   const wait = '<p>وصل طلبكم إلى إدارة الدليل. بعد الموافقة افتحوا هذه الصفحة من الجوال نفسه فتظهر لوحة اللجنة.</p>';
@@ -163,7 +162,7 @@ async function register(ref) {
   const list = info.services || [];
   if (!info.kind || (!kd && list.length > 1)) {
     hero(info.name, 'خدمات أهل الحي');
-    box.innerHTML = `<div class="lj-box lj-center"><p>${list.length ? 'اختاروا الخدمة:' : 'لم تفعّل اللجنة هذه الخدمة بعد.'}</p>${svcLinks(list, (k) => `#c=${slug}.${key}.${k}`)}</div>`;
+    box.innerHTML = `<div class="lj-box lj-center"><p>${list.length ? 'اختاروا الخدمة:' : 'لم تُفعَّل هذه الخدمة.'}</p>${svcLinks(list, (k) => `#c=${slug}.${key}.${k}`)}</div>`;
     return;
   }
   const kind = info.kind, what = esc(info.title);

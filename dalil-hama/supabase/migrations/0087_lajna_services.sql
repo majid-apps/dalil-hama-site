@@ -344,7 +344,7 @@ create or replace function lajna.publish()
 returns void language sql security definer set search_path = public as $$
   insert into public.settings as t (key, value, is_public)
     select 'prog_lajna', jsonb_build_object('on', c.enabled, 'path', '/lajna/', 'icon', 'list', 'cats', to_jsonb(c.cats), 'names', '{}'::jsonb,
-      'title', 'لجان الأحياء والمخاتير', 'open', 'خدمات أهل الحي', 'mine', 'لوحة اللجنة', 'ask', 'تفعيل برنامج الخدمات لأهل الحي',
+      'title', 'لجان الأحياء والمخاتير', 'open', 'خدمات أهل الحي', 'mine', 'لوحة اللجنة', 'ask', 'تفعيل برنامج الخدمات لأهل الحي', 'idle', true,
       'askNote', 'للجنة الحي أو المختار: يسجّل الأهالي من جوالاتهم، وتُرتَّب الدفعات وتُطبع أوراق الاستلام.',
       'invite', 'في دليل حماة برنامج للجان الأحياء والمخاتير: تسجيل الأهالي وتوزيع المازوت أو الغاز أو المساعدات بالدفعات من الجوال، واللجنة تفعّل ما تريد.',
       'opens', '{}'::jsonb,

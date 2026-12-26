@@ -1360,12 +1360,14 @@ function progsOf(it) {
   }
   return out;
 }
+/** `idle`: قبل التفعيل زر خامل لا يُضغط ولا دعوة (صاحبه يفعّل من رابطه الخاص) */
+const progIdle = (p, icon) => `<button class="btn btn-soft btn-block" type="button" disabled style="opacity:.55;cursor:default">${I(icon, 'sm')}${esc(p.ask)}</button>`;
 const progOpen = (p, it) => esc((p.opens || {})[it.i] || p.open);   // نص خاص ببطاقة (مركز أشعة ضمن المخابر)
 const progLine = (it) => progsOf(it).map(({ p, open, mine, icon }) => (open ? `<div style="margin-top:8px"><a class="btn btn-primary btn-block" href="${p.path}#${open}">${I(icon, 'sm')}${progOpen(p, it)}</a></div>`
-  : mine ? '' : `<div style="margin-top:8px"><a class="btn btn-soft btn-block" href="${p.path}#n=${it.i}">${I(icon, 'sm')}${esc(p.ask)}</a></div>`)).join('');
+  : mine ? '' : `<div style="margin-top:8px">${p.idle ? progIdle(p, icon) : `<a class="btn btn-soft btn-block" href="${p.path}#n=${it.i}">${I(icon, 'sm')}${esc(p.ask)}</a>`}</div>`)).join('');
 const progHtml = (it) => progsOf(it).map(({ p, open, mine, icon }) => (open || mine
   ? `<div class="block" style="display:flex;gap:8px;flex-wrap:wrap">${open ? `<a class="btn btn-primary btn-lg" style="flex:1" href="${p.path}#${open}">${I(icon, 'sm')}${progOpen(p, it)}</a>` : ''}${mine ? `<a class="btn btn-soft btn-lg" style="flex:1" href="${p.path}#n=${it.i}">${I('edit', 'sm')}${esc(p.mine)}</a>` : ''}</div>`
-  : `<div class="owner-note">${I(icon)}<span style="flex:1"><b>${esc(p.ask)}</b><br>${esc(p.askNote)}</span><a class="btn btn-soft" href="${p.path}#n=${it.i}">ابدأ</a></div>`)).join('');
+  : p.idle ? `<div class="block">${progIdle(p, icon)}</div>` : `<div class="owner-note">${I(icon)}<span style="flex:1"><b>${esc(p.ask)}</b><br>${esc(p.askNote)}</span><a class="btn btn-soft" href="${p.path}#n=${it.i}">ابدأ</a></div>`)).join('');
 // تفاصيل النشاط
 let shownItem = '';   // ما رُسم في النافذة المفتوحة
 const itemKey = (it) => (it ? JSON.stringify([it.n, it.c, it.p, it.w, it.nw, it.a, it.d, it.m, it.g, it.y, it.x, it.s, it.e, it.t, it.v, it.f, P.hook('actions', it, state.catById.get(it.c)), P.hook('line', it, state.catById.get(it.c)), appLabel(it), progLine(it)]) : `بلا بطاقة ${state.fresh}`);
