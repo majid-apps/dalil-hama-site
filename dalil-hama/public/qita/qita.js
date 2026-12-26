@@ -7,7 +7,7 @@
 //   /qita/#a=رمز     فتح اللوحة على جهاز آخر
 // السيارة والقطع والاسم والرقم والعنوان والجواب لا تصل إلى الخادم: على جهاز الزبون وفي واتساب فقط. لا يستورد من الدليل إلا core.js.
 import { rpc, esc, toLatinDigits, fmtNum, store, telHref, isMobile, normalizePhone, waHref, timeAgo } from '/assets/js/core.js';
-import { KINDS, YEARS } from './catalog.js?v=1';
+import { KINDS, YEARS } from './catalog.js?v=2';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -346,7 +346,7 @@ function home() {
     const mine = myList();
     box.innerHTML = `<div class="head"><h1>${ds.length ? 'الطلبات' : 'طلباتي'}</h1></div>${ds.map(([c, t]) => `<div class="card bar"><h2 data-n="${esc(c)}">لوحة محلي</h2><a class="b main" href="#a=${esc(t)}">افتح</a></div>`).join('')}${mine.map(mineHtml).join('')}
       ${ds.length || mine.length ? '' : '<div class="card stack"><p>لا طلبات محفوظة على هذا الجهاز.</p><p class="mut">لطلب قطعة أو بيع شيء مستعمل افتح بطاقة المحل في الدليل واضغط زر الطلب. وإن كنت صاحب محل فافتح بطاقتك واضغط «استقبل الطلبات من بطاقتك»، أو افتح رابط لوحتك الذي حفظته.</p></div>'}
-      <div class="acts" style="margin-top:12px"><button class="b" type="button" id="find">محلات تستقبل الطلبات</button><a class="b" href="/?c=23">محلات السيارات</a><a class="b" href="/?c=95">من يشتري الخردة</a></div>`;
+      <div class="acts" style="margin-top:12px"><button class="b" type="button" id="find">محلات تستقبل الطلبات</button><a class="b" href="/?c=23">محلات السيارات</a><a class="b" href="/?c=115">محلات الدراجات</a><a class="b" href="/?c=95">من يشتري الخردة</a></div>`;
   };
   draw();
   box.onclick = (e) => { if (e.target.id === 'find') { others(null); return; } mineClick(e, () => { if (live) draw(); }); };
