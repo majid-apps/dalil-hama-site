@@ -336,6 +336,7 @@ sudo dalil-hama-site status
 ## 10) سجل الإصدارات (الأحدث أولاً)
 | الإصدار | التاريخ | المحتوى |
 |---|---|---|
+| v1.75.0 | 26/12/2026 | **بطاقتان للجنة واحدة** (طلب مجيد: المختار ورئيس اللجنة قائمة واحدة): migration `0086_lajna_shared.sql` (`lajna.cards` و`lajna.committee_of`)، وضمّ بطاقتي غرناطة 1، واختبار `tests/lajna_shared.sql` — `update` ثم `install-db` |
 | v1.74.0 | 26/12/2026 | **خريطة مدينة حماة المحفوظة** (طلب مجيد، بلا الريف) في «صحّح الدبوس»: `assets/maps/hama-streets.json` (شوارع ونهر وسكة وحدائق من OpenStreetMap عبر `api.openstreetmap.org/api/0.6/map`، نحو 65 ك.ب مضغوطة) تُحفظ في ذاكرة `dh-maps-1`، مع زر «خريطة النت». `admin.js?v=149`، `admin.css?v=25`، `pinmap.js?v=2`، `dh-v232`. |
 | v1.73.2 | 26/12/2026 | **البطاقة تبقى بعد واتساب** (طلب مجيد): الإدارة تحفظ آخر بطاقة مفتوحة وموضعها في `localStorage` أيضاً (ساعة)، فتعود ولو قتل أندرويد المتصفح. `resume.js?v=2`، `dh-v231`. |
 | v1.73.1 | 26/12/2026 | **إصلاح: الحفظ من الإدارة كان يُرفض** (403 `permission denied for schema private`) منذ 0084: مشغّل `listings_address` بلا `security definer`. migration `0085_address_trigger_rights.sql` — يحتاج `update` ثم `install-db`. **كل مشغّل جديد ينادي دوالّ `private` يُفحص بدور `authenticated` لا `postgres`.** |
