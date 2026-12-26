@@ -12,7 +12,7 @@
 | **فرسان الفجر وحور السحر** | مستودع `majid-apps/fajr-sahar` | قاعدته وخادمه (majid.cfd/fajr) | `public/fajr/`: `site.js` (زرّا بطاقة المسجد، وزر الحور وحده لبطاقة في `settings.fajr_girls`)، `site.css`، `admin.js` (شاشة «الحملة») | القسم 1-ب |
 | **المسبحة** | مستودع `aposamir/ibn-awf-Tasbih` | مخطط `tasbih` | `public/tasbih/`: `site.js` و`salawat.js` (زر المليارية واختيار المسجد)، `site.css`، `admin.js` (شاشة «المسبحة») | القسم 1-ب و`drop/tasbih.sql` |
 | **اطلب بضاعتك** | `public/asaar/` | مخطط `asaar` و`settings.prices` | `site.js` (أزرار البطاقة)، `admin.js` (طلبات النشر) | القسم 1-ب و`drop/asaar.sql` |
-| **لجان الأحياء** | `public/lajna/` | مخطط `lajna` | لا شيء (رابط مستقل) | القسم 1-ب و`drop/lajna.sql` |
+| **لجان الأحياء والمخاتير** | `public/lajna/` | مخطط `lajna` | `settings.prog_lajna` فقط (0079) | القسم 1-ب و`drop/lajna.sql` |
 | **حجز المواعيد / اطلب دواءك / طلب التحاليل / دورك / اطلب قطعة / إصلاح / اطلب خدمتك / احجز يومك / متوفر الآن / شام كاش / سيارات للبيع / اشترك بالنادي** | `public/mawaed/` و`dawa/` و`tahalil/` و`dorak/` و`qita/` و`islah/` و`khidma/` و`hajz/` و`wafir/` و`sham/` و`sayara/` و`nadi/` | مخطط باسم كل منها | `settings.prog_<اسمه>` فقط | القسم 1-ب و`drop/<اسمه>.sql` |
 | **الياسين** | مستودع `majid-apps/kahraba` | مخطط `kahraba` (مزامنة مشفّرة) | لا شيء | `drop/kahraba.sql`؛ لا يُعمل عليه إلا بطلبه باسمه |
 
