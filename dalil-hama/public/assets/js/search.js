@@ -138,6 +138,7 @@ export class SearchIndex {
 
     const raw = tokens(q).filter((t) => !STOP.has(t));
     const terms = (raw.length ? raw : tokens(q)).slice(0, 6);
+    if (!terms.length) return { results: [], cats: [], areas: [], fuzzy: false, terms: [] };   // رموز فقط («؟»، «%»، وجه تعبيري)
     const stems = terms.map((t) => { const syn = synonym(t); return stem(syn ? normalize(syn) : t); });
     const origStems = terms.map(stem);
 

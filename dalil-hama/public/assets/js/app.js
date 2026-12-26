@@ -41,6 +41,16 @@ const waMsg = (it, ph = '') => {
     + `${location.origin}\n\nنشكر لكم حسن تعاونكم، ونتمنى لكم دوام التوفيق وسعة الرزق 🌹🤍`;
 };
 
+/** العدد مع معدوده: «نتيجة واحدة»، «نتيجتان»، «5 نتائج»، «12 نتيجة»، «102 نتيجة». forms = [مفرد، مثنى، جمع، تمييز 11–99، بعد المئة] */
+const counted = (n, [one, two, few, many, one100]) => {
+  if (n === 1) return one;
+  if (n === 2) return two;
+  const r = n % 100;
+  return `${fmtNum(n)} ${r >= 3 && r <= 10 ? few : r > 10 ? many : one100}`;
+};
+const nResults = (n) => counted(n, ['نتيجة واحدة', 'نتيجتان', 'نتائج', 'نتيجة', 'نتيجة']);
+const nItems = (n) => counted(n, ['نشاط واحد', 'نشاطان', 'أنشطة', 'نشاطاً', 'نشاط']);
+
 // sessionStorage قد يُمنع (تصفح خاص أو إعدادات المتصفح): لا يُعطّل نموذج الإبلاغ ولا تسجيل عامل الخدمة
 const ssGet = (k) => { try { return sessionStorage.getItem(k); } catch { return null; } };
 const ssSet = (k, v) => { try { if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch { /* ignore */ } };
@@ -455,7 +465,7 @@ function dutyHtml() {
 function ruralCard() {
   const names = state.areas.filter((a) => a.r && state.ruralAreaCounts.get(a.n))
     .sort((a, b) => state.ruralAreaCounts.get(b.n) - state.ruralAreaCounts.get(a.n)).slice(0, 4).map((a) => a.n).join('، ');
-  return `<a class="portal" href="/?v=rural" data-nav="rural"><span class="em" aria-hidden="true">🌾</span><span class="txt"><b>نواحي حماة</b><small>${esc(names)} وغيرها · ${fmtNum(state.rural.length)} نشاطاً</small></span>${I('chev')}</a>`;
+  return `<a class="portal" href="/?v=rural" data-nav="rural"><span class="em" aria-hidden="true">🌾</span><span class="txt"><b>نواحي حماة</b><small>${esc(names)} وغيرها · ${nItems(state.rural.length)}</small></span>${I('chev')}</a>`;
 }
 
 function waNumber(it) {
@@ -632,7 +642,7 @@ function sectionHead(title, sub = '', more = '') {
 }
 
 function catTile(c) {
-  return `<a class="cat" href="/?c=${c.i}" data-cat="${c.i}" style="--hue:${catHue(c)}"><span class="em" aria-hidden="true">${c.ic}</span><b>${esc(c.n)}</b><small>${fmtNum(state.counts.get(c.i) || 0)} نشاط</small></a>`;
+  return `<a class="cat" href="/?c=${c.i}" data-cat="${c.i}" style="--hue:${catHue(c)}"><span class="em" aria-hidden="true">${c.ic}</span><b>${esc(c.n)}</b><small>${nItems(state.counts.get(c.i) || 0)}</small></a>`;
 }
 
 function renderHome() {
@@ -655,7 +665,7 @@ function renderHome() {
   if (featured.length >= 3) h += `<section class="section">${sectionHead('مميّزون في حماة', 'أنشطة موثّقة ننصح بها')}<div class="rail">${featured.map((it) => card(it)).join('')}</div></section>`;
   if (popular.length >= 3) h += `<section class="section">${sectionHead('الأكثر تواصلاً', 'الأرقام التي يتصل بها الناس أكثر هذه الفترة')}<div class="rail">${popular.map((it) => card(it)).join('')}</div></section>`;
   if (areas.length) {
-    h += `<section class="section">${sectionHead('تصفّح حسب الحي')}<div class="filters" style="flex-wrap:wrap;overflow:visible;margin:0;padding:0">${areas.slice(0, 18).map((a) => `<a class="pill" href="/?a=${encodeURIComponent(a.n)}">${esc(a.n)} <small style="opacity:.6">${fmtNum(state.areaCounts.get(a.n))}</small></a>`).join('')}</div></section>`;
+    h += `<section class="section">${sectionHead('تصفّح حسب الحي')}<div class="filters" style="flex-wrap:wrap;overflow:visible;margin:0;padding:0">${areas.slice(0, 18).map((a) => `<a class="pill" href="/?a=${encodeURIComponent(a.n)}">${esc(a.n)} <small style="opacity:.8">${fmtNum(state.areaCounts.get(a.n))}</small></a>`).join('')}</div></section>`;
   }
   h += `<section class="section">${sectionHead('أُضيفت حديثاً')}<div class="rail">${newest.map((it) => card(it)).join('')}</div></section>`;
   h += `<section class="section"><div class="announce" style="background:var(--brand-soft);border-color:transparent;align-items:center;flex-wrap:wrap">
@@ -669,9 +679,9 @@ function renderRural() {
   const byCount = (m, key) => (a, b) => (m.get(key(b)) || 0) - (m.get(key(a)) || 0);
   const towns = state.areas.filter((a) => a.r && state.ruralAreaCounts.get(a.n)).sort(byCount(state.ruralAreaCounts, (a) => a.n));
   const cats = state.cats.filter((c) => state.ruralCounts.get(c.i)).sort(byCount(state.ruralCounts, (c) => c.i));
-  const townTile = (a, i) => `<a class="cat" href="/?v=rural&a=${encodeURIComponent(a.n)}" style="--hue:${(i * 47 + 150) % 360}"><span class="em" aria-hidden="true">🏘️</span><b>${esc(a.n)}</b><small>${fmtNum(state.ruralAreaCounts.get(a.n))} نشاط</small></a>`;
-  const catTileR = (c) => `<a class="cat" href="/?v=rural&c=${c.i}" data-cat="${c.i}" style="--hue:${catHue(c)}"><span class="em" aria-hidden="true">${c.ic}</span><b>${esc(c.n)}</b><small>${fmtNum(state.ruralCounts.get(c.i))} نشاط</small></a>`;
-  return `<div class="results-head"><div class="results-title"><a class="back" href="/" data-act="back" aria-label="رجوع">${I('back')}</a><h2>🌾 نواحي حماة</h2><span class="count">${fmtNum(state.rural.length)} نشاطاً</span></div></div>
+  const townTile = (a, i) => `<a class="cat" href="/?v=rural&a=${encodeURIComponent(a.n)}" style="--hue:${(i * 47 + 150) % 360}"><span class="em" aria-hidden="true">🏘️</span><b>${esc(a.n)}</b><small>${nItems(state.ruralAreaCounts.get(a.n))}</small></a>`;
+  const catTileR = (c) => `<a class="cat" href="/?v=rural&c=${c.i}" data-cat="${c.i}" style="--hue:${catHue(c)}"><span class="em" aria-hidden="true">${c.ic}</span><b>${esc(c.n)}</b><small>${nItems(state.ruralCounts.get(c.i))}</small></a>`;
+  return `<div class="results-head"><div class="results-title"><a class="back" href="/" data-act="back" aria-label="رجوع">${I('back')}</a><h2>🌾 نواحي حماة</h2><span class="count">${nItems(state.rural.length)}</span></div></div>
     <p class="notice" style="margin-top:8px">أرقام وعناوين البلدات والقرى خارج مدينة حماة. استعمل شريط البحث للبحث داخل النواحي وحدها.</p>
     <section class="section">${sectionHead('تصفّح حسب البلدة')}<div class="cat-grid">${towns.map(townTile).join('')}</div></section>
     <section class="section">${sectionHead('تصفّح حسب التصنيف')}<div class="cat-grid">${cats.map(catTileR).join('')}</div></section>
@@ -688,7 +698,7 @@ function renderCats() {
     <input class="input" id="cat-filter" type="search" inputmode="search" autocomplete="off" aria-label="ابحث في التصنيفات" placeholder="ابحث في التصنيفات… (مثلاً: محامي، صيدلية، خردة)" style="margin-top:8px">
     <div class="cat-grid" id="cat-grid" style="margin-top:8px">${cats.map(catTile).join('')}</div>
     <p class="notice" id="cat-none" hidden>لا تصنيف بهذا الاسم. جرّب كلمة أخرى، أو اكتب ما تبحث عنه في خانة البحث أعلى الصفحة.</p>
-    <section class="section">${sectionHead('الأحياء')}<input class="input" id="area-filter" type="search" inputmode="search" autocomplete="off" aria-label="ابحث في الأحياء" placeholder="ابحث في الأحياء… (مثلاً: الحاضر، القصور، 15 آذار)" style="margin-bottom:8px"><div class="filters" id="area-grid" style="flex-wrap:wrap;overflow:visible;margin:0;padding:0">${areas.map((a) => `<a class="pill" href="/?a=${encodeURIComponent(a.n)}">${esc(a.n)} <small style="opacity:.6">${fmtNum(state.areaCounts.get(a.n))}</small></a>`).join('')}</div></section>`;
+    <section class="section">${sectionHead('الأحياء')}<input class="input" id="area-filter" type="search" inputmode="search" autocomplete="off" aria-label="ابحث في الأحياء" placeholder="ابحث في الأحياء… (مثلاً: الحاضر، القصور، 15 آذار)" style="margin-bottom:8px"><div class="filters" id="area-grid" style="flex-wrap:wrap;overflow:visible;margin:0;padding:0">${areas.map((a) => `<a class="pill" href="/?a=${encodeURIComponent(a.n)}">${esc(a.n)} <small style="opacity:.8">${fmtNum(state.areaCounts.get(a.n))}</small></a>`).join('')}</div></section>`;
 }
 
 // أزرار «الأقرب إليك» في الرئيسية: ما له أنشطة في الدليل فقط، ثم «كل الأماكن»
@@ -704,7 +714,7 @@ function specHomeHtml() {
   const ks = SPECS.filter((s) => n.get(s.k)).sort((a, b) => n.get(b.k) - n.get(a.k));
   if (!ks.length) return '';
   const dent = state.catById.get(DENTIST_CAT);
-  const pill = (href, ic, label, k) => `<a class="pill" href="${esc(href)}">${ic} ${esc(label)} <small style="opacity:.6">${fmtNum(k)}</small></a>`;
+  const pill = (href, ic, label, k) => `<a class="pill" href="${esc(href)}">${ic} ${esc(label)} <small style="opacity:.8">${fmtNum(k)}</small></a>`;
   return `<section class="section">${sectionHead('🩺 أطباء حسب الاختصاص', 'اختر الاختصاص، أو اكتبه في البحث: «غدد سكري»، «قلبية الحاضر»')}<div class="filters" id="spec-home" style="flex-wrap:wrap;overflow:visible;margin:0;padding:0">${ks.map((s) => pill(specHref(s.k), s.ic, s.n, n.get(s.k))).join('')}${dent && state.counts.get(DENTIST_CAT) ? pill(`/?c=${DENTIST_CAT}`, dent.ic, 'أسنان', state.counts.get(DENTIST_CAT)) : ''}</div></section>`;
 }
 /** list: الأطباء قبل تصفية الاختصاص (بالحي والبحث نفسيهما) كي تصدق الأعداد */
@@ -712,7 +722,7 @@ function specChips(p, list) {
   const n = specCounts(list);
   const ks = SPECS.filter((s) => n.get(s.k) || s.k === p.t);
   if (!ks.length) return '';
-  const chip = (t, label, k) => `<a class="pill${(p.t || '') === t ? ' on' : ''}" href="${esc(urlFor({ ...p, t, l: null, hash: '' }))}"${(p.t || '') === t ? ' aria-current="true"' : ''}>${label} <small style="opacity:.6">${fmtNum(k)}</small></a>`;
+  const chip = (t, label, k) => `<a class="pill${(p.t || '') === t ? ' on' : ''}" href="${esc(urlFor({ ...p, t, l: null, hash: '' }))}"${(p.t || '') === t ? ' aria-current="true"' : ''}>${label} <small style="opacity:.8">${fmtNum(k)}</small></a>`;
   return `<div class="filters near-chips" id="spec-chips" role="group" aria-label="الاختصاص">${chip('', 'كل الاختصاصات', list.length)}${ks.map((s) => chip(s.k, `${s.ic} ${esc(s.n)}`, n.get(s.k) || 0)).join('')}</div>`;
 }
 // شريط الاختيار في شاشة «القريب»
@@ -790,7 +800,7 @@ function renderList(p, mode) {
   state.list = list;
   state.terms = res.terms || [];
   state.shown = 0;
-  $('#status').textContent = waitGeo ? 'حدّد موقعك لعرض الأقرب إليك' : `${fmtNum(list.length)} نتيجة`;
+  $('#status').textContent = waitGeo ? 'حدّد موقعك لعرض الأقرب إليك' : nResults(list.length);
 
   const cc = catCountsOf(mode);
   const ac = areaCountsOf(mode);
@@ -814,6 +824,8 @@ function renderList(p, mode) {
   } else if (mode === 'near' || (sort === 'near' && state.geo)) {
     extra = `<div class="geo-bar"><span>${I('locate', 'sm')}المسافات من موقعك ${geoStale() ? 'السابق' : 'الحالي'}</span><button class="btn btn-soft" type="button" data-act="locate">${I('refresh', 'sm')}تحديث موقعي</button></div>`;
     if (geoStale() && !state.geoTried) { state.geoTried = true; locate(true); }
+  } else if (sort === 'near') {
+    extra = `<div class="geo-bar"><span>${I('locate', 'sm')}لم يُحدَّد موقعك، فالقائمة غير مرتّبة بالمسافة</span><button class="btn btn-soft" type="button" data-act="locate">${I('locate', 'sm')}حدّد موقعي</button></div>`;
   }
   if (mode === 'near') {
     const nk = nearKind(p.e);
@@ -844,14 +856,14 @@ function renderList(p, mode) {
   }
   if (mode === 'search' && p.q && state.hasRural && !res.phone && !res.widened) {
     const rr = state.index.search(p.q, { cat: p.c, scope: 'rural', noFuzzy: true }).results.length;
-    if (rr) sug.push(`<a href="/?v=rural&q=${encodeURIComponent(p.q)}${p.c ? `&c=${p.c}` : ''}">🌾 ${fmtNum(rr)} نتيجة في نواحي حماة</a>`);
+    if (rr) sug.push(`<a href="/?v=rural&q=${encodeURIComponent(p.q)}${p.c ? `&c=${p.c}` : ''}">🌾 ${nResults(rr)} في نواحي حماة</a>`);
   }
   if (mode !== 'near') extra += specBar;
   // اسم بلدة ريفية بحرفه («سلمية»): عرض بوابتها أولاً بدل نتائج المدينة المتشابهة بالاسم
   if (mode === 'search' && p.q && !p.a) {
     const qn = normalize(p.q).replace(/^(حي|بلده|مدينه)\s+/, '');
     const town = [...state.ruralNames].find((n) => normalize(n) === qn && state.ruralAreaCounts.get(n));
-    if (town) extra += `<a class="portal" href="${areaHref(town)}" data-nav="rural"><span class="em" aria-hidden="true">🌾</span><span class="txt"><b>${esc(town)} — نواحي حماة</b><small>${fmtNum(state.ruralAreaCounts.get(town))} نشاطاً · عرض كل أنشطتها</small></span>${I('chev')}</a>`;
+    if (town) extra += `<a class="portal" href="${areaHref(town)}" data-nav="rural"><span class="em" aria-hidden="true">🌾</span><span class="txt"><b>${esc(town)} — نواحي حماة</b><small>${nItems(state.ruralAreaCounts.get(town))} · عرض كل أنشطتها</small></span>${I('chev')}</a>`;
   }
   if (sug.length) extra += `<div class="cat-suggest">${sug.join('')}</div>`;
   if (res.fuzzy && list.length) extra += `<p class="notice">لم نجد تطابقاً تاماً، إليك أقرب النتائج:</p>`;
@@ -859,13 +871,15 @@ function renderList(p, mode) {
   if (res.widened) extra += `<p class="notice">🌾 لا نتائج في المدينة؛ هذه من نواحي حماة:</p>`;
   const pharmacyView = p.c && /صيدلي/.test((state.catById.get(p.c) || {}).n || '');
   if (mode === 'search' && (pharmacyView || (p.q && /مناوب/.test(normalize(p.q))))) extra = dutyHtml() + extra;
-  const nameHits = mode === 'search' && p.q && !res.phone ? nearNameHits(p.q, list) : [];
+  // «صيدلية» أو «القصور» وحدها كلمة عامة لا اسم محل: نتائجها هي المطلوبة، ولا يسبقها «غير مضاف بعد»
+  const generic = list.length > 0 && !normalize(p.q).includes(' ') && (res.cats || []).length + (res.areas || []).length > 0;
+  const nameHits = mode === 'search' && p.q && !res.phone && !generic ? nearNameHits(p.q, list) : [];
   if (nameHits.length) extra = nearNameHtml(nameHits) + extra;
   const sos = p.q ? emergencyFor(p.q) : [];
   if (sos.length) extra = sosHtml(sos, true) + extra;
 
   view.innerHTML = `<div class="results-head">
-      <div class="results-title"><a class="back" href="/" data-act="back" aria-label="رجوع">${I('back')}</a><h2>${title}</h2>${waitGeo ? '' : `<span class="count">${fmtNum(list.length)} نتيجة</span>`}</div>
+      <div class="results-title"><a class="back" href="/" data-act="back" aria-label="رجوع">${I('back')}</a><h2>${title}</h2>${waitGeo ? '' : `<span class="count">${nResults(list.length)}</span>`}</div>
       ${waitGeo ? '' : filters}
     </div>
     ${extra}
@@ -962,6 +976,7 @@ function loadLeaflet() {
   return leafletPromise;
 }
 
+const MAP_MAX = 2500;   // أكثر من ذلك يبطئ الجوال
 async function renderMap(list) {
   const box = $('#map');
   box.innerHTML = '<div class="empty"><p>جارٍ تحميل الخريطة…</p></div>';
@@ -979,7 +994,8 @@ async function renderMap(list) {
   const pts = list.filter((it) => it.y);
   const brand = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || '#0e5e55';
   const bounds = [];
-  for (const it of pts.slice(0, 2500)) {
+  const shown = pts.slice(0, MAP_MAX);
+  for (const it of shown) {
     const cat = catOf(it);
     const mk = L.circleMarker([it.y, it.x], { radius: 7, weight: 2, color: '#fff', fillColor: it.f ? '#c08f2e' : brand, fillOpacity: 1 });
     mk.bindPopup(`<div class="map-pop" dir="rtl"><b>${esc(it.n)}</b><small>${cat ? cat.ic + ' ' + esc(cat.n) : ''}</small><button type="button" data-open="${it.i}">التفاصيل والاتصال</button></div>`);
@@ -990,8 +1006,9 @@ async function renderMap(list) {
     L.circleMarker([state.geo.lat, state.geo.lng], { radius: 9, weight: 3, color: '#fff', fillColor: '#2563eb', fillOpacity: 1 }).addTo(map).bindTooltip('أنت هنا');
   }
   if (bounds.length) map.fitBounds(bounds, { padding: [30, 30], maxZoom: 16 });
-  if (pts.length < list.length) {
-    box.insertAdjacentHTML('afterend', `<p class="notice" style="margin-top:10px">تظهر على الخريطة ${fmtNum(pts.length)} من أصل ${fmtNum(list.length)} نتيجة (الباقي بلا موقع محدد بعد).</p>`);
+  if (shown.length < list.length) {
+    const why = [pts.length < list.length && 'بعضها بلا موقع محدد بعد', shown.length < pts.length && 'الخريطة تعرض أول 2,500 موقع'].filter(Boolean).join('، و');
+    box.insertAdjacentHTML('afterend', `<p class="notice" style="margin-top:10px">تظهر على الخريطة ${fmtNum(shown.length)} من أصل ${nResults(list.length)} (${why}).</p>`);
   }
   box.addEventListener('click', (e) => {
     const b = e.target.closest('[data-open]');
@@ -1056,7 +1073,7 @@ function updateHead(p, rural) {
   } else if (c) {
     const cn = p.t ? `أطباء ${specOf(p.t).n}` : c.n;
     title = `${cn} في حماة — دليل حماة`;
-    desc = p.t ? `أرقام وعناوين ${cn} في مدينة حماة: ابحث واتصل أو راسل بلمسة واحدة.` : `أرقام وعناوين ${c.n} في مدينة حماة${state.counts.get(c.i) ? ` (${fmtNum(state.counts.get(c.i))} نشاطاً)` : ''}: ابحث واتصل أو راسل بلمسة واحدة.`;
+    desc = p.t ? `أرقام وعناوين ${cn} في مدينة حماة: ابحث واتصل أو راسل بلمسة واحدة.` : `أرقام وعناوين ${c.n} في مدينة حماة${state.counts.get(c.i) ? ` (${nItems(state.counts.get(c.i))})` : ''}: ابحث واتصل أو راسل بلمسة واحدة.`;
   } else if (p.a) {
     title = `أنشطة ${areaTitle(p.a)} في حماة — دليل حماة`;
     desc = `أرقام وعناوين العيادات والصيدليات والمحلات والخدمات في ${areaTitle(p.a)} بمدينة حماة.`;
@@ -1276,7 +1293,7 @@ let nbFor = null; let nbFn = null;
 async function drawNeighbors(id) {
   let groups; let it;
   try {
-    const { buildNeighbors } = await import('./neighbors.js?v=4');
+    const { buildNeighbors } = await import('./neighbors.js?v=5');
     if (nbFor !== state.items) { nbFor = state.items; nbFn = buildNeighbors(state.items, state.ruralNames, state.areas.map((a) => a.n)); }
     it = state.byId.get(id);   // من القائمة نفسها التي بُني منها: المزامنة قد تستبدلها كلها بعد فتح النافذة
     groups = (await nbFn)(it);
@@ -1427,7 +1444,7 @@ function openAdd() {
     <label class="field"><span>الحي <em>(اختياري)</em></span><select class="input" name="area"><option value="">اختر الحي…</option>${areaOpts}</select></label>
     <label class="field"><span>العنوان التفصيلي <em>(اختياري)</em></span><input class="input" name="address" maxlength="400" placeholder="مثال: شارع العلمين، قرب جامع السلطان"></label>
     <div class="field"><span>الموقع على الخريطة <em>(اختياري)</em></span>
-      <div style="display:flex;gap:8px"><input class="input" name="map_url" dir="ltr" maxlength="1200" placeholder="رابط خرائط Google" style="flex:1"><button class="btn btn-soft" type="button" data-act="here">${I('locate', 'sm')}موقعي</button></div>
+      <div style="display:flex;gap:8px"><input class="input" name="map_url" aria-label="رابط الموقع على الخريطة" dir="ltr" maxlength="1200" placeholder="رابط خرائط Google" style="flex:1"><button class="btn btn-soft" type="button" data-act="here">${I('locate', 'sm')}موقعي</button></div>
       <span class="hint">إن كنت في مكان النشاط الآن، اضغط «موقعي» لتحديده تلقائياً.</span></div>
     <label class="field"><span>الموقع الإلكتروني أو الصفحة <em>(اختياري)</em></span><input class="input" name="website" dir="ltr" maxlength="300" placeholder="facebook.com/…"></label>
     <label class="field"><span>نبذة قصيرة <em>(اختياري)</em></span><textarea class="input" name="description" maxlength="600" placeholder="الخدمات، أوقات الدوام، التخصص…"></textarea></label>
@@ -1597,7 +1614,8 @@ document.addEventListener('input', (e) => {
 
 // ─────────────── التفاعل ───────────────
 
-function toast(msg, ms = 2200) {
+// رسالة طويلة (خطوات السماح بالموقع مثلاً) تبقى بقدر قراءتها
+function toast(msg, ms = Math.min(9000, Math.max(2200, msg.length * 60))) {
   const t = $('#toast');
   t.textContent = msg;
   t.classList.add('show');
@@ -1645,8 +1663,12 @@ async function shareImage(it) {
   y = wrap(it.n, 860, 76, 800, '#FFFFFF', y + 30, 96) + 30;
   const cat = (state.cats.find((x) => x.i === it.c) || {}).n;
   if (cat) y = wrap(cat, 800, 40, 500, '#E8D48A', y + 10, 52) + 20;
-  const ph = (it.p || []).slice(0, 2).map((p) => formatPhone(p)).join('   ');
-  if (ph) { g.direction = 'ltr'; y = wrap(ph, 900, 84, 800, '#FFC83D', y + 70, 100) + 20; g.direction = 'rtl'; }
+  const phs = (it.p || []).slice(0, 2).map((p) => formatPhone(p));   // كل رقم في سطره: كان الثاني ينقسم على سطرين
+  if (phs.length) {
+    g.direction = 'ltr'; g.font = '800 84px Plex, "Segoe UI", Tahoma, sans-serif'; g.fillStyle = '#FFC83D'; y += 70;
+    for (const p of phs) { g.fillText(p, W / 2, y, 900); y += 100; }
+    y += 20; g.direction = 'rtl';
+  }
   const ad = it.d || (it.a ? `حماة، ${it.a}` : '');
   if (ad) wrap(ad, 860, 40, 500, '#F6E7B8', y + 50, 54);
   wrap(`${location.host}/?l=${it.i}`, 900, 34, 500, 'rgba(255,255,255,.75)', H - 110, 44);
@@ -1726,11 +1748,12 @@ function locateNow(quiet) {
   const fail = (err) => {
     done();
     if (quiet) return;
+    const btn = state.geo ? 'تحديث موقعي' : 'حدّد موقعي';   // اسم الزر الظاهر أمامه
     if (err && err.code === 1) {
-      geoPerm().then((st) => toast(st === 'granted' ? 'الموقع مسموح للمتصفح لكن خدمة الموقع (GPS) مغلقة في الجوال: فعّلها من شريط الإشعارات ثم اضغط «تحديث موقعي»'
-        : st === 'denied' ? 'كروم يحظر الموقع لهذا الدليل (قد يكون ما زال «مسموحاً» في جوالك): اضغط القفل بجانب العنوان ← الأذونات ← الموقع ← السماح (أو «إعادة تعيين الأذونات»)، ثم «تحديث موقعي». وتأكد أن تطبيق كروم مسموح له بالموقع من إعدادات الجوال'
-        : 'لم يُسمح بالموقع. اضغط «تحديث موقعي» واختر «السماح»'));
-    } else toast('تعذّر تحديد موقعك. تأكد أن «الموقع» مفعّل في الجوال ثم اضغط «تحديث موقعي»');
+      geoPerm().then((st) => toast(st === 'granted' ? `الموقع مسموح للمتصفح لكن خدمة الموقع (GPS) مغلقة في الجوال: فعّلها من شريط الإشعارات ثم اضغط «${btn}»`
+        : st === 'denied' ? `كروم يحظر الموقع لهذا الدليل (قد يكون ما زال «مسموحاً» في جوالك): اضغط القفل بجانب العنوان ← الأذونات ← الموقع ← السماح (أو «إعادة تعيين الأذونات»)، ثم «${btn}». وتأكد أن تطبيق كروم مسموح له بالموقع من إعدادات الجوال`
+        : `لم يُسمح بالموقع. اضغط «${btn}» واختر «السماح»`));
+    } else toast(`تعذّر تحديد موقعك. تأكد أن «الموقع» مفعّل في الجوال ثم اضغط «${btn}»`);
   };
   navigator.geolocation.getCurrentPosition((pos) => { done(); geoOk(pos, quiet); }, (err) => {
     if (err && err.code === 1) { fail(err); return; }
@@ -1873,6 +1896,12 @@ document.addEventListener('click', (e) => {
       if (sheetEls) {
         const pushed = !!(history.state && history.state.sheet);
         hideSheet();
+        // بطاقة من داخل بطاقة (جار): تحلّ محلها فوق القائمة نفسها، وإغلاقها يعيد إلى القائمة لا إلى الرئيسية
+        if (pushed && next.l && !next.q && !next.c && !next.a && !next.v) {
+          history.replaceState(history.state, '', urlFor({ ...params(), l: next.l, hash: '' }));
+          sync();
+          return;
+        }
         if (pushed) {
           history.replaceState({ ...history.state, sheet: false }, '', urlFor(next));
           sync();

@@ -140,7 +140,7 @@ function toast(msg, bad = false) {
   t.style.color = bad ? '#fff' : '';
   t.classList.add('show');
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => t.classList.remove('show'), 2600);
+  toast.t = setTimeout(() => t.classList.remove('show'), Math.min(9000, Math.max(2600, String(msg).length * 60)));
 }
 
 function errMsg(e) {
@@ -148,7 +148,7 @@ function errMsg(e) {
   if (/duplicate key/.test(m)) return 'القيمة موجودة مسبقاً';
   if (/violates foreign key/.test(m)) return 'لا يمكن الحذف لارتباطه ببيانات أخرى';
   if (/forbidden|permission denied|42501/.test(m)) return 'لا تملك صلاحية هذا الإجراء';
-  if (/Failed to fetch|NetworkError/.test(m)) return 'تعذّر الاتصال بالخادم';
+  if (/Failed to fetch|NetworkError|Load failed/.test(m)) return 'تعذّر الاتصال بالخادم';
   return m || 'حدث خطأ غير متوقع';
 }
 
@@ -1419,7 +1419,7 @@ async function adTools() {
   if (!nearP || Date.now() - nearAt > 600000) {
     nearAt = Date.now();
     const items = A.listings.filter((r) => r.status === 'approved').map((r) => ({ i: r.id, n: r.name, a: r.area || undefined, d: r.address || undefined, c: r.category_id, t: r.tags || [], x: r.lng ?? undefined, y: r.lat ?? undefined }));
-    nearP = import('./neighbors.js?v=4').then((m) => m.buildNeighbors(items, new Set(A.areas.filter((a) => a.rural).map((a) => a.name)), A.areas.map((a) => a.name)));
+    nearP = import('./neighbors.js?v=5').then((m) => m.buildNeighbors(items, new Set(A.areas.filter((a) => a.rural).map((a) => a.name)), A.areas.map((a) => a.name)));
     nearP.catch(() => { nearP = null; });
   }
   return { kit: kitP, near: await nearP };
@@ -3294,6 +3294,7 @@ ${missing.length ? `ملفات لم تُجلب: ${missing.join('، ')}\n` : ''}$
 1) على سيرفر جديد: ثبّت الكود من رابط GitHub أعلاه ثم نفّذ sudo dalil-hama-site install-db (يبني القاعدة من migrations).
 2) أعد البيانات من data.json إلى الجداول بالترتيب: categories، areas، listings، settings، ثم البقية.
 3) ملفات site/ نسخة احتياطية للواجهة إن تعذّر الوصول إلى GitHub.
+   أرقام البطاقات القديمة (الجدول private.card_old) ليست في هذا الملف، وهي في نسخة القاعدة الليلية: أعدها منها إن أمكن، ولا تضغط «نفّذ الترقيم» قبلها (يغيّر أرقام كل البطاقات).
 ${extra.map((x, k) => `${k + 4}) ${x.restore}\n`).join('')}
 تنبيه: الملف غير مشفّر ويحوي أرقاماً وملاحظات إدارية؛ لا تتركه في مكان عام.
 `;
@@ -3708,7 +3709,7 @@ async function renderBioPanel(prefill = '') {
 /** يوم + عدد أيام (YYYY-MM-DD) */
 const dayShift = (d, days) => new Date(Date.parse(`${d}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
 function emRow(e) {
-  return `<div class="ph" style="display:flex;gap:8px"><input class="input emoji-in" name="icon" value="${esc(e.icon || '☎️')}"><input class="input" name="name" placeholder="الاسم" value="${esc(e.name || '')}" style="flex:1"><input class="input" name="number" dir="ltr" placeholder="الرقم" value="${esc(e.number || '')}" style="width:130px"><button class="icon-btn" type="button" data-rm aria-label="إزالة">${I('x', 'sm')}</button></div>`;
+  return `<div class="ph" style="display:flex;gap:8px"><input class="input emoji-in" name="icon" value="${esc(e.icon || '☎️')}"><input class="input" name="name" placeholder="الاسم" value="${esc(e.name || '')}" style="flex:1 1 96px;min-width:96px"><input class="input" name="number" dir="ltr" placeholder="الرقم" value="${esc(e.number || '')}" style="flex:0 1 130px;min-width:64px"><button class="icon-btn" type="button" data-rm aria-label="إزالة">${I('x', 'sm')}</button></div>`;
 }
 
 // ─────────────── عام ───────────────
