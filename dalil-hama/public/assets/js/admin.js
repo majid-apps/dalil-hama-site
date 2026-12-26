@@ -848,6 +848,7 @@ async function viewProgs(el) {
     } catch (er) { toast(errMsg(er), true); }
     viewProgs(el);
   };
+  P.hook('progs', el);   // برنامج من programs.js له مفتاحه: يضيف بطاقته بنفسه
 }
 /** برنامج على بطاقة: رابط يفتح به صاحبها لوحته بلا موافقة ثانية، وإزالته منها */
 function progSheet(p, r) {
@@ -3736,7 +3737,7 @@ document.addEventListener('click', (e) => {
 });
 
 // البرامج المستقلة (programs.js، docs/PROGRAMS.md): كل شاشة في مجلد برنامجها. دوالها: view(el)، shown(الشاشة)، ready()، still()، counts()،
-// rowOps(r) وclick(e) لزر في صف البطاقة، task() وquick() في «الإدارة»، backup() في النسخة الكاملة
+// rowOps(r) وclick(e) لزر في صف البطاقة، task() وquick() في «الإدارة»، progs(el) في «البرامج»، backup() في النسخة الكاملة
 const P = loadPrograms('admin', {
   $, $$, I, A, api, rpc, toast, errMsg, confirmBox, openSheet, closeSheet, fmtDate, saveCsv, onView, hubCounts, ownerToken, registerOwnerLink,
 }, (id) => { if (A.me && $('#content') && PROGRAMS[id].view && onView(PROGRAMS[id].view[0])) reroute(); });

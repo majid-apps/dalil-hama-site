@@ -31,7 +31,7 @@
 
 ## 1-ب) برنامج له أزرار أو شاشة خاصة داخل الدليل (`assets/js/programs.js`)
 - السجل `PROGRAMS` فيه **سطر واحد** لكل برنامج: `site` (أزراره في الدليل)، `css`، `lazy` (ملف يُحمَّل عند الضغط)، `admin` و`view` (شاشته ومكانها)، `owner` (زره في صفحة صاحب الرقم). `app.js` و`admin.js` و`owner.js` و`sw.js` لا تذكر ملفاً ولا رابطاً لبرنامج، إلا مكان تبويبه (`pv('…')`) وسطره في `SITE_FILES`.
-- كل ملف يصدّر `mount(kit)` ويعيد دواله، ولا يستورد إلا `core.js` (و`qr.js`). دوال الدليل: `actions`، `line`، `detail`، `sheets`، `data`. ودوال الإدارة: `view`، `shown`، `ready`، `still`، `counts`، `rowOps`، `click`، `task`، `quick`، `backup`. شرحها فوق `loadPrograms` في الملفين.
+- كل ملف يصدّر `mount(kit)` ويعيد دواله، ولا يستورد إلا `core.js` (و`qr.js`). دوال الدليل: `actions`، `line`، `detail`، `sheets`، `data`. ودوال الإدارة: `view`، `shown`، `ready`، `still`، `counts`، `rowOps`، `click`، `task`، `quick`، `backup`، و`progs(el)` يضيف بطاقة البرنامج ومفتاح إيقافه في شاشة «البرامج» (كما في `asaar/admin.js`). شرحها فوق `loadPrograms` في الملفين.
 - برنامج معطوب أو محذوف أو بطيء لا يوقف الدليل ولا غيره: تختفي أزراره وتقول شاشته «تعذّر تحميل هذا البرنامج».
 - **تعديل برنامج:** ملفه في مجلده، ثم `?v=` في سطره (وسطر `<link>` إن كان css)، ثم `VERSION` في `sw.js`. لا يُرفع رقم `app.js` ولا `admin.js`.
 - **حذف برنامج:** (1) نسخة احتياطية ثم `supabase/drop/<اسمه>.sql` إن كان له مخطط، ويُضاف migration تالياً. (2) مجلده في `public/`. (3) سطره في `programs.js`. (4) ما بين علامتي «برنامج: <اسمه>» في `index.html`. (5) سطره في `SITE_FILES`. (6) `VERSION` في `sw.js` وأرقام الملفات المعدّلة. لا يُحذف برنامج إلا بطلب مجيد.

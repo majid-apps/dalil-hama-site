@@ -3,11 +3,11 @@
 -- لا يمسّ الدليل ولا البطاقات: يختفي زر الشراء مع أول مزامنة.
 -- بعده يُحذف في إصدار جديد: public/asaar/ وسطره في assets/js/programs.js وسطره في SITE_FILES، ويُضاف هذا الملف نفسه migration تالياً ليبقى المحذوف محذوفاً عند إعادة البناء.
 begin;
-delete from public.settings where key = 'prices';
+delete from public.settings where key in ('prices', 'prices_off');
 do $$
 declare f regprocedure;
 begin
-  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'pr\_%' or p.proname in ('admin_prices', 'admin_goods', 'admin_goods_decide')) loop
+  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'pr\_%' or p.proname in ('admin_prices', 'admin_goods', 'admin_goods_decide', 'admin_goods_power')) loop
     execute format('drop function %s', f);
   end loop;
 end $$;
