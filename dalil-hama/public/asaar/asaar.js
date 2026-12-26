@@ -21,6 +21,7 @@ const KEPT = 'dh:asaar-kept';       // أكّد أنه حفظ رابط لوحت�
 const ERR = {
   rate: 'محاولات كثيرة خلال وقت قصير. حاول بعد قليل.',
   not_found: 'هذا الرابط لم يعد يعمل. اطلب رابطاً جديداً من صاحب المحل.',
+  off: 'الطلب من المحلات متوقف حالياً. حاول لاحقاً، أو اتصل بالمحل.',
   closed: 'اكتمل عدد المحلات المسموح حالياً.',
   name: 'اكتب اسم المحل (حرفان على الأقل).',
   phone: 'رقم الهاتف غير صحيح.',
@@ -284,7 +285,7 @@ function customer(key, own = false) {
     try {
       const r = await rpc('pr_view', { p_key: key, p_ver: d ? d.ver : 0 });
       if (!live) return;
-      if (!r.ok) { live = false; clearInterval(t); if (dlg.open) dlg.close(); document.title = 'قائمة الأسعار'; box.innerHTML = `<div class="card"><h2>الرابط لا يعمل</h2><p class="mut">${ERR.not_found}</p></div>`; return; }
+      if (!r.ok) { live = false; clearInterval(t); if (dlg.open) dlg.close(); document.title = 'قائمة الأسعار'; box.innerHTML = `<div class="card"><h2>${r.error === 'off' ? 'الطلب متوقف حالياً' : 'الرابط لا يعمل'}</h2><p class="mut">${ERR[r.error] || ERR.not_found}</p></div>`; return; }
       fail = false;
       if (r.same) { stamp(); return; }
       const f = document.activeElement;
