@@ -5,7 +5,7 @@ import {
 } from './core.js';
 import { SearchIndex, highlight, stem } from './search.js';
 import { loadPrograms } from './programs.js';
-import { tradeOf } from './trade.js?v=2';
+import { tradeOf } from './trade.js?v=3';
 import { SPECS, DOCTOR_CAT, DENTIST_CAT, specOf, specsOf, specCounts, specQuery } from './specialty.js?v=1';
 
 const ICONS = '/assets/img/icons.svg';
@@ -59,7 +59,7 @@ const ssSet = (k, v) => { try { if (v === null) sessionStorage.removeItem(k); el
 const QUICK = [
   [4, 'صيدليات'], [2, 'أطباء'], [1, 'مشافي'], [3, 'أسنان'],
   [5, 'مخابر'], [7, 'مطاعم مع خدمة'], [114, 'مطاعم سفري'], [10, 'سوبرماركت'], [9, 'أفران وحلويات'],
-  [15, 'موبايلات'], [21, 'حلاقة وتجميل'], [22, 'صيانة سيارات'], [39, 'معاهد'],
+  [15, 'موبايلات واكسسوارات'], [21, 'حلاقة وتجميل'], [22, 'صيانة سيارات'], [39, 'معاهد'],
   [95, 'بطاريات كسر وخردة'],
 ];
 // «الأقرب إليك» للحالات الطارئة (v1.26.0، طلب مجيد 15/12): زر لكل حاجة في الرئيسية وفي «القريب»، الرابط /?v=near&e=المفتاح.
@@ -81,7 +81,8 @@ const FN_TAG = /^(?:موقع|لائحة|قائمة|بلا)-|^(?:مثبت|مكر�
 // موقع مقدَّر من معلم في العنوان (وسم موقع-تقريبي): تُذكر كلمة «تقريباً» بجانب المسافة
 const distText = (it, d) => fmtDistance(d) + ((it.t || []).includes('موقع-تقريبي') ? ' تقريباً' : '');
 const nearKind = (k) => NEAR_KINDS.find((x) => x.k === k) || null;
-const NEAR_NOT = { bread: /دونات|donut|مخبز\s+حلويات/i };   // مخابز الحلويات ليست أفران خبز
+// مخابز الحلويات ليست أفران خبز، والمعاهد الشرعية (في تصنيف المساجد) ليست جوامع
+const NEAR_NOT = { bread: /دونات|donut|مخبز\s+حلويات/i, mosque: /^(?!(?:ال)?(?:جامع|مسجد|مقام|مصلى|زاوية|ضريح)(?:\s|$))/ };
 const nearHas = (nk, it) => (!nk.tag || (it.t || []).includes(nk.tag)) && (!nk.loc || !!it.y) && (nk.cats.includes(it.c) || !!(nk.re && (!nk.reCats || nk.reCats.includes(it.c)) && nk.re.test(it.n))) && !(NEAR_NOT[nk.k] && NEAR_NOT[nk.k].test(it.n));
 const REPORT_KINDS = [
   ['wrong_number', 'رقم خاطئ'], ['wrong_info', 'معلومات ناقصة أو خاطئة'], ['closed', 'مغلق نهائياً'],

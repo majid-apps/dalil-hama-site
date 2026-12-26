@@ -17,6 +17,11 @@ const ALT = { تصليح: 'صيان', صيان: 'تصليح' };
 // وسوم وظيفية للإدارة لا يُبحث فيها: كلمة «موقع» كانت تطابق كل بطاقة موقعها تقريبي
 const FN_TAG = /^(?:موقع|لائحة|قائمة|بلا)-|^(?:مثبت|مكرر)$/;
 
+// تصنيف «مساجد ومعاهد شرعية» (40) يُبحث فيه كتصنيفين: «معاهد» لا تعرض الجوامع، و«جامع» لا تعرض المعاهد
+const MOSQUES = 40;
+const SHARIA = 'sharia';
+const MOSQUE_NAME = /^(?:ال)?(?:جامع|مسجد|مقام|مصل[ىي]|زاويه|ضريح)(?: |$)/;   // على الاسم الموحّد (normalize)
+
 /** تجذيع خفيف: إزالة «ال» وأدوات الجر الملتصقة وبعض اللواحق الشائعة */
 export function stem(t) {
   if (t.length > 4) {
@@ -80,7 +85,7 @@ export class SearchIndex {
 
   _setup(cats, areas) {
     this.cats = new Map(cats.map((c) => [c.i, c]));
-    this.catTokens = cats.map((c) => ({
+    this.catTokens = cats.flatMap((c) => (c.i === MOSQUES ? [{ ...c, n: 'مساجد' }, { i: SHARIA, n: 'معاهد شرعية', k: '' }] : [c])).map((c) => ({
       id: c.i,
       // «عيادات وأطباء»: تُفهرس «أطباء» أيضاً من دون واو العطف
       stems: [...new Set(tokens(c.n).flatMap((t, j) => (j && t.length > 3 && t[0] === 'و' ? [t, t.slice(1)] : [t])).map(stem))],
@@ -98,8 +103,9 @@ export class SearchIndex {
     it._nn = nm;
     it._r = !!(it.a && this.rural && this.rural.has(it.a));
     it._tok = nm.split(' ').map(stem);
+    it._c = it.c === MOSQUES && !MOSQUE_NAME.test(nm) ? SHARIA : it.c;   // تصنيفها في البحث
     // البحث بالاسم وحده (مع اسم التصنيف والوسوم البديلة)؛ لا يُبحث في العنوان ولا النبذة ولا الحي إلا بالقواعد في search()
-    it._hay = normalize([cat?.n, (it.t || []).filter((t) => !FN_TAG.test(t)).join(' ')].filter(Boolean).join(' '));
+    it._hay = normalize([it.c !== MOSQUES ? cat?.n : it._c === SHARIA ? 'معاهد شرعية' : 'مساجد', (it.t || []).filter((t) => !FN_TAG.test(t)).join(' ')].filter(Boolean).join(' '));
     it._ext = it._hay.split(' ').map(stem);
     it._adr = normalize([it.a, it.d].filter(Boolean).join(' ')); // للعبارات المكانية فقط («سوق الحدادين»)
     it._dig = (it.p || []).map((p) => p.replace(/\D/g, '')).join(' ');
@@ -206,7 +212,7 @@ export class SearchIndex {
           }
           if (!sc && s.length >= 3 && it._nn.includes(s)) sc = 5;
           if (!sc && ALT[s] && it._tok.some((tk) => tk.startsWith(ALT[s]))) sc = 7;
-          if (catHits[i].has(it.c)) sc = sc ? sc + 4 : 8;
+          if (catHits[i].has(it._c)) sc = sc ? sc + 4 : 8;
           // الكلمة تدل على تصنيف والنشاط من تصنيف آخر: تطابق الاسم عَرَضي («دكتور بطاطا» ليس طبيباً)
           else if (sc && catHits[i].size && !fullName) sc = Math.min(sc, 7);
           if (!sc && useArea && areaHits[i].has(it.a)) sc = 5;
@@ -258,7 +264,7 @@ export class SearchIndex {
         for (let i = 0; i < origStems.length; i++) {
           const s = origStems[i];
           if (s.length < 3) continue;
-          if (catHits[i].has(it.c) || fuzzyCat[i].has(it.c)) total += 8;
+          if (catHits[i].has(it._c) || fuzzyCat[i].has(it._c)) total += 8;
           else if (it._tok.some((tk) => tk.startsWith(s))) { total += catHits[i].size || fuzzyCat[i].size ? 3 : 6; if (nameTerm[i]) nameHit = true; }
           else if (useArea && areaHits[i].has(it.a)) total += 4;
           else if (s.length >= 5 ? it._tok.some((tk) => near(tk, s)) : s.length === 4 && it._tok.some((tk) => dotNear(tk, s))) { total += s.length === 4 && it._tok.some((tk) => tk.length === 4 && dotNear(tk, s)) ? 5 : 3; if (nameTerm[i]) nameHit = true; }
@@ -272,7 +278,7 @@ export class SearchIndex {
     // التقريبي: يُحذف الذيل الضعيف (أقل من نصف درجة الأول) ويبقى الأقرب فقط
     if (fuzzy && scored.length > 1) { const cut = scored[0][0] * 0.5; scored = scored.filter((x) => x[0] >= cut); }
     if (fuzzy && scored.length > 40) scored.length = 40;
-    const cats = [...new Set([...catHits, ...fuzzyCat, ...kwHits].flatMap((s) => [...s]))].slice(0, 4);
+    const cats = [...new Set([...catHits, ...fuzzyCat, ...kwHits].flatMap((s) => [...s]).map((c) => (c === SHARIA ? MOSQUES : c)))].slice(0, 4);
     // الأحياء التي تطابقها كل كلمات البحث («الحاضر»، «حي الحاضر») فقط، لا «سوق» وحدها
     const areas = areaHits.length ? [...areaHits[0]].filter((n) => areaHits.every((s) => s.has(n))).slice(0, 3) : [];
     return { results: scored.map((x) => x[1]), cats, areas, fuzzy, terms: origStems };
