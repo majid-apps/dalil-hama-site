@@ -340,3 +340,18 @@ details.note[open] summary { display: none; }
 .dups summary h2::after { content: '▾'; margin-inline-start: auto; color: var(--muted); }
 .dups[open] summary { margin-bottom: 10px; }
 .dups[open] summary h2::after { content: '▴'; }
+
+/* تصحيح الدبوس على الخريطة (pinmap.js) */
+.pinmap { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; background: var(--surface); }
+.pm-head { display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 14px 8px; }
+.pm-head b { flex: 1; font-size: 16px; }
+.pm-wrap { position: relative; flex: 1; min-height: 0; }
+.pm-map { position: absolute; inset: 0; direction: ltr; }
+.pm-pin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -88%); font-size: 40px; line-height: 1; pointer-events: none; z-index: 500; }
+.pm-foot { display: grid; gap: 6px; padding: 8px 14px calc(10px + env(safe-area-inset-bottom)); }
+.pm-foot small { color: var(--muted); }
+.pm-ll { font-variant-numeric: tabular-nums; }
+.pm-btns { display: flex; gap: 8px; }
+.pm-btns [data-ok] { flex: 1; }
+.pm-foot .form-error { margin: 0; }
+.pm-tip { font: 11px/1.3 var(--font); padding: 1px 5px; direction: rtl; }
