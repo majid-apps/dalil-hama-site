@@ -145,6 +145,7 @@ function toast(msg, bad = false) {
 
 function errMsg(e) {
   const m = (e && e.message) || '';
+  if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) return 'النت بطيء ولم يصل الرد. أعد الضغط على «حفظ».';
   if (/duplicate key/.test(m)) return 'القيمة موجودة مسبقاً';
   if (/violates foreign key/.test(m)) return 'لا يمكن الحذف لارتباطه ببيانات أخرى';
   if (/forbidden|permission denied|42501/.test(m)) return 'لا تملك صلاحية هذا الإجراء';
@@ -2502,6 +2503,7 @@ function editListing(id, preset = {}) {
       <label class="field full"><span>العنوان</span><input class="input" name="address" maxlength="400" value="${esc(r.address || '')}"></label>
       <div class="field full"><span>رابط الخريطة</span><div style="display:flex;gap:8px"><input class="input" name="map_url" dir="ltr" maxlength="1200" value="${esc(r.map_url || '')}" style="flex:1"><button class="btn btn-soft" type="button" id="parse-map">استخراج الإحداثيات</button></div></div>
       <label class="field full"><span>الإحداثيات (الصق هنا: 35.142378,36.776854)</span><input class="input" name="coords" dir="ltr" inputmode="text" autocomplete="off" placeholder="35.142378,36.776854" value="${r.lat != null && r.lng != null ? `${r.lat},${r.lng}` : ''}"></label>
+      <button class="btn btn-gold full" type="button" id="pin-map">${I('pin', 'sm')}صحّح الدبوس على الخريطة</button>
       <input type="hidden" name="lat" value="${r.lat ?? ''}"><input type="hidden" name="lng" value="${r.lng ?? ''}">
       <label class="field"><span>الموقع الإلكتروني</span><input class="input" name="website" dir="ltr" maxlength="300" value="${esc(r.website || '')}"></label>
       <label class="field"><span>وسوم <em>(مفصولة بفاصلة: تخصص، خدمات…)</em></span><input class="input" name="tags" value="${esc((r.tags || []).join('، '))}"></label>
@@ -2552,6 +2554,15 @@ function editListing(id, preset = {}) {
       if (c) { setLL(c[0], c[1]); if (!fe.map_url.value || /query=-?\d/.test(fe.map_url.value) || plainCoords(fe.map_url.value)) fe.map_url.value = coordsUrl(c[0], c[1]); }
       else if (!fe.coords.value.trim()) setLL('', '');
     });
+    // اللصق يستبدل القديم دائماً: كان الجديد يلتصق بآخره فيُحفظ القديم
+    fe.coords.addEventListener('paste', (e) => {
+      const c = pair((e.clipboardData || {}).getData?.('text'));
+      if (!c) return;
+      e.preventDefault();
+      fe.coords.value = `${c[0]},${c[1]}`;
+      fe.coords.dispatchEvent(new Event('input'));
+    });
+    fe.coords.addEventListener('focus', () => setTimeout(() => fe.coords.select(), 0));
     fe.map_url.addEventListener('input', () => {
       const c = plainCoords(fe.map_url.value); if (!c) return;
       setLL(c[0], c[1]); fe.coords.value = `${c[0]},${c[1]}`;
@@ -2585,7 +2596,7 @@ function editListing(id, preset = {}) {
   }
   // ما كُتب ولم يُحفظ لا يضيع بلمسة على الخلفية أو بزر الرجوع
   const snap = () => JSON.stringify([[...new FormData(form)], $$('.ph input', form).map((i) => i.value)]);
-  const initial = snap();
+  let initial = snap();
   sheet.guard = () => snap() !== initial;
   // ما في النافذة الآن (لـresume.js): خانات النموذج بترتيبها، والأرقام
   const cells = () => [...form.elements].filter((x) => x.name);
@@ -2595,7 +2606,49 @@ function editListing(id, preset = {}) {
     sh.querySelector('#phones').innerHTML = (d.ph.length ? d.ph : ['']).map((x) => phoneInput(x)).join('');
     cells().forEach((x, i) => { const c = d.v[i]; if (!c || c[0] !== x.name) return; if (x.type === 'checkbox') x.checked = c[1]; else x.value = c[1]; });
   };
-  const openedAt = r.updated_at;
+  let openedAt = r.updated_at;
+  sh.querySelector('#pin-map').onclick = async (ev) => {
+    const b = ev.currentTarget, fe = form.elements;
+    b.disabled = true;
+    try {
+      const { pickPin } = await import('./pinmap.js?v=1');
+      const has = fe.lat.value !== '' && fe.lng.value !== '';
+      const others = A.listings.filter((x) => x.id !== id && x.lat != null && x.status !== 'rejected' && x.status !== 'hidden');
+      const sameArea = others.filter((x) => fe.area.value && x.area === fe.area.value);
+      const mid = (k) => sameArea.map((x) => x[k]).sort((a, z) => a - z)[sameArea.length >> 1];
+      const start = has ? [+fe.lat.value, +fe.lng.value] : sameArea.length ? [mid('lat'), mid('lng')] : [35.1318, 36.7578];
+      const dist = (x) => Math.hypot(x.lat - start[0], (x.lng - start[1]) * 0.82);
+      const near = others.map((x) => [dist(x), x]).filter(([d]) => d < 0.003).sort((a, z) => a[0] - z[0]).slice(0, 40).map(([, x]) => x);
+      await pickPin({
+        start, has, near, title: fe.name.value, pinned: fe.tags.value.includes('مثبت'), saveLabel: id ? 'احفظ الدبوس هنا' : 'اختر هذا المكان',
+        onSave: async (la, ln, pin) => {
+          const fix = (tags) => [...new Set([...tags.filter((t) => t !== APPROX_TAG), ...(pin ? ['مثبت'] : [])])];
+          const clean = snap() === initial;
+          let row = null;
+          if (id) {
+            const [now] = await rest(`listings?id=eq.${id}&select=*`, { signal: AbortSignal.timeout(30000) });
+            if (!now) throw new Error('البطاقة لم تعد موجودة');
+            const note = `📍 ${dayDam()} دبوس مجيد من البطاقة: ${la},${ln}${now.lat != null ? ` (كان: ${now.lat},${now.lng})` : ''}`;
+            const tags = fix(now.tags || []);
+            [row] = await rest(`listings?id=eq.${id}`, { method: 'PATCH', headers: rep, signal: AbortSignal.timeout(30000),
+              body: { lat: la, lng: ln, map_url: coordsUrl(la, ln), tags, admin_note: [now.admin_note, note].filter(Boolean).join('\n') } });
+            if (!row) throw new Error('لم تُحفظ');
+            upsertLocal(row);
+            // ما تغيّر في البطاقة قبل الدبوس (من جهاز آخر) يبقى له تنبيه «تغيّرت» عند «حفظ»
+            if (now.updated_at === openedAt) openedAt = row.updated_at;
+            fe.tags.value = fix(fe.tags.value.split(/[،,]/).map((t) => t.trim()).filter(Boolean)).join('، ');
+            fe.admin_note.value = [fe.admin_note.value.trim(), note].filter(Boolean).join('\n');
+          } else {
+            fe.tags.value = fix(fe.tags.value.split(/[،,]/).map((t) => t.trim()).filter(Boolean)).join('، ');
+          }
+          fe.lat.value = la; fe.lng.value = ln; fe.coords.value = `${la},${ln}`; fe.map_url.value = coordsUrl(la, ln);
+          if (id && clean) initial = snap();
+          if (id) { toast('حُفظ الدبوس ✓'); reroute(); }
+        },
+      });
+    } catch (err) { toast(errMsg(err), true); }
+    b.disabled = false;
+  };
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(form);
@@ -2662,7 +2715,7 @@ function editListing(id, preset = {}) {
         }
       }
       const [row] = id
-        ? await rest(`listings?id=eq.${id}`, { method: 'PATCH', body, headers: rep })
+        ? await rest(`listings?id=eq.${id}`, { method: 'PATCH', body, headers: rep, signal: AbortSignal.timeout(45000) })
         : await rest('listings', { method: 'POST', body: { ...body, source: 'admin' }, headers: rep });
       if (!row) throw new Error('لم تُحفظ: البطاقة لم تعد موجودة (ربما حُذفت)');
       upsertLocal(row);
@@ -3186,6 +3239,7 @@ const SITE_FILES = [
   'assets/js/specialty.js',
   'assets/js/ocr-digits.js',
   'assets/js/ocr.js',
+  'assets/js/pinmap.js',
   'assets/js/owner.js',
   'assets/js/search.js',
   'assets/js/theme.js',
