@@ -787,7 +787,7 @@ function rowOps(r) {
   return `${ph ? ib(telHref(ph), 'phone', 'اتصال') : ''}${wa ? ib(waHref(wa), 'wa', 'واتساب', 'target="_blank" rel="noopener"') : ''}${notice}${map ? ib(esc(map), 'map', 'الخريطة', 'target="_blank" rel="noopener"') : ''}`
     + `${ib(`/?l=${r.id}`, 'eye', 'عرض في الدليل')}`
     + (ph && r.status === 'approved' ? P.hook('rowOps', r).join('') : '')
-    + (ph && r.status === 'approved' ? progList().filter((p) => p.on && progFits(p, r)).map((p) => `<button class="icon-btn" type="button" data-prog="${p.id}:${r.id}" aria-label="${esc(p.title)}" title="${esc(p.title)}">${I(p.icon, 'sm')}</button>`).join('') : '')
+    + (r.status === 'approved' ? progList().filter((p) => p.on && ((ph && progFits(p, r)) || (p.keys || {})[r.id])).map((p) => `<button class="icon-btn" type="button" data-prog="${p.id}:${r.id}" aria-label="${esc(p.title)}" title="${esc(p.title)}">${I(p.icon, 'sm')}</button>`).join('') : '')
     + `<button class="icon-btn" type="button" data-mergerow="${r.id}" aria-label="دمج مع بطاقة أخرى" title="دمج">${I('merge', 'sm')}</button>`
     + `<button class="icon-btn danger" type="button" data-delrow="${r.id}" aria-label="حذف" title="حذف">${I('trash', 'sm')}</button>`
     + `<button class="btn btn-soft" type="button" data-edit="${r.id}">${I('edit', 'sm')}تعديل</button>`;
@@ -845,23 +845,27 @@ async function viewProgs(el) {
     el.querySelectorAll('button').forEach((x) => { x.disabled = true; });
     try {
       const r = pw ? await progCall(p, 'power', { on: yes }) : await progCall(p, 'decide', { id: g.id, card: g.card, ok: yes });
-      if (pw && r.ok) A.settings[`prog_${p.id}`] = { ...A.settings[`prog_${p.id}`], on: yes };
+      if (r.ok) await progKeys(p.id);
       toast(r.ok ? (pw ? (yes ? 'عاد البرنامج إلى العمل' : 'توقف البرنامج') : yes ? 'نُشر. يظهر الزر على البطاقة خلال دقائق' : 'رُفض الطلب') : r.error === 'taken' ? 'البرنامج مفعّل لهذه البطاقة من جهاز آخر' : 'تغيّر هذا الطلب. راجعه من جديد', !r.ok);
     } catch (er) { toast(errMsg(er), true); }
     viewProgs(el);
   };
 }
+/** بطاقات البرنامج المفعّلة تغيّرت: زره على صف البطاقة يتبعها دون إعادة فتح الإدارة */
+const progKeys = (id) => rest(`settings?key=eq.prog_${id}&select=value`).then((l) => { if (l[0]) A.settings[`prog_${id}`] = l[0].value; }).catch(() => {});
 /** برنامج على بطاقة: رابط يفتح به صاحبها لوحته بلا موافقة ثانية، وإزالته منها */
 function progSheet(p, r) {
   const ph = (r.phones || []).find(isMobile) || r.phones[0]; const tok = ownerToken(); const link = `${location.origin}${p.path}#${p.page ? `n=${r.id}` : `c=${tok}`}`;   // page: صفحة تعريف ببرنامج خارجي، تعرف البطاقة برقمها
-  const sh = openSheet(esc(p.title), `<p><b>${esc(r.name)}</b></p><p>${p.page ? 'أرسل صفحة التعريف لصاحب البطاقة. إن أراد البرنامج راسلك منها على واتساب.' : 'أرسل هذا الرابط لصاحب البطاقة وحده، أو افتحه بنفسك للتجربة. يظهر الزر على بطاقته حين ينتهي، بلا موافقة ثانية.'}</p>
-    <div class="ops mt"><button class="btn btn-primary" type="button" id="pg-copy">${I('copy', 'sm')}نسخ الرابط</button>${isMobile(ph) ? `<a class="btn btn-wa" id="pg-wa" target="_blank" rel="noopener" href="${esc(waHref(ph, `السلام عليكم 🌿\n${p.invite || p.title}\n${p.page ? `التفاصيل وطلب التجربة لبطاقة «${r.name}»:` : `هذا رابطكم الخاص لبطاقة «${r.name}»، لا ترسلوه لأحد:`}\n${link}`))}">${I('wa', 'sm')}إرسال لصاحبه</a>` : ''}</div><div class="mt" id="pg-st"></div>`);
+  const own = ph && (p.page || p.invite);   // بلا دعوة (شام كاش): يضيفه صاحبه من لوحته، وهنا حاله وإزالته فقط
+  const sh = openSheet(esc(p.title), `<p><b>${esc(r.name)}</b></p>${own ? `<p>${p.page ? 'أرسل صفحة التعريف لصاحب البطاقة. إن أراد البرنامج راسلك منها على واتساب.' : 'أرسل هذا الرابط لصاحب البطاقة وحده، أو افتحه بنفسك للتجربة. يظهر الزر على بطاقته حين ينتهي، بلا موافقة ثانية.'}</p>
+    <div class="ops mt"><button class="btn btn-primary" type="button" id="pg-copy">${I('copy', 'sm')}نسخ الرابط</button>${isMobile(ph) ? `<a class="btn btn-wa" id="pg-wa" target="_blank" rel="noopener" href="${esc(waHref(ph, `السلام عليكم 🌿\n${p.invite || p.title}\n${p.page ? `التفاصيل وطلب التجربة لبطاقة «${r.name}»:` : `هذا رابطكم الخاص لبطاقة «${r.name}»، لا ترسلوه لأحد:`}\n${link}`))}">${I('wa', 'sm')}إرسال لصاحبه</a>` : ''}</div>` : ''}<div class="mt" id="pg-st"></div>`);
   const reg = () => { if (!p.page) registerOwnerLink(r.id, ph, tok); };
-  sh.querySelector('#pg-copy').onclick = async () => { reg(); try { await navigator.clipboard.writeText(link); toast('نُسخ الرابط'); } catch { toast('تعذّر النسخ. استعمل زر الإرسال.', true); } };
+  if (own) sh.querySelector('#pg-copy').onclick = async () => { reg(); try { await navigator.clipboard.writeText(link); toast('نُسخ الرابط'); } catch { toast('تعذّر النسخ. استعمل زر الإرسال.', true); } };
   if (sh.querySelector('#pg-wa')) sh.querySelector('#pg-wa').onclick = reg;
   const get = (a) => progCall(p, a, { card: r.id }).then(({ card }) => {
     const n = sh.querySelector('#pg-st'); n.innerHTML = card ? `<p>${esc(card.text)}. آخر تعديل ${esc(fmtDate(card.at))}.</p><button class="btn btn-soft" type="button">إزالته من البطاقة نهائياً</button>` : '<p>غير مفعّل على هذه البطاقة بعد.</p>';
-    if (card) n.querySelector('button').onclick = async () => { if (await confirmBox(`إزالة «${esc(p.title)}» من بطاقة «${esc(r.name)}»؟ تُحذف بياناته لهذه البطاقة نهائياً.`, { ok: 'أزله', danger: true })) get('off'); };
+    if (card) n.querySelector('button').onclick = async () => { if (await confirmBox(`إزالة «${esc(p.title)}» من بطاقة «${esc(r.name)}»؟ تُحذف بياناته لهذه البطاقة نهائياً.`, { ok: 'أزله', danger: true })) { if (await get('off')) { await progKeys(p.id); toast('أُزيل من البطاقة'); } } };
+    return true;
   }).catch((e) => toast(errMsg(e), true));
   if (p.page) { if ((p.keys || {})[r.id]) sh.querySelector('#pg-st').innerHTML = `<p>على بطاقته الآن زر «${esc(p.open)}».</p>`; return; }
   get('card');
