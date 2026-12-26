@@ -55,7 +55,7 @@ const failBox = (title, text, again) => {
   if (again) $('#again').onclick = again;
 };
 const loading = () => { box.innerHTML = '<p class="mut">جارٍ التحميل…</p>'; };
-const clean = (s, n = 80) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+const clean = (s, n = 80) => toLatinDigits(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 /** يفتح واتساب من ضغطة المستخدم نفسها؛ وإن منع المتصفح النافذة ففي الصفحة نفسها */
 const goWa = (phone, text) => { const u = waHref(phone, text); const w = window.open(u, '_blank'); if (w) w.opener = null; else location.href = u; };
 
@@ -125,9 +125,10 @@ async function setup(card) {
       <div class="acts"><button class="b main" type="button" data-do="edit">${S.live || S.ask ? 'تغيير الحساب' : 'اكتب حسابي'}</button>${S.live || S.ask ? '<button class="b bad" type="button" data-do="off">إزالة الحساب</button>' : ''}</div>`;
   };
   const edit = () => {
-    const c = S.ask || S; let img = null; const shown = okPic(c.img);
+    const c = S.ask || S; let img = null; let busy = null; const shown = okPic(c.img);
     open('حساب شام كاش', `<label>اسم صاحب الحساب كما يظهر في شام كاش<input name="holder" maxlength="60" autocomplete="off" value="${esc(c.holder || '')}"></label><label>رمز الحساب (انسخه من شام كاش)<input name="code" dir="ltr" maxlength="90" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(c.code || '')}"></label>
       <div id="pic"></div><input type="file" accept="image/*" id="pic-in" hidden><div class="acts" style="margin-bottom:12px"><button class="b sm" type="button" id="pic-add"></button><button class="b sm bad" type="button" id="pic-del">إزالة الصورة</button></div><p class="mut">تتأكد الإدارة منك قبل أن يراه الزبائن، ومع كل تغيير، حمايةً لمالك.</p><div class="acts"><button class="b main">إرسال</button><button class="b" type="button" data-x>رجوع</button></div>`, async (f) => {
+      if (busy && !(await busy)) { formErr('تعذّر فتح هذه الصورة. جرّب لقطة شاشة لرمز حسابك.'); busy = null; return; }   // صورة كبيرة ما زالت تُصغَّر
       const holder = clean(f.holder.value, 60); const code = toLatinDigits(f.code.value).replace(/\s/g, '');
       if (holder.length < 3) { formErr(ERR.holder); f.holder.focus(); return; } if (code && !/^[A-Za-z0-9]{8,64}$/.test(code)) { formErr(ERR.code); f.code.focus(); return; } if (!code && !(img ?? shown)) { formErr(ERR.empty); return; }
       const r = await call('sm_set', { ...args(), p_code: code, p_holder: holder, p_img: img }); if (!live) return;
@@ -135,7 +136,7 @@ async function setup(card) {
     });
     const paint = (v) => { $('#pic', dlg).innerHTML = v ? `<img class="pic" alt="صورة رمز شام كاش" src="${v}">` : ''; $('#pic-del', dlg).hidden = !v; $('#pic-add', dlg).textContent = v ? 'تغيير الصورة' : 'أضف صورة الرمز (اختياري)'; }; paint(shown);
     $('#pic-add', dlg).onclick = () => $('#pic-in', dlg).click(); $('#pic-del', dlg).onclick = () => { img = ''; paint(''); };
-    $('#pic-in', dlg).onchange = async (e) => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; const v = await smallPic(file); if (!live || !dlg.open) return; if (v) { img = v; paint(v); } else formErr('تعذّر فتح هذه الصورة. جرّب لقطة شاشة لرمز حسابك.'); };
+    $('#pic-in', dlg).onchange = async (e) => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; busy = smallPic(file); const v = await busy; if (!v) busy = null; if (!live || !dlg.open) return; if (v) { img = v; paint(v); } else formErr('تعذّر فتح هذه الصورة. جرّب لقطة شاشة لرمز حسابك.'); };
   };
   draw();
   box.onclick = async (e) => {

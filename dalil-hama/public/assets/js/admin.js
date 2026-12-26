@@ -811,9 +811,11 @@ const progList = () => Object.entries(A.settings || {}).filter(([k, p]) => /^pro
 /** تصنيف البطاقة ضمن البرنامج، أو في اسمها كلمة من `names` (كما في app.js) */
 const progFits = (p, r) => (p.cats || []).includes(r.category_id) || (Array.isArray((p.names || {})[r.category_id]) && p.names[r.category_id].some((w) => typeof w === 'string' && w && String(r.name).toLowerCase().includes(w)));
 const progCall = (p, p_act, p_arg = {}) => api(`/rest/v1/rpc/${p.id}_admin`, { method: 'POST', body: { p_act, p_arg } });
+/** من أعاد الإرسال بعد انقطاع له طلبان، ولوحته مع الأخير وحده: يُعرض الأخير، فلا تُقبل لوحة لا يملكها أحد */
+const lastAsk = (l) => l.filter((g, i) => !l.some((x, j) => j > i && x.card === g.card && x.phone === g.phone));
 /** حال كل برنامج وحده: برنامج متعطل لا يمنع عرض غيره */
 async function loadProgs() {
-  A.progs = await Promise.all(progList().map((p) => progCall(p, 'list').then((r) => ({ ...p, r })).catch((e) => ({ ...p, err: errMsg(e) }))));
+  A.progs = await Promise.all(progList().map((p) => progCall(p, 'list').then((r) => ({ ...p, r: { ...r, asks: lastAsk(r.asks) } })).catch((e) => ({ ...p, err: errMsg(e) }))));
   A.progAsks = A.progs.reduce((n, p) => n + (p.r ? p.r.asks.length : 0), 0);
 }
 async function viewProgs(el) {
@@ -832,7 +834,7 @@ async function viewProgs(el) {
   el.innerHTML = A.progs.length ? A.progs.map((p) => `<div class="panel" data-p="${p.id}" style="margin-top:0"><h2>${I(p.icon)}${esc(p.title)}</h2>
       ${p.err ? `<p>${esc(p.err)}</p>` : `<p>${p.r.on ? `يعمل. مفعّل على ${fmtNum(p.r.live)} بطاقة.` : '<b>متوقف.</b> أزراره مخفية، وبياناته محفوظة.'}</p>
       <button class="btn btn-soft" type="button" data-on="${p.r.on ? '' : 1}">${p.r.on ? 'إيقاف البرنامج' : 'تشغيل البرنامج'}</button>
-      ${p.r.asks.length ? p.r.asks.map((g) => askHtml(p, g)).join('') : '<p class="muted" style="margin:12px 0 0">لا طلبات بانتظارك.</p>'}`}</div>`).join('')
+      ${p.r.asks.length ? p.r.asks.map((g) => askHtml(p, g)).join('') : `<p class="muted" style="margin:12px 0 0">${p.page ? 'من يطلبه يراسلك على واتساب.' : 'لا طلبات بانتظارك.'}</p>`}`}</div>`).join('')
     : '<div class="empty"><h3>لا برامج بعد</h3></div>';
   el.onclick = async (e) => {
     const b = e.target.closest('[data-ok], [data-on]'); if (!b) return;
@@ -851,16 +853,17 @@ async function viewProgs(el) {
 }
 /** برنامج على بطاقة: رابط يفتح به صاحبها لوحته بلا موافقة ثانية، وإزالته منها */
 function progSheet(p, r) {
-  const ph = (r.phones || []).find(isMobile) || r.phones[0]; const tok = ownerToken(); const link = `${location.origin}${p.path}#c=${tok}`;
-  const sh = openSheet(esc(p.title), `<p><b>${esc(r.name)}</b></p><p>أرسل هذا الرابط لصاحب البطاقة وحده، أو افتحه بنفسك للتجربة. يظهر الزر على بطاقته حين ينتهي، بلا موافقة ثانية.</p>
-    <div class="ops mt"><button class="btn btn-primary" type="button" id="pg-copy">${I('copy', 'sm')}نسخ الرابط</button>${isMobile(ph) ? `<a class="btn btn-wa" id="pg-wa" target="_blank" rel="noopener" href="${esc(waHref(ph, `السلام عليكم 🌿\n${p.invite || p.title}\nهذا رابطكم الخاص لبطاقة «${r.name}»، لا ترسلوه لأحد:\n${link}`))}">${I('wa', 'sm')}إرسال لصاحبه</a>` : ''}</div><div class="mt" id="pg-st"></div>`);
-  const reg = () => registerOwnerLink(r.id, ph, tok);
+  const ph = (r.phones || []).find(isMobile) || r.phones[0]; const tok = ownerToken(); const link = `${location.origin}${p.path}#${p.page ? `n=${r.id}` : `c=${tok}`}`;   // page: صفحة تعريف ببرنامج خارجي، تعرف البطاقة برقمها
+  const sh = openSheet(esc(p.title), `<p><b>${esc(r.name)}</b></p><p>${p.page ? 'أرسل صفحة التعريف لصاحب البطاقة. إن أراد البرنامج راسلك منها على واتساب.' : 'أرسل هذا الرابط لصاحب البطاقة وحده، أو افتحه بنفسك للتجربة. يظهر الزر على بطاقته حين ينتهي، بلا موافقة ثانية.'}</p>
+    <div class="ops mt"><button class="btn btn-primary" type="button" id="pg-copy">${I('copy', 'sm')}نسخ الرابط</button>${isMobile(ph) ? `<a class="btn btn-wa" id="pg-wa" target="_blank" rel="noopener" href="${esc(waHref(ph, `السلام عليكم 🌿\n${p.invite || p.title}\n${p.page ? `التفاصيل وطلب التجربة لبطاقة «${r.name}»:` : `هذا رابطكم الخاص لبطاقة «${r.name}»، لا ترسلوه لأحد:`}\n${link}`))}">${I('wa', 'sm')}إرسال لصاحبه</a>` : ''}</div><div class="mt" id="pg-st"></div>`);
+  const reg = () => { if (!p.page) registerOwnerLink(r.id, ph, tok); };
   sh.querySelector('#pg-copy').onclick = async () => { reg(); try { await navigator.clipboard.writeText(link); toast('نُسخ الرابط'); } catch { toast('تعذّر النسخ. استعمل زر الإرسال.', true); } };
   if (sh.querySelector('#pg-wa')) sh.querySelector('#pg-wa').onclick = reg;
   const get = (a) => progCall(p, a, { card: r.id }).then(({ card }) => {
     const n = sh.querySelector('#pg-st'); n.innerHTML = card ? `<p>${esc(card.text)}. آخر تعديل ${esc(fmtDate(card.at))}.</p><button class="btn btn-soft" type="button">إزالته من البطاقة نهائياً</button>` : '<p>غير مفعّل على هذه البطاقة بعد.</p>';
     if (card) n.querySelector('button').onclick = async () => { if (await confirmBox(`إزالة «${esc(p.title)}» من بطاقة «${esc(r.name)}»؟ تُحذف بياناته لهذه البطاقة نهائياً.`, { ok: 'أزله', danger: true })) get('off'); };
   }).catch((e) => toast(errMsg(e), true));
+  if (p.page) { if ((p.keys || {})[r.id]) sh.querySelector('#pg-st').innerHTML = `<p>على بطاقته الآن زر «${esc(p.open)}».</p>`; return; }
   get('card');
 }
 
@@ -1031,7 +1034,7 @@ function viewDash(el) {
         ${task('#cands?tab=rep', t.rep, 'بلاغات', t.sender ? `منها ${fmtNum(t.sender)} من جهاز المرسل لا صاحب الرقم` : 'صحّح أو أخفِ', 'flag')}
         ${t.edit ? task('#cands?tab=edit', t.edit, 'بطاقات عُدّلت', 'أشعر أصحابها بالتعديل', 'edit') : ''}
         ${progTasks.map((x) => task(x.href, x.n, x.label, x.hint, x.icon)).join('')}
-        ${progList().length ? task('#progs', A.progAsks || 0, 'طلبات البرامج', progList().map((p) => p.title).join('، '), 'grid') : ''}
+        ${progList().length ? task('#progs', A.progAsks || 0, 'طلبات البرامج', 'طلبات تفعيل تنتظر موافقتك', 'grid') : ''}
         ${task('#listings', s.approved, 'منشور في الدليل', 'عدد الأنشطة الظاهرة للزوار', 'list')}
       </div></div>
     <div class="quick-links">

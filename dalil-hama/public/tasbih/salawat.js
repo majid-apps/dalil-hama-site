@@ -19,7 +19,7 @@ export function mountSalawat(root, { mosques = [], geo = null, masbaha = '', onC
     <p class="sal-lead">اختر مسجدك الأقرب إليك، فتُحسب صلاتك على النبي ﷺ في قائمة مسجدك هذا الأسبوع وفي عدّاد المسبحة المليارية. يُحفظ اختيارك فلا نسألك عنه مرة أخرى.</p>
     <a class="sal-skip" id="sal-skip" href="${masbaha}?m=0" target="_blank" rel="noopener">تجاوز وافتح المسبحة مباشرة ←<small>بلا اختيار مسجد</small></a>
     <div class="sal-f">أقرب مسجد إليك<div class="sal-pick" id="sal-picked" hidden></div>
-      <input id="sal-q" type="search" autocomplete="off" placeholder="ابحث باسم الجامع أو الحي…">
+      <input id="sal-q" type="search" autocomplete="off" aria-label="ابحث باسم الجامع أو الحي" placeholder="ابحث باسم الجامع أو الحي…">
       <button class="sal-near" id="sal-near" type="button">📍 الأقرب إليّ</button>
       <div class="sal-list" id="sal-list"></div></div>
     <p class="sal-err" id="sal-err" role="alert"></p>

@@ -87,7 +87,9 @@ const failBox = (title, text, again) => {
   if (again) $('#again').onclick = again;
 };
 const loading = () => { box.innerHTML = '<p class="mut">جارٍ التحميل…</p>'; };
-const clean = (s, n = 80) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+/** جوال الزبون: ما يبدأ بـ09 عشرة أرقام تماماً، وغيره (أجنبي) بطوله */
+const okPhone = (p) => (p.startsWith('09') ? isMobile(p) : /^\+?\d{9,15}$/.test(p));
+const clean = (s, n = 80) => toLatinDigits(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const kindOf = (k) => (Object.hasOwn(KINDS, k) ? KINDS[k] : KINDS.home);
 const money = (n) => `${fmtNum(n)} ل.س`;
 /** سعر مكتوب: رقم، أو 0 إن كان فارغاً، أو false إن كان خطأ */
@@ -179,7 +181,7 @@ function customer(key) {
     if (d.fault.length < 2) { bad(home ? 'اكتب العمل المطلوب.' : 'اكتب العطل، ولو بكلمتين.', f.fault); return; }
     if (d.come && addr.length < 5) { bad('اكتب العنوان.', f.addr); return; }
     if (name.length < 2) { bad('اكتب اسمك.', f.name); return; }
-    if (!/^\+?\d{9,15}$/.test(phone)) { bad('اكتب رقم جوال صحيحاً ليصلك الجواب.', f.phone); return; }
+    if (!okPhone(phone)) { bad('اكتب رقم جوال صحيحاً ليصلك الجواب.', f.phone); return; }
     if (!v.live) { err.textContent = ERR.not_yet; return; }
     store.set(ME, { ...(store.get(ME) || {}), name, phone, ...(addr ? { addr } : {}) });
     const text = [`السلام عليكم، ${K.start}`, d.thing, `${home ? '' : 'العطل: '}${d.fault}`, d.more, d.pic ? 'معي صورة، أرسلها بعد هذه الرسالة.' : '', home ? '' : d.come ? K.come : v.visit ? K.go : '',
@@ -229,7 +231,7 @@ const NOPE = ['مشغول هذه الأيام', 'ليس من اختصاصي', '�
 function reply(t) {
   stop = () => {}; const o = unpack(t); document.title = 'جواب سريع';
   if (!o) { failBox('هذا الرابط غير مكتمل', 'افتحه من رسالة الزبون نفسها، أو أجبه على واتساب مباشرة.'); return; }
-  const K = kindOf(o.kind); const home = o.kind === 'home'; const today = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  const K = kindOf(o.kind); const home = o.kind === 'home'; const today = new Date(Date.now() + 108e5).toISOString().slice(0, 10);   // دمشق (+3) أينما كان الجوال
   const ways = [[o.come ? 'v' : 'c', o.come ? 'آتي إليك' : 'أحضره إليّ'], ['q', 'أحتاج تفاصيل'], ['x', 'لا أستطيع']]; if (o.kind === 'car' && !o.come) ways[0][1] = 'أحضرها إليّ';
   box.innerHTML = `<div class="head"><div><h1>طلب ${esc(o.name || 'زبون')}</h1><p class="mut">${esc(o.shop)}</p></div><a class="b sm" href="${telHref(o.phone)}">اتصال</a></div>
     <form class="card">${o.thing ? `<h2>${esc(o.thing)}</h2>` : ''}<p style="font-size:17px">${esc(o.fault)}</p>${o.more ? `<p class="mut">${esc(o.more)}</p>` : ''}
@@ -272,7 +274,10 @@ const desks = () => { const d = store.get(DESKS); return d && typeof d === 'obje
 const setDesk = (card, tok) => { const d = desks(); if (tok) d[card] = tok; else delete d[card]; store.set(DESKS, d); store.set(CARDS, Object.keys(d).map(Number)); };
 
 function desk(tok, S = null, pre = null) {
-  let live = true; let tab = 'open'; let find = ''; stop = () => { live = false; };
+  let live = true; let tab = 'open'; let find = ''; let at = Date.now();
+  // لوحة تبقى مفتوحة أياماً: عند العودة إليها يتجدد «اليوم» والمواعيد المتأخرة
+  const see = () => { if (!document.hidden && live && S && !dlg.open && Date.now() - at > 6e5) { at = Date.now(); act('fx_me'); } };
+  document.addEventListener('visibilitychange', see); stop = () => { live = false; document.removeEventListener('visibilitychange', see); };
   /** طلب يعيد اللوحة كاملة فتُرسم؛ وعند الخطأ يعيد نصه */
   const act = async (fn, args = {}) => {
     const r = await call(fn, { p_token: tok, ...args });
@@ -313,7 +318,7 @@ function desk(tok, S = null, pre = null) {
   const people = (w) => `<label>اسم الزبون<input name="n" maxlength="60" autocomplete="off" value="${esc(w.n || '')}"></label><label>جواله (اختياري، لتخبره)<input name="p" type="tel" dir="ltr" maxlength="20" autocomplete="off" value="${esc(w.p || '')}"></label>
       <label>${S.kind === 'home' ? 'العمل' : S.kind === 'car' ? 'السيارة والعطل' : 'الجهاز والعطل'}<input name="t" maxlength="120" autocomplete="off" value="${esc(w.t || '')}"></label>`;
   const keepWho = (id, f, c) => { const p = normalizePhone(f.p.value); store.set(JOBS, { ...kept(), [id]: { n: clean(f.n.value, 60), p, t: clean(f.t.value, 120), c, s: S.card } }); };
-  const badWho = (f) => { if (f.p.value.trim() && !/^\+?\d{9,15}$/.test(normalizePhone(f.p.value))) { formErr('رقم الزبون غير صحيح. صحّحه أو اتركه فارغاً.'); f.p.focus(); return true; } return false; };
+  const badWho = (f) => { if (f.p.value.trim() && !okPhone(normalizePhone(f.p.value))) { formErr('رقم الزبون غير صحيح. صحّحه أو اتركه فارغاً.'); f.p.focus(); return true; } return false; };
   /** رسالة الحالة إلى الزبون. تُفتح بضغطة منه، فلا يمنعها المتصفح */
   const tell = (id, first = false) => {
     const j = S.jobs.find((x) => x.id === id); const w = who(j || {}); if (!j || !w.p) return;
@@ -377,7 +382,7 @@ function desk(tok, S = null, pre = null) {
       <div class="acts"><button class="b main">حفظ</button><button class="b" type="button" data-x>رجوع</button></div>`, async (f) => {
       const p_phone = normalizePhone(f.phone.value);
       if (!isMobile(p_phone)) { formErr(ERR.mobile); return; }
-      const er = await act('fx_set', { p_phone, p_kind: f.kind.value, p_brands: f.brands.value, p_visit: f.visit.checked, p_note: f.note.value, p_paused: f.paused.checked });
+      const er = await act('fx_set', { p_phone, p_kind: f.kind.value, p_brands: toLatinDigits(f.brands.value), p_visit: f.visit.checked, p_note: toLatinDigits(f.note.value), p_paused: f.paused.checked });
       if (er) formErr(er); else if (live) { dlg.close(); say('حُفظت الإعدادات'); }
     }),
     send: () => run('fx_send', {}, 'وصل طلبك إلى الإدارة'),
@@ -450,7 +455,7 @@ function enter({ card, owner }) {
       e.preventDefault(); const f = e.target; const err = $('.err', f); const b = $('button', f); err.textContent = '';
       const ph = f.phone ? normalizePhone(f.phone.value) : '';
       if (f.phone && !isMobile(ph)) { err.textContent = ERR.mobile; f.phone.focus(); return; }
-      b.disabled = true; const x = await go(true, ph, !!(f.visit && f.visit.checked), f.brands ? f.brands.value : ''); b.disabled = false; if (x) err.textContent = errText(x.error);
+      b.disabled = true; const x = await go(true, ph, !!(f.visit && f.visit.checked), f.brands ? toLatinDigits(f.brands.value) : ''); b.disabled = false; if (x) err.textContent = errText(x.error);
     };
   };
   first();

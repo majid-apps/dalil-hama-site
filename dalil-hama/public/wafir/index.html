@@ -19,6 +19,7 @@
   .wf { max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 14px calc(90px + env(safe-area-inset-bottom)); }
   .wf h1 { font-family: var(--font-display); font-size: 25px; line-height: 1.4; margin: 0; overflow-wrap: anywhere; }
   .wf h2 { font-size: 17px; margin: 0; }
+  .wf .card, .wf .note, .wf dialog { overflow-wrap: anywhere; }
   .wf p { margin: 0; }
   .wf .mut { color: var(--muted); font-size: 14px; }
   .wf .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 2px 14px; }
@@ -100,6 +101,6 @@
 </head>
 <body>
 <main class="wf"><div id="box"><p class="mut">جارٍ التحميل…</p></div><dialog id="dlg"></dialog><div class="say" id="say" role="status" aria-live="polite"></div></main>
-<script type="module" src="/wafir/wafir.js?v=1"></script>
+<script type="module" src="/wafir/wafir.js?v=2"></script>
 </body>
 </html>

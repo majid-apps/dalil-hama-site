@@ -14,7 +14,7 @@ begin
   insert into public.listings (name, category_id, phones, status) values ('مطعم صالة تجربة', 7, '{0944000001}', 'approved') returning id into l1;
   insert into public.listings (name, category_id, phones, status) values ('فلافل تجربة', 114, '{0944000002}', 'approved') returning id into l2;
   perform nova.publish();
-  perform tt.ok((select value->'cats' = '[7]' and value->>'path' = '/nova/' and is_public from public.settings where key = 'prog_nova'), 'الدعوة على «مع خدمة» وحدها');
+  perform tt.ok((select value->'cats' = '[7]' and value->>'path' = '/nova/' and value->'page' = 'true' and is_public from public.settings where key = 'prog_nova'), 'الدعوة على «مع خدمة» وحدها');
   perform tt.ok(public.nv_info(l1)->>'name' = 'مطعم صالة تجربة' and public.nv_info(l2)->>'name' is null, 'السفري ليس منه');
   perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000ee","role":"authenticated"}', true);
   perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000ee', true);

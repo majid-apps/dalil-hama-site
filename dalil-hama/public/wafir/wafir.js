@@ -50,7 +50,7 @@ const KINDS = { fuel: 'محطة وقود', gas: 'معتمد غاز' };
 const SAY = { yes: ['متوفر', ''], low: ['قليل', 'wait'], no: ['نفد', 'no'] };
 const CROWD = ['بلا انتظار', 'انتظار قصير', 'ازدحام'];
 const nameOf = (i) => (Object.hasOwn(ITEMS, i) ? ITEMS[i][0] : '');
-const count = (i, n) => (ITEMS[i][1] ? (n === 1 ? 'أسطوانة' : n === 2 ? 'أسطوانتان' : n <= 10 ? `${n} أسطوانات` : `${fmtNum(n)} أسطوانة`) : `${fmtNum(n)} لتر`);
+const count = (i, n) => many(n, ITEMS[i][1] ? ['أسطوانة', 'أسطوانتان', 'أسطوانات', 'أسطوانة'] : ['لتر', 'لتران', 'لترات', 'لتر']);
 
 let sayT;
 function say(t) { const n = $('#say'); n.textContent = t; n.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => n.classList.remove('on'), 2800); }
@@ -85,7 +85,11 @@ const failBox = (title, text, again) => {
   if (again) $('#again').onclick = again;
 };
 const loading = () => { box.innerHTML = '<p class="mut">جارٍ التحميل…</p>'; };
-const clean = (s, n = 80) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+/** جوال الزبون: ما يبدأ بـ09 عشرة أرقام تماماً، وغيره (أجنبي) بطوله */
+const okPhone = (p) => (p.startsWith('09') ? isMobile(p) : /^\+?\d{9,15}$/.test(p));
+/** عدد ومعدوده: [مفرد، مثنى، من 3 إلى 10، وما فوق] */
+const many = (n, [a, b, c, d]) => (n === 1 ? a : n === 2 ? b : `${fmtNum(n)} ${n <= 10 ? c : d}`);
+const clean = (s, n = 80) => toLatinDigits(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 /** يفتح واتساب من ضغطة المستخدم نفسها؛ وإن منع المتصفح النافذة ففي الصفحة نفسها */
 const goWa = (phone, text) => { const u = waHref(phone, text); const w = window.open(u, '_blank'); if (w) w.opener = null; else location.href = u; };
 
@@ -103,15 +107,15 @@ const fillPay = () => document.querySelectorAll('[data-pay]:empty').forEach(asyn
 /** مكان الزر؛ sum المبلغ وno رقم الحجز يصلان إلى صفحة الدفع بعد # */
 const payHtml = (card, sum = '', no = '') => { queueMicrotask(fillPay); return `<div data-pay="${Number(card)}" data-sum="${sum || no ? `${sum || ''}.${no}` : ''}"></div>`; };
 
-// ─────────────── الأيام والأوقات ───────────────
+// ─────────────── الأيام والأوقات (بتوقيت دمشق +3 أينما كان الجوال) ───────────────
 
-const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+const today = () => new Date(Date.now() + 108e5).toISOString().slice(0, 10);
 const utc = (d) => new Date(`${d}T00:00:00Z`);
 const isDay = (d) => /^\d{4}-\d\d-\d\d$/.test(d) && !Number.isNaN(+utc(d));
 const dayText = (d) => (isDay(d) ? new Intl.DateTimeFormat('ar-SY-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: 'UTC' }).format(utc(d)).replace(/\u200f/g, '') : '');
 const addDays = (d, n) => { const x = utc(d); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const near = (d) => (d === today() ? `اليوم ${dayText(d)}` : d === addDays(today(), 1) ? `غداً ${dayText(d)}` : dayText(d));
-const ago = (s) => (s < 90 ? 'الآن' : s < 3600 ? `منذ ${Math.round(s / 60)} دقيقة` : s < 86400 ? `منذ ${Math.round(s / 3600)} ساعة` : s < 172800 ? 'منذ يوم' : `منذ ${Math.floor(s / 86400)} يوماً`);
+const ago = (s) => (s < 90 ? 'الآن' : `منذ ${s < 3600 ? many(Math.round(s / 60), ['دقيقة', 'دقيقتين', 'دقائق', 'دقيقة']) : s < 86400 ? many(Math.round(s / 3600), ['ساعة', 'ساعتين', 'ساعات', 'ساعة']) : many(Math.floor(s / 86400), ['يوم', 'يومين', 'أيام', 'يوماً'])}`);
 const nextText = (x) => (x.day ? `الوصول المتوقع: ${near(x.day)}${x.part === 'am' ? ' صباحاً' : x.part === 'pm' ? ' مساءً' : ''}` : '');
 /** خبر مادة: {k الحال، old انتهى وقته، a عمره}. extra: ما مضى على وصول القائمة */
 const news = (x, i, extra = 0) => { const s = x.st[i]; if (!s || !Object.hasOwn(SAY, s.s)) return { k: '' }; const a = s.a + extra; return { k: s.s, a, old: a > x.fresh }; };
@@ -192,7 +196,7 @@ function people(key = null) {
       const q = Number(toLatinDigits(f.q.value)); const name = clean(f.name.value, 60); const phone = normalizePhone(f.phone.value); const addr = f.addr ? clean(f.addr.value, 150) : '';
       if (!(Number.isInteger(q) && q >= 1 && q <= top)) { formErr(`اكتب عدداً من 1 إلى ${fmtNum(top)}.`); f.q.focus(); return; }
       if (name.length < 2) { formErr('اكتب اسمك.'); f.name.focus(); return; }
-      if (!/^\+?\d{9,15}$/.test(phone)) { formErr('اكتب رقم جوال صحيحاً.'); f.phone.focus(); return; }
+      if (!okPhone(phone)) { formErr('اكتب رقم جوال صحيحاً.'); f.phone.focus(); return; }
       if (f.addr && addr.length < 4) { formErr('اكتب عنوانك ليصل إليك.'); f.addr.focus(); return; }
       store.set(ME, { ...me, name, phone, ...(addr ? { addr } : {}) });
       const b = await call('wf_book', { p_key: x.key, p_round: r.id, p_qty: q }); if (!live) return;
