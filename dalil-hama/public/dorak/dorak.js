@@ -6,7 +6,7 @@
 //   /dorak/#a=رمز    فتح اللوحة على جهاز آخر
 // ما طلبه الزبون واسمه ورقمه وعنوانه لا تصل إلى الخادم: على جهازه وفي رسالة واتساب فقط. لا يستورد من الدليل إلا core.js.
 import { rpc, esc, toLatinDigits, fmtNum, store, telHref, isMobile, normalizePhone, waHref, normalize } from '/assets/js/core.js';
-import { KINDS } from './catalog.js?v=1';
+import { KINDS } from './catalog.js?v=2';
 
 const $ = (s, r = document) => r.querySelector(s);
 const box = $('#box');
@@ -25,7 +25,7 @@ const ERR = {
   mobile: 'اكتب رقم جوال صحيحاً يبدأ بـ09. تصل إليه الحجوزات على واتساب.',
   empty: 'أضف أوقات دوامك أولاً.',
   has_desk: 'لهذه البطاقة لوحة من جهاز آخر. إن كنت صاحبها فاطلب من إدارة الدليل رابطك الخاص.',
-  hours: 'تحقق من الأوقات: النهاية بعد البداية، ولا فترتان متداخلتان في اليوم نفسه.',
+  hours: 'تحقق من الأوقات: النهاية بعد البداية، ولا فترتان متداخلتان في اليوم نفسه. دوام يمتد بعد منتصف الليل يُكتب فترتين: حتى 12:00 ليلاً، ثم من 12:00 في اليوم التالي.',
   taken: 'هذا الوقت لم يعد متاحاً. اختر وقتاً آخر.',
   not_yet: 'لم يبدأ الحجز هنا بعد.',
   services: 'تحقق من القائمة: الاسم من حرفين إلى 80 حرفاً، والمدة من 5 دقائق إلى 10 ساعات.',
@@ -50,6 +50,8 @@ const fillPay = () => document.querySelectorAll('[data-pay]:empty').forEach(asyn
 /** مكان الزر؛ sum المبلغ وno رقم الحجز يصلان إلى صفحة الدفع بعد # */
 const payHtml = (card, sum = '', no = '') => { queueMicrotask(fillPay); return `<div data-pay="${Number(card)}" data-sum="${sum || no ? `${sum || ''}.${no}` : ''}"></div>`; };
 
+/** مبلغ مكتوب بأي صيغة ← أرقام فقط. النقطة والفاصلة تفصلان الآلاف وحدها («25.000»)، فالكسر («12.5») يُرفض ولا يصير 125 */
+const whole = (s) => { const t = toLatinDigits(s).replace(/[\s٬\u200e\u200f]/g, ''); return /^\d{1,3}([.,،٫]\d{3})+$/.test(t) ? t.replace(/[.,،٫]/g, '') : t; };
 let sayT;
 function say(t) { const n = $('#say'); n.textContent = t; n.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => n.classList.remove('on'), 2800); }
 function open(title, html, onSubmit) {
@@ -118,6 +120,8 @@ const starts = (h, step, m) => h.flatMap(([a, b]) => { const out = []; for (let 
 const seatName = (staff, id, W) => { const k = staff.findIndex((s) => s.i === id); return k < 0 ? '' : staff[k].n || (staff.length > 1 ? `${W.seat} ${k + 1}` : ''); };
 const money = (n) => `${fmtNum(n)} ل.س`;
 const W_OF = (k) => KINDS[k] || KINDS.salon;
+/** نص عام فيه «المحل» ← اسم مكان هذه المهنة: المكتب للمحامي، والمركز للعيادات، والمغسل */
+const at_ = (W, t) => t.replaceAll('المحل', W.place).replaceAll('دورك', W.book.includes('دورك') ? 'دورك' : 'موعدك');
 /** القائمة مجموعات بترتيب القائمة الجاهزة، وما أضافه صاحب العمل بنفسه في «أخرى» */
 const grouped = (list, W) => { const g = new Map(W.list.flatMap(([n, l]) => l.map(([x]) => [x, n]))); const m = new Map(W.list.map(([n]) => [n, []])); m.set('أخرى', []); list.forEach((t) => m.get(g.get(t.n) || 'أخرى').push(t)); return [...m].filter(([, l]) => l.length); };
 
@@ -142,10 +146,10 @@ const mineText = (b) => {
     .filter((x, i, l) => x || (i && l[i - 1])).join('\n').replace(/\n{3,}/g, '\n\n');
 };
 const mineHtml = (b) => {
-  const [t, s] = ST[b.st] || ST.new; const alive = ['hold', 'new', 'ok'].includes(b.st);
+  const W = W_OF(b.kind); const [t, s] = (ST[b.st] || ST.new).map((x) => at_(W, x)); const alive = ['hold', 'new', 'ok'].includes(b.st);
   return `<div class="card" data-code="${esc(b.code)}"><h2>${t}</h2><p class="when">${b.full ? `${esc(longDay(b.d))}، اليوم كله` : `${esc(longDay(b.d))}، ${time(b.at)}`}</p><p>${esc(b.name)}${b.with ? `، ${esc(b.with)}` : ''}</p><p class="mut">${s}</p>${alive && ((b.t || []).length || b.more) ? `<p style="margin-top:8px">${[...(b.t || []), b.more].filter(Boolean).map(esc).join('، ')}</p>` : ''}
     ${alive ? `<p class="mut" style="margin-top:8px">رقم الحجز <bdi class="no">${b.no}</bdi></p>` : ''}
-    <div class="acts" style="margin-top:12px">${alive ? `<a class="b ${b.st === 'hold' ? 'main' : 'wa'}" data-m="wa" target="_blank" rel="noopener" href="${esc(waHref(b.phone, mineText(b)))}">${b.st === 'hold' ? 'أرسل الحجز على واتساب' : 'واتساب المحل'}</a>` : `<a class="b main" href="#${esc(b.key)}">اختر وقتاً آخر</a>`}
+    <div class="acts" style="margin-top:12px">${alive ? `<a class="b ${b.st === 'hold' ? 'main' : 'wa'}" data-m="wa" target="_blank" rel="noopener" href="${esc(waHref(b.phone, toLatinDigits(mineText(b))))}">${b.st === 'hold' ? 'أرسل الحجز على واتساب' : `واتساب ${W.place}`}</a>` : `<a class="b main" href="#${esc(b.key)}">اختر وقتاً آخر</a>`}
       ${b.phone ? `<a class="b" href="${telHref(b.phone)}">اتصال</a>` : ''}<button class="b ${alive ? 'bad' : ''}" type="button" data-m="${alive ? 'cancel' : 'hide'}">${alive ? 'إلغاء الحجز' : 'إخفاء'}</button></div></div>`;
 };
 /** يجدد حال الحجوزات المحفوظة. رسالة أُرسلت ولم يصل خبرها إلى الخادم (نت ضعيف) يُعاد إبلاغها */
@@ -174,7 +178,7 @@ async function mineClick(e, after) {
     else if (r.error === 'taken') { saveMine({ ...b, sent: true, st: 'gone' }); say(ERR.taken); }
     after(); return;
   }
-  if (!(await ask('إلغاء الموعد', `يصير موعد ${esc(longDay(b.d))} الساعة ${time(b.at)} متاحاً لغيرك.${b.st === 'hold' ? '' : ' وأخبر المحل برسالة إن كان قد أكّده.'}`, 'إلغاء الموعد', true))) return;
+  if (!(await ask('إلغاء الموعد', `يصير موعد ${esc(longDay(b.d))} الساعة ${time(b.at)} متاحاً لغيرك.${b.st === 'hold' ? '' : ` وأخبر ${W_OF(b.kind).place} برسالة إن كان قد أكّده.`}`, 'إلغاء الموعد', true))) return;
   const r = await call('dr_cancel', { p_code: code });
   if (!r.ok) { say(errText(r.error)); return; }
   dropMine(code); say('أُلغي الموعد'); after();
@@ -191,7 +195,7 @@ function patient(key) {
   const named = () => v.staff.length > 1 && v.staff.some((s) => s.n);
   /** أوقات اليوم التي تتسع لما اختاره. اليوم الكامل وقت واحد: أول الدوام */
   const open_ = (d) => {
-    const from = d.d === v.today ? v.from : 0;
+    const from = v.from - Math.round((utc(d.d) - utc(v.today)) / 864e5) * 1440;   // المهلة قد تعبر منتصف الليل
     if (isFull()) { const a = d.h[0][0]; return a >= from && freeAt(v.staff, d.b, d.d, a, d.h[d.h.length - 1][1] - a, who).length ? [a] : []; }
     const m = need(); return starts(d.h, v.slot, m).filter((t) => t >= from && freeAt(v.staff, d.b, d.d, t, m, who).length);
   };
@@ -221,7 +225,7 @@ function patient(key) {
     const am = cur ? cur.t.filter((t) => t < 720) : []; const pm = cur ? cur.t.filter((t) => t >= 720) : [];
     const grid = (l, h) => (l.length ? `<h3>${h}</h3><div class="times">${l.map((t) => `<button class="t" type="button" data-t="${t}" aria-label="${time(t)}">${clock(t)}</button>`).join('')}</div>` : '');
     const x = $('.days') ? $('.days').scrollLeft : 0;
-    $('#time').innerHTML = `<div class="card"><h2 style="margin-bottom:10px">متى؟</h2>${v.paused ? `<p>${ERR.paused}</p>` : !cur ? `<p>لا وقت متاح في الأيام القادمة${sel.size || who ? ' لما اخترته. غيّر الاختيار، أو اتصل بالمحل' : '. اتصل بالمحل'}.</p>`
+    $('#time').innerHTML = `<div class="card"><h2 style="margin-bottom:10px">متى؟</h2>${v.paused ? `<p>${at_(W, ERR.paused)}</p>` : !cur ? `<p>لا وقت متاح في الأيام القادمة${at_(W, sel.size || who ? ' لما اخترته. غيّر الاختيار، أو اتصل بالمحل' : '. اتصل بالمحل')}.</p>`
     : `<div class="days">${days.map((d) => `<button class="day" type="button" data-d="${d.d}" aria-pressed="${d.d === day}"${d.t.length ? '' : ' disabled style="opacity:.5"'}>${dayName(d.d, v.today)}<small>${dm(d.d)}</small>${d.t.length ? '' : '<small>غير متاح</small>'}</button>`).join('')}</div>${isFull() ? `<p class="mut" style="margin:6px 0 12px">هذه الخدمة تأخذ اليوم كله، من ${time(cur.t[0])}.</p><button class="b main full" type="button" data-t="${cur.t[0]}">احجز ${esc(longDay(day))}</button>` : `${grid(am, 'صباحاً')}${grid(pm, 'بعد الظهر')}`}`}</div>
       ${payHtml(v.card)}
       <p class="mut" style="text-align:center"><a href="/?l=${v.card}">البطاقة في دليل حماة</a></p>`;
@@ -253,17 +257,17 @@ function patient(key) {
       <label style="margin-top:12px">${W.name}<input name="name" maxlength="60" autocomplete="name" value="${esc(me.name || '')}"></label>
       <label>رقم الجوال<input name="phone" type="tel" dir="ltr" maxlength="20" autocomplete="tel" value="${esc(me.phone || '')}"></label>
       ${v.kind === 'wash' ? `<label>نوع السيارة<input name="car" maxlength="60" value="${esc(me.car || '')}"></label>` : ''}
-      ${v.away ? `<label class="opt" style="margin-bottom:12px"><input type="checkbox" name="away"><span>${W.away}<small>${v.kind === 'law' ? 'يتصل بك المكتب في الموعد' : 'قد تكون له أجرة إضافية. يؤكدها المحل'}</small></span></label>${v.kind === 'law' ? '' : '<label id="ad" hidden>العنوان<input name="addr" maxlength="160" placeholder="الحي، الشارع، قرب معلم معروف"></label>'}` : ''}
-      <p class="mut">اسمك ورقمك وما طلبته لا تُحفظ في الدليل. تصل إلى المحل وحده في رسالة واتساب ترسلها أنت.</p>
+      ${v.away ? `<label class="opt" style="margin-bottom:12px"><input type="checkbox" name="away"><span>${W.away}<small>${v.kind === 'law' ? 'يتصل بك المكتب في الموعد' : 'قد تكون له أجرة إضافية. يؤكدها ' + W.place}</small></span></label>${v.kind === 'law' ? '' : '<label id="ad" hidden>العنوان<input name="addr" maxlength="160" placeholder="الحي، الشارع، قرب معلم معروف"></label>'}` : ''}
+      <p class="mut">اسمك ورقمك وما طلبته لا تُحفظ في الدليل. تصل إلى ${W.place} وحده في رسالة واتساب ترسلها أنت.</p>
       <div class="acts"><button class="b main">احجز</button><button class="b" type="button" data-x>رجوع</button></div>`, async (f) => {
       const name = f.name.value.trim(); const phone = normalizePhone(f.phone.value); const away = !!(f.away && f.away.checked); const addr = away && f.addr ? f.addr.value.trim() : ''; const car = f.car ? f.car.value.trim() : '';
       if (name.length < 2) { formErr(`اكتب ${W.name === 'الاسم' ? 'اسمك' : W.name}.`); f.name.focus(); return; }
-      if (!/^\+?\d{9,15}$/.test(phone)) { formErr('اكتب رقم جوال صحيحاً ليتصل بك المحل عند الحاجة.'); f.phone.focus(); return; }
+      if (!/^\+?\d{9,15}$/.test(phone)) { formErr(`اكتب رقم جوال صحيحاً ليتصل بك ${W.place} عند الحاجة.`); f.phone.focus(); return; }
       if (away && f.addr && addr.length < 5) { formErr('اكتب العنوان.'); f.addr.focus(); return; }
       store.set(ME, { ...me, name, phone, ...(f.car ? { car } : {}) });
       const r = await call('dr_book', { p_key: key, p_day: on, p_at: at, p_mins: m, p_who: w || null, p_full: full });
       if (!live) return;
-      if (!r.ok) { if (r.error === 'taken') { dlg.close(); say(ERR.taken); load(true); } else formErr(errText(r.error)); return; }
+      if (!r.ok) { if (r.error === 'taken') { dlg.close(); say(ERR.taken); load(true); } else formErr(at_(W, errText(r.error))); return; }
       saveMine({ ...r, ok: undefined, key, full, t: l.map((t) => t.n), more, away, addr, car });
       sel.clear(); more = ''; q = ''; who = 0; shown = '';
       dlg.close(); mine = [myList()[0], ...mine]; draw(); window.scrollTo(0, 0); load(true);
@@ -272,7 +276,7 @@ function patient(key) {
   };
   box.oninput = (e) => {
     if (e.target.id === 'q') { q = e.target.value; $('#list').innerHTML = listHtml(); }
-    if (e.target.id === 'more') more = e.target.value.trim();
+    if (e.target.id === 'more') more = toLatinDigits(e.target.value).trim();
     if (e.target.name === 'who') { who = Number(e.target.value); drawTimes(); }
     if (e.target.dataset.test) { const n = e.target.dataset.test; if (e.target.checked) sel.add(n); else sel.delete(n); sum(); drawTimes(); }
   };
@@ -320,7 +324,7 @@ function desk(tok, S = null) {
     return `<div class="note"><b>${S.status === 'refused' ? 'لم تُنشر الصفحة' : 'صفحتك غير ظاهرة للناس بعد'}</b><p>${S.status === 'refused' ? 'لم توافق الإدارة. تواصل معها إن كنت صاحب البطاقة، أو أرسل من جديد.' : 'أضف خدماتك ودوامك، ثم اضغط «انشر».'}</p><div class="acts"><button class="b main" type="button" data-do="send">انتهيت، انشر صفحتي</button></div></div>`;
   };
   const span = (b) => `${time(b.at)} – ${time(b.at + b.m)}`;
-  const bookRow = (b) => { const w = b.who === null ? (S.staff.length > 1 ? 'المحل كله' : '') : seatName(S.staff, b.who, W);
+  const bookRow = (b) => { const w = b.who === null ? (S.staff.length > 1 ? `${W.place} كله` : '') : seatName(S.staff, b.who, W);
     return `<div class="row" data-b="${b.id}"><b>${span(b)}<small>${[w ? esc(w) : '', b.st === 'own' ? 'أغلقته أنت' : `رقم الحجز ${b.no}${b.st === 'ok' ? '، مؤكد' : ''}`].filter(Boolean).join('، ')}</small></b><span class="acts">${b.st === 'new' ? '<button class="b sm main" type="button" data-do="ok">تأكيد</button>' : ''}<button class="b sm ${b.st === 'own' ? '' : 'bad'}" type="button" data-do="no">${b.st === 'own' ? 'فتحه' : 'إلغاء'}</button></span></div>`; };
   const busyOf = (d) => S.bookings.filter((b) => b.d === d).map((b) => [b.who, b.at, b.m]);
   const dayHtml = () => {
@@ -380,7 +384,7 @@ function desk(tok, S = null) {
         const out = [];
         for (const r of dlg.querySelectorAll('[data-n]')) {
           if (!$('[data-on]', r).checked) continue;
-          const raw = toLatinDigits($('[data-p]', r).value).replace(/[\s,٬.]/g, ''); const m = $('[data-m]', r).value;
+          const raw = whole($('[data-p]', r).value); const m = $('[data-m]', r).value;
           if (raw && !/^[1-9]\d{0,8}$/.test(raw)) { r.closest('details').open = true; formErr(`السعر غير صحيح: ${r.dataset.n}`); $('[data-p]', r).focus(); return; }
           out.push({ n: r.dataset.n, p: raw ? Number(raw) : null, m: m === 'a' ? 300 : Number(m), a: m === 'a' });
         }
@@ -416,7 +420,7 @@ function desk(tok, S = null) {
     own: (at) => {
       const d = S.days.find((x) => x.d === day); const free = freeAt(S.staff, busyOf(day), day, at, 1); const end = d.h.find(([a, b]) => a <= at && at < b)[1];
       const len = [...new Set([S.slot, 15, 30, 45, 60, 90, 120, 180, 240, end - at])].filter((n) => n <= end - at).sort((a, b) => a - b);
-      open(`إغلاق الساعة ${time(at)}`, `<p>${esc(longDay(day))}. لن يحجزه أحد من الموقع.</p>${S.staff.length > 1 ? `<label>عند من؟<select name="who">${free.map((s) => `<option value="${s.i}">${esc(seatName(S.staff, s.i, W))}</option>`).join('')}<option value="">المحل كله</option></select></label>` : ''}
+      open(`إغلاق الساعة ${time(at)}`, `<p>${esc(longDay(day))}. لن يحجزه أحد من الموقع.</p>${S.staff.length > 1 ? `<label>عند من؟<select name="who">${free.map((s) => `<option value="${s.i}">${esc(seatName(S.staff, s.i, W))}</option>`).join('')}<option value="">${W.place} كله</option></select></label>` : ''}
         <label>المدة<select name="m">${len.map((n) => `<option value="${n}"${n === S.slot ? ' selected' : ''}>${n === end - at ? `حتى ${time(end)}` : mins(n)}</option>`).join('')}</select></label><div class="acts"><button class="b main">إغلاق</button><button class="b" type="button" data-x>رجوع</button></div>`, async (f) => {
         finish(await act('dr_own', { p_day: day, p_at: at, p_mins: Number(f.m.value), p_who: f.who && f.who.value ? Number(f.who.value) : null }), 'أُغلق الوقت');
       });
@@ -424,7 +428,7 @@ function desk(tok, S = null) {
     clear: async (b) => { const k = b.dataset.k; if (await ask('حذف الدوام', `لا مواعيد جديدة يوم ${DAYS[k]} كل أسبوع. الحجوزات الموجودة تبقى.`, 'حذف', true)) { const h = { ...S.hours }; delete h[k]; run('dr_hours', { p_hours: h }, 'حُذف'); } },
     set: () => open('الإعدادات', `<label>تُعرض الأوقات كل<select name="slot">${[10, 15, 20, 30, 45, 60].map((n) => `<option value="${n}"${n === S.slot ? ' selected' : ''}>${mins(n)}</option>`).join('')}</select></label>
       <label>يحجز الناس حتى<select name="ahead">${[3, 7, 14, 30, 60, 90].map((n) => `<option value="${n}"${n === S.ahead ? ' selected' : ''}>${{ 3: '3 أيام', 7: 'أسبوع', 14: 'أسبوعين', 30: 'شهر', 60: 'شهرين', 90: '3 أشهر' }[n]}</option>`).join('')}</select></label>
-      <label>جوال واتساب المحل (تصله الحجوزات ويراه الناس)<input name="phone" type="tel" dir="ltr" maxlength="20" value="${esc(S.phone)}"></label>
+      <label>جوال واتساب ${W.place} (تصله الحجوزات ويراه الناس)<input name="phone" type="tel" dir="ltr" maxlength="20" value="${esc(S.phone)}"></label>
       <label>ملاحظة لمن يحجز (اختياري)<input name="note" maxlength="160" placeholder="${W.note}" value="${esc(S.note)}"></label>
       <label class="opt" style="margin-bottom:12px"><input type="checkbox" name="away"${S.away ? ' checked' : ''}><span>${W.awayMine}</span></label>
       <label class="opt" style="margin-bottom:12px"><input type="checkbox" name="paused"${S.paused ? ' checked' : ''}><span>إيقاف الحجز مؤقتاً<small>يختفي الزر من بطاقتك حتى تعيده</small></span></label>
@@ -508,7 +512,7 @@ function enter({ card, owner }) {
   const form = (r) => {
     box.innerHTML = r.mode === 'take' ? `<form class="card stack"><h1>لوحتك مفتوحة على جهاز آخر</h1><p>لبطاقة «${esc(r.name)}» لوحة حجوزات. فتحها هنا يوقفها على الجهاز الآخر، ويبقى الدوام والحجوزات كما هي.</p><p class="err" role="alert"></p><button class="b main full">افتحها هنا</button></form>`
       : `<form class="card stack"><h1>استقبل الحجوزات من بطاقتك</h1><p>لبطاقة «${esc(r.name)}» في دليل حماة:</p><p>1. تختار خدماتك ومدة كل منها، وتكتب دوامك مرة واحدة.<br>2. يختار الزبون الخدمة ووقتاً يتسع لها.<br>3. تصلك رسالته على واتساب باسمه وطلبه ورقم حجزه.</p>
-        <label>جوال واتساب المحل<input name="phone" type="tel" dir="ltr" maxlength="20" autocomplete="tel" value="${esc(r.phone || '')}"></label>${owner ? '' : '<p class="mut">يظهر الزر على البطاقة بعد موافقة إدارة الدليل.</p>'}<p class="err" role="alert"></p><button class="b main full">ابدأ</button></form>`;
+        <label>جوال واتساب العمل<input name="phone" type="tel" dir="ltr" maxlength="20" autocomplete="tel" value="${esc(r.phone || '')}"></label>${owner ? '' : '<p class="mut">يظهر الزر على البطاقة بعد موافقة إدارة الدليل.</p>'}<p class="err" role="alert"></p><button class="b main full">ابدأ</button></form>`;
     $('form', box).onsubmit = async (e) => {
       e.preventDefault(); const f = e.target; const err = $('.err', f); const b = $('button', f); err.textContent = '';
       const ph = f.phone ? normalizePhone(toLatinDigits(f.phone.value)) : '';

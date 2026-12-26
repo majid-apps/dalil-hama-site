@@ -823,8 +823,8 @@ async function viewProgs(el) {
   const askHtml = (p, g) => {
     const same = (g.card_phones || []).includes(g.phone); const wa = (g.card_phones || []).find(isMobile);
     return `<div data-g="${g.id}" data-card="${g.card}" style="border-top:1px solid var(--line);padding-top:12px;margin-top:12px"><h3 style="margin:0 0 6px">${esc(g.card_name)}</h3>
-      <p>${esc(g.text)}. أُرسل ${esc(fmtDate(g.at))}. رقم المرسل <bdi dir="ltr">${esc(formatPhone(g.phone))}</bdi></p>
-      <div class="warnbox" style="margin-bottom:10px"><span>${same ? 'رقم المرسل هو رقم البطاقة. كتبه بنفسه، فتأكد منه بمكالمة أو رسالة.' : `رقم المرسل <b>ليس في البطاقة</b>. أرقامها: <bdi dir="ltr">${(g.card_phones || []).map((x) => esc(formatPhone(x))).join(' · ') || 'لا يوجد'}</bdi>. تأكد من صاحبها أولاً.`}${g.taken ? ' <b>والبرنامج مفعّل لهذه البطاقة من جهاز آخر.</b>' : ''}</span></div>
+      <p>${esc(g.text)}. أُرسل ${esc(fmtDate(g.at))}. رقم المرسل <bdi dir="ltr" style="white-space:nowrap">${esc(formatPhone(g.phone))}</bdi></p>
+      <div class="warnbox" style="margin-bottom:10px"><span>${same ? 'رقم المرسل هو رقم البطاقة. كتبه بنفسه، فتأكد منه بمكالمة أو رسالة.' : `رقم المرسل <b>ليس في البطاقة</b>. أرقامها: ${(g.card_phones || []).map((x) => `<bdi dir="ltr" style="white-space:nowrap">${esc(formatPhone(x))}</bdi>`).join('، ') || 'لا يوجد'}. تأكد من صاحبها أولاً.`}${g.taken ? ' <b>والبرنامج مفعّل لهذه البطاقة من جهاز آخر.</b>' : ''}</span></div>
       <div class="ops" style="display:flex;flex-wrap:wrap;gap:8px"><a class="btn btn-soft" target="_blank" rel="noopener" href="${p.path}#${esc(g.key)}">${I('eye', 'sm')}معاينة</a>
         ${wa ? `<a class="btn btn-wa" target="_blank" rel="noopener" href="${esc(waHref(wa, `السلام عليكم 🌿\nوصلنا طلب لتفعيل «${p.title}» على بطاقتكم «${g.card_name}» في دليل حماة. هل أنتم من أرسله؟`))}">${I('wa', 'sm')}اسأل صاحب البطاقة</a>` : ''}
         ${g.taken ? '' : `<button class="btn btn-primary" type="button" data-ok="1">${I('check', 'sm')}موافقة ونشر</button>`}<button class="btn btn-soft" type="button" data-ok="">رفض</button></div></div>`;

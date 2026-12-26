@@ -7,7 +7,7 @@
 //   /khidma/#a=رمز    فتح اللوحة على جهاز آخر
 // الطلب والاسم والرقم والعنوان والجواب والدفتر لا تصل إلى الخادم. لا يستورد من الدليل إلا core.js.
 import { rpc, esc, toLatinDigits, fmtNum, store, telHref, isMobile, normalizePhone, waHref, timeAgo } from '/assets/js/core.js';
-import { KINDS } from './catalog.js?v=2';
+import { KINDS } from './catalog.js?v=3';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -81,10 +81,12 @@ const failBox = (title, text, again) => {
   if (again) $('#again').onclick = again;
 };
 const loading = () => { box.innerHTML = '<p class="mut">جارٍ التحميل…</p>'; };
-const clean = (s, n = 80) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+const clean = (s, n = 80) => toLatinDigits(s).replace(/\s+/g, ' ').trim().slice(0, n);
 const kindOf = (k) => (Object.hasOwn(KINDS, k) ? KINDS[k] : KINDS.cargo);
+/** مبلغ مكتوب بأي صيغة ← أرقام فقط. النقطة والفاصلة تفصلان الآلاف وحدها («25.000»)، فالكسر («12.5») يُرفض ولا يصير 125 */
+const whole = (s) => { const t = toLatinDigits(s).replace(/[\s٬\u200e\u200f]/g, ''); return /^\d{1,3}([.,،٫]\d{3})+$/.test(t) ? t.replace(/[.,،٫]/g, '') : t; };
 /** سعر مكتوب: رقم، أو 0 إن كان فارغاً، أو false إن كان خطأ */
-const amount = (s) => { const raw = toLatinDigits(s).replace(/[\s,٬.]/g, ''); return !raw ? 0 : /^[1-9]\d{0,11}$/.test(raw) ? Number(raw) : false; };
+const amount = (s) => { const raw = whole(s); return !raw ? 0 : /^[1-9]\d{0,11}$/.test(raw) ? Number(raw) : false; };
 /** يفتح واتساب من ضغطة المستخدم نفسها؛ وإن منع المتصفح النافذة ففي الصفحة نفسها */
 const goWa = (phone, text) => { const u = waHref(phone, text); const w = window.open(u, '_blank'); if (w) w.opener = null; else location.href = u; };
 

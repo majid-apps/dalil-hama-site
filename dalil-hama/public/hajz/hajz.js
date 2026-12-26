@@ -88,10 +88,12 @@ const failBox = (title, text, again) => {
   if (again) $('#again').onclick = again;
 };
 const loading = () => { box.innerHTML = '<p class="mut">جارٍ التحميل…</p>'; };
-const clean = (s, n = 80) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+const clean = (s, n = 80) => toLatinDigits(s).replace(/\s+/g, ' ').trim().slice(0, n);
 const kindOf = (k) => (Object.hasOwn(KINDS, k) ? KINDS[k] : KINDS.hall);
+/** مبلغ مكتوب بأي صيغة ← أرقام فقط. النقطة والفاصلة تفصلان الآلاف وحدها («25.000»)، فالكسر («12.5») يُرفض ولا يصير 125 */
+const whole = (s) => { const t = toLatinDigits(s).replace(/[\s٬\u200e\u200f]/g, ''); return /^\d{1,3}([.,،٫]\d{3})+$/.test(t) ? t.replace(/[.,،٫]/g, '') : t; };
 /** سعر مكتوب: رقم، أو null إن كان فارغاً، أو false إن كان خطأ */
-const amount = (s) => { const raw = toLatinDigits(s).replace(/[\s,٬.]/g, ''); return !raw ? null : /^[1-9]\d{0,9}$/.test(raw) ? Number(raw) : false; };
+const amount = (s) => { const raw = whole(s); return !raw ? null : /^[1-9]\d{0,9}$/.test(raw) ? Number(raw) : false; };
 const cash = (x) => `${fmtNum(x)} ل.س`;
 /** يفتح واتساب من ضغطة المستخدم نفسها؛ وإن منع المتصفح النافذة ففي الصفحة نفسها */
 const goWa = (phone, text) => { const u = waHref(phone, text); const w = window.open(u, '_blank'); if (w) w.opener = null; else location.href = u; };
@@ -109,7 +111,7 @@ const near = (d) => (d === today() ? `اليوم ${dayText(d)}` : d === addDays(
 const between = (a, b) => Math.round((utc(b) - utc(a)) / 864e5);
 const monthName = (d) => new Intl.DateTimeFormat('ar-SY-u-nu-latn', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(utc(d)).replace(/\u200f/g, '');
 const clock = (m) => { const h = Math.floor(m / 60) % 24; const x = m % 60; return `${h % 12 || 12}${x ? `:${String(x).padStart(2, '0')}` : ''} ${h < 4 ? 'ليلاً' : h < 12 ? 'صباحاً' : h < 15 ? 'ظهراً' : h < 18 ? 'عصراً' : h < 24 ? 'مساءً' : ''}`; };
-const hours = (a, b) => (b - a === 1440 ? `24 ساعة من ${clock(a)}` : `${clock(a)} إلى ${b === 1440 ? '12 ليلاً' : clock(b)}`);
+const hours = (a, b) => (b - a === 1440 ? `24 ساعة من ${clock(a)}` : `${clock(a)} إلى ${b === 1440 ? '12 ليلاً' : clock(b)}${b >= 1680 ? ' من اليوم التالي' : ''}`);   // «9 صباحاً إلى 8 صباحاً» وحدها تُقرأ خطأ
 const partText = (p) => (p.n ? `${p.n}، ${hours(p.a, p.b)}` : hours(p.a, p.b));
 /** «3 ليالٍ» حسب النوع */
 const span = (K, n) => (n === 1 ? K.one[0] : n === 2 ? K.one[1] : n <= 10 ? `${n} ${K.one[2]}` : `${n} ${K.one[3]}`);
@@ -425,7 +427,7 @@ function desk(tok, S = null, focus = null) {
   const hello = (w) => `السلام عليكم${w.n ? ` ${w.n}` : ''}،`;
   const ACT = {
     setup, add, shut: shutDays,
-    yes: async (el) => { const b = find(el); const w = whoOf(S.key, b.no); const t = whenOf(b); const u = S.units.length > 1 || K().nights ? `${unitOf(b.u).n}، ` : ''; const r = await run('hj_act', { p_id: b.id, p_do: 'ok' }); if (r.ok && live) tell(w, 'تأكد الحجز', `${hello(w)} ✅ تأكد حجزكم في ${S.name}:\n${u}${t}\nرقم الحجز: ${b.no}`); else if (r.code === 'no_booking') act('hj_me'); },
+    yes: async (el) => { const b = find(el); const w = whoOf(S.key, b.no); const t = whenOf(b); const u = S.units.length > 1 || K().nights ? `${unitOf(b.u).n}${b.q > 1 ? ` (${b.q})` : ''}، ` : ''; const r = await run('hj_act', { p_id: b.id, p_do: 'ok' }); if (r.ok && live) tell(w, 'تأكد الحجز', `${hello(w)} ✅ تأكد حجزكم في ${S.name}:\n${u}${t}\nرقم الحجز: ${b.no}`); else if (r.code === 'no_booking') act('hj_me'); },
     no: async (el) => {
       const b = find(el); const w = whoOf(S.key, b.no); const t = whenOf(b); const was = b.st === 'ok';
       if (!(await ask(was ? 'إلغاء حجز مؤكد' : 'الاعتذار عن الحجز', `${esc(t)}. يصير الموعد متاحاً لغيره.`, was ? 'إلغاء الحجز' : 'اعتذار', true))) return;

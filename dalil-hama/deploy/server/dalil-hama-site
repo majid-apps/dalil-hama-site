@@ -972,6 +972,10 @@ alter role supabase_auth_admin password :'pw_auth';
 alter role authenticator set statement_timeout = '8s';
 alter role anon set statement_timeout = '3s';
 alter role authenticated set statement_timeout = '8s';
+-- ترجمة JIT تأخذ من دوال البرامج أضعاف وقتها نفسه (0071)؛ على الأدوار أيضاً لأن إعداد القاعدة لا يعود مع نسخة مسترجعة
+alter role authenticator set jit = off;
+alter role anon set jit = off;
+alter role authenticated set jit = off;
 grant anon, authenticated, service_role to authenticator;
 SQL
 }
