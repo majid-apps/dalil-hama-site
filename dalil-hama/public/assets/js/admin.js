@@ -3253,6 +3253,13 @@ async function buildFullBackup(setStatus) {
     setStatus(`البيانات: ${PROGRAMS[id].view[1]}…`);
     try { const x = await P.mods[id].backup(); if (x) extra.push({ id, ...x }); } catch (e) { problems.push(`${id}: ${errMsg(e)}`); }
   }
+  // أرقام البطاقات القديمة وعدّاداتها في المخطط private فتأتي من دالة (0070)، وفي ملف مستقل كالمسبحة
+  setStatus('البيانات: أرقام البطاقات…');
+  try {
+    const d = await rpc('admin_card_numbers_export');
+    extra.push({ id: 'cards', file: 'cards.json', data: d, meta: { old: d.old.length }, what: 'أرقام البطاقات القديمة (لتبقى روابطها تعمل) وعدّاد كل مجال.',
+      restore: 'أرقام البطاقات: بعد إعادة البطاقات نفّذ في القاعدة select private.card_numbers_restore(\'محتوى cards.json\')، وقبل إضافة أي بطاقة أو الضغط على «نفّذ الترقيم».' });
+  } catch (e) { problems.push(`cards: ${errMsg(e)}`); }
   let release = '';
   try { const r = await fetch('/release.txt', { cache: 'no-store' }); if (r.ok) release = (await r.text()).trim(); } catch { /* بلا سجل إصدار */ }
   const files = [];
@@ -3294,7 +3301,6 @@ ${missing.length ? `ملفات لم تُجلب: ${missing.join('، ')}\n` : ''}$
 1) على سيرفر جديد: ثبّت الكود من رابط GitHub أعلاه ثم نفّذ sudo dalil-hama-site install-db (يبني القاعدة من migrations).
 2) أعد البيانات من data.json إلى الجداول بالترتيب: categories، areas، listings، settings، ثم البقية.
 3) ملفات site/ نسخة احتياطية للواجهة إن تعذّر الوصول إلى GitHub.
-   أرقام البطاقات القديمة (الجدول private.card_old) ليست في هذا الملف، وهي في نسخة القاعدة الليلية: أعدها منها إن أمكن، ولا تضغط «نفّذ الترقيم» قبلها (يغيّر أرقام كل البطاقات).
 ${extra.map((x, k) => `${k + 4}) ${x.restore}\n`).join('')}
 تنبيه: الملف غير مشفّر ويحوي أرقاماً وملاحظات إدارية؛ لا تتركه في مكان عام.
 `;

@@ -679,7 +679,9 @@ gen_routes() {
 	handle @gen_sync {
 		root * @GEN@
 		header Cache-Control "no-cache"
-		file_server
+		file_server {
+			precompressed br
+		}
 	}
 	@gen_sitemap {
 		path /sitemap.xml
@@ -1338,6 +1340,14 @@ EOF
 }
 
 # مولّد الصفحات الثابتة: كل 10 دقائق، بصلاحيات المستخدم العادي، يقرأ من PostgREST المحلي ويكتب في $GEN وحده
+# أداة الضغط (حزمة Ubuntu الرسمية) لملف البيانات في cmd_gen؛ دونها يعمل كل شيء كالسابق بلا ضغط مسبق
+ensure_brotli() {
+  command -v brotli >/dev/null 2>&1 && return 0
+  command -v apt-get >/dev/null 2>&1 || return 0
+  DEBIAN_FRONTEND=noninteractive timeout 180 apt-get install -y -q brotli >"$STATE/brotli.log" 2>&1 ||
+    warn "تعذّر تثبيت أداة الضغط brotli؛ الموقع يعمل، وملف البيانات أكبر قليلاً. لاحقاً: sudo apt-get install -y brotli"
+}
+
 install_gen_units() {
   cat > "$UNIT_DIR/dalil-hama-site-gen.service" <<EOF
 [Unit]
@@ -1830,6 +1840,7 @@ $(restore_hint)
       rm -f -- "$ETC/switch-pending"
     fi
     install_backup_units
+    ensure_brotli
     install_gen_units
     ( QUIET=1 cmd_gen ) || warn "تعذّر توليد الصفحات الثابتة الآن؛ يعاد تلقائياً كل 10 دقائق (أو: sudo dalil-hama-site gen)"
     install_tasbih_units
@@ -2057,7 +2068,7 @@ SQL
 
 # مولّد الصفحات الثابتة (بايثون، بلا مكتبات خارجية)
 GEN_PY=$(cat <<'PY'
-import datetime, hashlib, html, json, os, re, sys, urllib.parse, urllib.request
+import datetime, hashlib, html, json, os, re, shutil, subprocess, sys, urllib.parse, urllib.request
 
 # دليل حماة: مولّد الصفحات الثابتة (يجري كل 10 دقائق على السيرفر، بلا صلاحيات خاصة)
 #   data/sync.json     نسخة جاهزة من sync الكاملة (ETag) فلا تُشغَّل القاعدة لكل زائر جديد
@@ -2101,7 +2112,23 @@ try:
 except (OSError, ValueError):
     manifest = {'files': {}, 'count': 0}
 old_count = manifest.get('count', 0)
-write_atomic(os.path.join(gen, 'data', 'sync.json'), raw)
+# نسخة مضغوطة مسبقاً (brotli) يخدمها Caddy بدل الأصلية: أصغر بنحو الثلث، فأول زيارة على النت الضعيف أسرع.
+# تُحذف القديمة قبل كتابة الجديدة: إن تعذّر الضغط يُخدم الأصل، ولا تبقى نسخة مضغوطة متأخرة عنه
+sync_path = os.path.join(gen, 'data', 'sync.json')
+packed = None
+if shutil.which('brotli'):
+    try:
+        r = subprocess.run(['brotli', '-q', '10', '-w', '24', '-c'], input=raw, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120)
+        packed = r.stdout if r.returncode == 0 and r.stdout else None
+    except (OSError, subprocess.SubprocessError):
+        pass
+try:
+    os.unlink(sync_path + '.br')
+except OSError:
+    pass
+write_atomic(sync_path, raw)
+if packed:
+    write_atomic(sync_path + '.br', packed)
 
 # حارس: إن نقصت الأنشطة إلى أقل من نصفها لا نحذف صفحات (خلل مؤقت في القاعدة)
 allow_delete = not (old_count and len(items) < old_count * 0.5)
@@ -2138,6 +2165,16 @@ def render(v, ld=None):
         blob = json.dumps(ld, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')
         out = out.replace('</head>', '<script type="application/ld+json">%s</script>\n</head>' % blob, 1)
     return out.encode('utf-8')
+
+
+def activities(n):
+    # العدد مع معدوده كما في app.js: نشاط واحد، نشاطان، 5 أنشطة، 12 نشاطاً، 102 نشاط
+    if n == 1:
+        return 'نشاط واحد'
+    if n == 2:
+        return 'نشاطان'
+    r = n % 100
+    return '%d %s' % (n, 'أنشطة' if 3 <= r <= 10 else 'نشاطاً' if r > 10 else 'نشاط')
 
 
 catname = {c['i']: c['n'] for c in cats}
@@ -2194,7 +2231,7 @@ for cid, lst in by_cat.items():
         continue
     lst = sorted(lst, key=lambda i: (-(i.get('k') or 0), i['n']))
     url = '%s/?c=%d' % (SITE, cid)
-    desc = trim('أرقام وعناوين %s في مدينة حماة (%d نشاطاً): ابحث واتصل أو راسل بلمسة واحدة.' % (name, len(lst)), 200)
+    desc = trim('أرقام وعناوين %s في مدينة حماة (%s): ابحث واتصل أو راسل بلمسة واحدة.' % (name, activities(len(lst))), 200)
     ns = '<article dir="rtl"><h1>%s في حماة</h1><ul>%s</ul><p><a href="/">دليل حماة</a></p></article>' % (
         E(name), ''.join('<li><a href="/?l=%d">%s</a>%s</li>' % (i['i'], E(i['n']), (' — <bdi dir="ltr">%s</bdi>' % E(i['p'][0])) if i.get('p') else '') for i in lst[:150]))
     v = {'title': '%s في حماة — دليل حماة' % name, 'desc': desc, 'url': url, 'noscript': ns}
