@@ -105,7 +105,7 @@ function editForm() {
     <form class="o-form" id="o-edit" novalidate>
       <label>اسم النشاط<input class="input" name="name" maxlength="160" value="${esc(info.name)}" required></label>
       <label>الرقم<input class="input" name="phone" inputmode="tel" dir="ltr" maxlength="20" value="${esc(info.phone)}"></label>
-      <label>العنوان<input class="input" name="address" maxlength="400" value="${esc(info.address || '')}" placeholder="الحي، الشارع، بجانب…"></label>
+      <label>العنوان<input class="input" name="address" maxlength="400" value="${esc(info.address || '')}" placeholder="الشارع، جانب… (بلا اسم الحي)"></label>
       <label>نبذة قصيرة <em>(اختياري)</em><textarea class="input" name="description" maxlength="600" rows="3">${esc(info.description || '')}</textarea></label>
       <div style="border:1px dashed var(--line-2);border-radius:14px;padding:10px 12px">
         <p style="margin:0 0 4px"><b>📍 موقع المحل على الخريطة</b> <em>(اختياري)</em></p>

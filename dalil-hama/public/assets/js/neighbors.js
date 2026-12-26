@@ -47,10 +47,10 @@ const segments = (s) => String(s || '').replace(/\(([^)]*)\)?/g, '،¦$1،').rep
 
 /** معالم العنوان وشوارعه وأماكنه: [{ k: المفتاح, w: الكلمات, head: كلمات النوع, road, place, build, main, label }].
  *  skip: مفاتيح أسماء الأحياء؛ known: هل المفتاح اسم معلم له بطاقة؟ named: هل هو اسم أي بطاقة؟ */
-function addressKeys(address, skip, known, named) {
+function addressKeys(address, skip, known, named, area = '') {
   const out = [];
   const add = (o) => { if (!out.some((x) => x.k === o.k)) out.push(o); };
-  let town = '';   // آخر مكان ذُكر قبل «الشارع العام»
+  let town = area;   // الحي، ثم آخر مكان ذُكر قبل «الشارع العام»
   for (const sg of segments(address)) {
     const par = sg[0] === '¦'; let ps = [];
     for (const r of (par ? sg.slice(1) : sg).split(/\s+/)) { const l = token(r); for (const n of l) ps.push({ n, r: l.length > 1 ? n : r }); }
@@ -218,7 +218,9 @@ export async function buildNeighbors(items, rural = new Set(), areas = []) {
   const keys = new Map(); const count = new Map();
   await each(items, (it) => {
     const own = marks.size && it.d ? (k) => marks.has(k) && names.get(k).some((x) => x !== it) : null;
-    const l = own ? addressKeys(it.d, skip, own, (k) => names.has(k) || short.has(k)) : [];
+    const l = own ? addressKeys(it.d, skip, own, (k) => names.has(k) || short.has(k), it.a || '') : [];
+    const st = STREET[keyOf(words(it.a))];   // «المرابط» و«الدباغة» شارعان: من حيّه أحدهما فهو عليه
+    if (st && !l.some((o) => o.k === st)) l.push({ k: st, w: ['شارع', keyOf(words(it.a))], head: 1, road: true, label: `شارع ${it.a}` });
     const ra = roadArea.get(it.a);
     if (ra && !l.some((o) => o.k === ra)) l.push({ k: ra, w: words(it.a), head: 1, road: true, label: it.a });
     if (l.length) keys.set(it, l);
@@ -365,7 +367,7 @@ export async function buildNeighbors(items, rural = new Set(), areas = []) {
     return out;
   };
   /** يقرأ عنوان بطاقة ليست في القائمة (إعلان قبل حفظه، من الإدارة): [{ label, type: 'mark' | 'road' | 'place', mark: بطاقة المعلم أو null، mates: بطاقات الشارع نفسه }] */
-  around.link = (it) => addressKeys(it.d, skip, (k) => marks.has(k), (k) => names.has(k) || short.has(k)).map((o) => {
+  around.link = (it) => addressKeys(it.d, skip, (k) => marks.has(k), (k) => names.has(k) || short.has(k), it.a || '').map((o) => {
     const k = canon(o); const place = k[0] === '@'; const road = !place && (!!o.road || !!o.place);
     const g = road ? groups.get(`${isR(it)}|${k}`) : null;
     return { label: o.label, type: place ? 'place' : road ? 'road' : 'mark', mark: road || place ? null : resolve(k, it, o), mates: g ? g.m : [] };

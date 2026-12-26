@@ -774,7 +774,7 @@ function reviewIssues(r) {
   const cn = (A.cats.find((c) => c.id === r.category_id) || {}).name || '';
   if (CAT_HINTS.some(([nm, ct]) => nm.test(n) && !ct.test(cn))) out.push('catmis');
   const g = r.address && guessArea(r.address);
-  if (r.area && g && g !== r.area && !normalize(r.address).includes(normalize(r.area))) out.push('areamis');
+  if (r.area && g && g !== r.area && r.address.split('،').some((x) => normalize(x) === normalize(g))) out.push('areamis');
   if (!r.area && g) out.push('areasug');
   if (TEMP_NAME.test(n)) out.push('tempname');
   if (!(r.phones || []).length) out.push('nophone');
@@ -1094,7 +1094,7 @@ function viewDash(el) {
 /** كل نشاط قيد المراجعة مرشح، ومنه ما أرسله الزوار (لا قسم منفصل للطلبات منذ v1.23.3) */
 const isCand = (r) => r.status === 'pending';
 const mapOf = (r) => r.map_url || (r.lat != null && r.lng != null ? coordsUrl(r.lat, r.lng) : '');
-const CONSENT_MSG = (r, link) => `السلام عليكم ورحمة الله وبركاته 🌿\nحصلنا على رقمكم باسم «${r.name}»\n${(r.phones || []).length ? `أرقامكم: ${r.phones.join('، ')}\n` : ''}${r.address ? `عنوانكم: ${r.address}\n` : ''}${mapOf(r) ? `موقعكم: ${mapOf(r)}\n` : ''}من تطبيق «دليل حماة بين يديك»،\nفإن كان هناك أي معلومة خاطئة فيمكنكم:\n${r.status === 'pending' ? '✅ الموافقة على نشرها\nأو ' : ''}✏️ تعديلها\nأو 🗑 حذفها\nأو 🚩 إبلاغنا\n${link ? `👈 ${link}` : `بالرد علينا، أو من الموقع: https://dalil-hama.majid.cfd`}\nشاكرين لكم تعاونكم وتفهمكم 🌿`;
+const CONSENT_MSG = (r, link) => `السلام عليكم ورحمة الله وبركاته 🌿\nحصلنا على رقمكم باسم «${r.name}»\n${(r.phones || []).length ? `أرقامكم: ${r.phones.join('، ')}\n` : ''}${r.address ? `عنوانكم: ${fullAd(r)}\n` : ''}${mapOf(r) ? `موقعكم: ${mapOf(r)}\n` : ''}من تطبيق «دليل حماة بين يديك»،\nفإن كان هناك أي معلومة خاطئة فيمكنكم:\n${r.status === 'pending' ? '✅ الموافقة على نشرها\nأو ' : ''}✏️ تعديلها\nأو 🗑 حذفها\nأو 🚩 إبلاغنا\n${link ? `👈 ${link}` : `بالرد علينا، أو من الموقع: https://dalil-hama.majid.cfd`}\nشاكرين لكم تعاونكم وتفهمكم 🌿`;
 /** رابط شخصي لصاحب الرقم (migration 0012): رمز عشوائي 128 بت يوضع في الرسالة، ولا يُسجَّل في القاعدة إلا لحظة فتح واتساب */
 const ownerToken = () => b64u.enc(crypto.getRandomValues(new Uint8Array(16)));
 const ownerLink = (t) => `${location.origin}/r/#${t}`;
@@ -1233,12 +1233,13 @@ function messageQueue(rows, redraw) {
  *  كل ضغطة تفتح واتساب برسالة التوثيق (رابط w=1: موافق وتوثيق، تعديل، الرقم خطأ، حذف) وتسجّل سطر 📨 ثم تنتقل للتالي. */
 const VERIFY_MARK = `${SENT} طُلب التوثيق`;
 /** نص رسالة التوثيق نفسه الذي يرسله الزائر لنشاط غير موثّق (waMsg في app.js): رابط /?l=ID&w=1#p=الرقم وخيارات صاحب الرقم تحت البطاقة */
+const fullAd = (r) => (!r.address ? (r.area ? `حماة، ${r.area}` : '') : r.area && !r.address.includes(r.area) ? `${r.area}، ${r.address}` : r.address);
 const VERIFY_MSG = (r, ph) => {
   const link = `${location.origin}/?l=${r.id}&w=1#p=${ph}`;
   const k = Math.floor(A.listings.filter((x) => x.status === 'approved').length / 1000);
   return `السلام عليكم ورحمة الله وبركاته 🌿\n\n`
     + `حصلت على رقمكم من البرنامج الخدمي *دليل حماة «بين يديك»* 📒 باسم:\n*«${r.name}»*\n`
-    + `📂 ${catName(r.category_id)}\n${r.address || r.area ? `📍 ${r.address || `حماة، ${r.area}`}\n` : ''}${mapOf(r) ? `🗺 ${mapOf(r)}\n` : ''}`
+    + `📂 ${catName(r.category_id)}\n${fullAd(r) ? `📍 ${fullAd(r)}\n` : ''}${mapOf(r) ? `🗺 ${mapOf(r)}\n` : ''}`
     + `\n👇 *للتثبيت أو التعديل أو الحذف ادخلوا الرابط:*\n${link}\n\n`
     + `*دليل حماة «بين يديك»* دليل خدمي لحماة ونواحيها${k ? ` فيه أكثر من ${fmtNum(k)} ألف نشاط` : ''}: لتسهيل البحث والاتصال بلمسة واحدة.\n`
     + `${location.origin}\n\nنشكر لكم حسن تعاونكم، ونتمنى لكم دوام التوفيق وسعة الرزق 🌹🤍`;
@@ -1435,12 +1436,12 @@ function drawCandBulk(box, { curRows, redraw, el }) {
 let kitP = null; let kitRev = -1; let nearP = null; let nearAt = 0;
 /** عدة القراءة على بيانات هذه اللحظة، وشبكة المعالم (تُبنى مرة كل 10 دقائق: من البطاقات المنشورة وحدها كما يراها الزائر) */
 async function adTools() {
-  const { adKit } = await import('./ad.js?v=5');
+  const { adKit } = await import('./ad.js?v=6');
   if (!kitP || kitRev !== A.rev) { kitRev = A.rev; kitP = adKit({ listings: A.listings, cats: A.cats, areas: A.areas, parseMap, day: dayDam() }); }
   if (!nearP || Date.now() - nearAt > 600000) {
     nearAt = Date.now();
     const items = A.listings.filter((r) => r.status === 'approved').map((r) => ({ i: r.id, n: r.name, a: r.area || undefined, d: r.address || undefined, c: r.category_id, t: r.tags || [], x: r.lng ?? undefined, y: r.lat ?? undefined }));
-    nearP = import('./neighbors.js?v=5').then((m) => m.buildNeighbors(items, new Set(A.areas.filter((a) => a.rural).map((a) => a.name)), A.areas.map((a) => a.name)));
+    nearP = import('./neighbors.js?v=6').then((m) => m.buildNeighbors(items, new Set(A.areas.filter((a) => a.rural).map((a) => a.name)), A.areas.map((a) => a.name)));
     nearP.catch(() => { nearP = null; });
   }
   return { kit: kitP, near: await nearP };
@@ -1504,7 +1505,7 @@ async function adApply(p, ad, via) {
   if (p.loc && p.address && p.action === 'bad') return adAddress(p.address, p.loc);
   // لا يحقق شروط النشر (رقم مع اسم أو نشاط، أو اسم مؤكد مع مكان) وله عنوان: يُستفاد من عنوانه وحده
   const publishable = (ad.phones.length && (ad.name || (p.body && p.body.category_id))) || (ad.sure && (ad.address || ad.map_url));
-  if (p.action === 'new' && p.body.address && (adAddrOnly || !publishable)) return adAddress(p.body.address, p.loc);
+  if (p.action === 'new' && ad.address && (adAddrOnly || !publishable)) return adAddress(p.body.address || ad.address, p.loc);
   if (adAddrOnly && p.action === 'update') {
     const body = Object.fromEntries(Object.entries(p.body).filter(([k]) => ['address', 'area', 'lat', 'lng', 'map_url', 'admin_note'].includes(k)));
     if (!body.address && !body.area && body.lat == null) return adAddress(p.row.address, p.loc);
@@ -1610,7 +1611,7 @@ function adBoxInit(root, redraw) {
       <div class="draft-form">
         <label class="field"><span>الاسم</span><input class="input" data-f="name" value="${esc(d.f.name)}" placeholder="اسم المحل أو النشاط"></label>
         <label class="field"><span>الرقم ${okPh(d) ? '' : '<em class="need">لم يُقرأ، اكتبه من الصورة</em>'}</span><input class="input${okPh(d) ? '' : ' bad'}" data-f="phones" dir="ltr" inputmode="tel" value="${esc(d.f.phones)}" placeholder="09xxxxxxxx"></label>
-        <label class="field"><span>العنوان</span><input class="input" data-f="address" value="${esc(d.f.address)}" placeholder="الحي، الشارع، جانب…"></label>
+        <label class="field"><span>العنوان</span><input class="input" data-f="address" value="${esc(d.f.address)}" placeholder="الشارع، جانب… (بلا اسم الحي)"></label>
         <label class="field"><span>التصنيف</span><select class="input" data-f="cat">${catOpts(d.f.cat)}</select></label>
       </div>
       ${d.text ? `<details class="draft-raw"><summary>النص المقروء من الصورة</summary><div>${esc(d.text)}</div></details>` : ''}
@@ -1664,7 +1665,7 @@ function adBoxInit(root, redraw) {
     if (adBusy.n) { toast('انتظر انتهاء القراءة الجارية', true); return; }
     adBusy.n = 1; let added = 0;
     try {
-      const [{ readImage }, { adPhones }] = await Promise.all([import('./ocr.js?v=5'), import('./ad.js?v=5')]);
+      const [{ readImage }, { adPhones }] = await Promise.all([import('./ocr.js?v=5'), import('./ad.js?v=6')]);
       for (const [i, f] of files.entries()) {
         const tag = files.length > 1 ? `صورة ${i + 1} من ${files.length}: ` : '';
         let text = ''; let a = null; let err = ''; let doubt = [];
