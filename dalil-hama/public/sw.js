@@ -1,12 +1,12 @@
 // عامل الخدمة: يجعل الدليل يعمل بسرعة وحتى دون إنترنت بعد أول زيارة.
-const VERSION = 'dh-v230';
+const VERSION = 'dh-v231';
 /** قارئ صور الإعلانات (نحو 9 ميغابايت): يبقى على الجهاز بين الإصدارات فلا يُنزَّل مع كل تحديث. يتغير الرقم مع ocr.js إن تغيّرت ملفاته */
 const VAULT = 'dh-ocr-1';
 const SHELL = [
   '/',
   '/assets/css/app.css?v=38',
   '/assets/js/theme.js?v=3',
-  '/assets/js/resume.js?v=1',
+  '/assets/js/resume.js?v=2',
   '/assets/js/app.js?v=117',
   '/assets/js/trade.js?v=4',
   '/assets/js/programs.js',
