@@ -14,7 +14,7 @@ begin
   insert into public.listings (name, category_id, phones, status) values ('شركة تجربة', 36, '{0944000001}', 'approved') returning id into l1;
   insert into public.listings (name, category_id, phones, status) values ('فلافل تجربة', 114, '{0944000002}', 'approved') returning id into l2;
   perform hesab.publish();
-  perform tt.ok((select value->'cats' = '[36]' and value->>'path' = '/hesab/' and is_public from public.settings where key = 'prog_hesab'), 'الدعوة على الشركات وحدها');
+  perform tt.ok((select value->'cats' = '[36]' and value->>'path' = '/hesab/' and value->'page' = 'true' and is_public from public.settings where key = 'prog_hesab'), 'الدعوة على الشركات وحدها');
   perform tt.ok(public.hs_info(l1)->>'name' = 'شركة تجربة' and public.hs_info(l2)->>'name' is null, 'غير الشركة ليس منه');
   perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000ee","role":"authenticated"}', true);
   perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000ee', true);

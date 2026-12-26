@@ -15,7 +15,7 @@ begin
   insert into public.listings (name, category_id, phones, status) values ('أ. مدرّس خصوصي', 39, '{0944000002}', 'approved') returning id into l2;
   insert into public.listings (name, category_id, phones, status) values ('معهد تجربة', 39, '{0944000003}', 'approved') returning id into l3;
   perform madrasa.publish();
-  perform tt.ok((select value->'cats' = '[38]' and value->'names' ? '39' and value->>'path' = '/madrasa/' and is_public from public.settings where key = 'prog_madrasa'), 'الدعوة على المدارس والمعاهد');
+  perform tt.ok((select value->'cats' = '[38]' and value->'names' ? '39' and value->>'path' = '/madrasa/' and value->'page' = 'true' and is_public from public.settings where key = 'prog_madrasa'), 'الدعوة على المدارس والمعاهد');
   perform tt.ok(public.md_info(l1)->>'name' = 'مدرسة تجربة' and public.md_info(l2)->>'name' is null, 'المدرّس الخصوصي ليس منه');
   perform tt.ok(public.md_info(l3)->>'name' = 'معهد تجربة', 'المعهد من اسمه');
   perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000ee","role":"authenticated"}', true);

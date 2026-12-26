@@ -24,15 +24,17 @@ async function show() {
     document.querySelector('#again').addEventListener('click', show);
     return;
   }
-  const msg = `مرحباً، أريد تجربة برنامج المدرسة والمعهد${r.name ? ` لـ«${r.name}» (بطاقة رقم ${card})` : ''}.`;
-  box.innerHTML = `<h1>برنامج المدرسة والمعهد</h1>${r.name ? `<p class="mut">${esc(r.name)}</p>` : ''}
+  const inst = /معهد|أكاديمي|academy|مركز/i.test(r.name || '');   // كما في madrasa.config.names
+  const title = inst ? 'برنامج المعهد' : r.name ? 'برنامج المدرسة' : 'برنامج المدرسة والمعهد';
+  const msg = `مرحباً، أريد تجربة ${title}${r.name ? ` لـ«${r.name}» (بطاقة رقم ${card})` : ''}.`;
+  box.innerHTML = `<h1>${title}</h1>${r.name ? `<p class="mut">${esc(r.name)}</p>` : ''}
     <div class="card" style="margin-top:14px"><h2>الحضور والدرجات والجدول من الجوال</h2><ul>
       <li>المعلم يسجّل حضور حصصه ودرجات مواده.</li>
       <li>الطالب يرى جدوله ودرجاته وغيابه.</li>
-      <li>الإدارة تقبل طلبات التسجيل وتنظّم الصفوف والمواد.</li>
+      <li>الإدارة تقبل طلبات التسجيل وتنظّم ${inst ? 'الدورات' : 'الصفوف'} والمواد.</li>${inst ? '\n      <li>الطالب يسجَّل في أكثر من دورة معاً.</li>' : r.name ? '' : '\n      <li>في المعهد: دورات بدل الصفوف، والطالب في أكثر من دورة معاً.</li>'}
       <li>خمسة أدوار: مدير، أمين سر، موجه، معلم، طالب.</li>
       <li>الترتيب والمسابقات، والإدخال يعمل دون إنترنت ثم يُرسل وحده.</li></ul></div>
-    <div class="note">تُركَّب لكل مدرسة أو معهد نسخته بعد الاتفاق، وبيانات الطلاب فيها وحدها ولا تصل إلى الدليل.</div>
+    <div class="note">${inst ? 'تُركَّب للمعهد نسخته' : r.name ? 'تُركَّب للمدرسة نسختها' : 'تُركَّب لكل مدرسة أو معهد نسخته'} بعد الاتفاق، وبيانات الطلاب فيها وحدها ولا تصل إلى الدليل.</div>
     <div class="stack">${r.wa ? `<a class="b wa full" href="${waHref(r.wa, msg)}" target="_blank" rel="noopener">اطلب التجربة على واتساب</a>` : ''}<a class="b full" href="/">العودة إلى الدليل</a></div>`;
 }
 addEventListener('hashchange', () => location.reload());

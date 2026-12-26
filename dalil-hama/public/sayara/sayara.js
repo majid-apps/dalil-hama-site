@@ -77,7 +77,7 @@ const failBox = (title, text, again) => {
   if (again) $('#again').onclick = again;
 };
 const loading = () => { box.innerHTML = '<p class="mut">جارٍ التحميل…</p>'; };
-const clean = (s, n = 80) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+const clean = (s, n = 80) => toLatinDigits(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const desks = () => { const d = store.get(DESKS); return d && typeof d === 'object' ? d : {}; };
 const keys = () => { const d = store.get(KEYS); return d && typeof d === 'object' ? d : {}; };
 /** بلا رمز: يحذف اللوحة. ورقم قديم للبطاقة نفسها يُحذف */
@@ -99,16 +99,18 @@ const opts = (map, v, none) => `<option value="">${none}</option>${Object.entrie
 
 // الصور تأتي واحدة واحدة عند ظهورها، وتبقى في الذاكرة
 const PICS = new Map();
-const picOf = (id, v) => { const k = `${id}.${v}`; if (!PICS.has(k)) PICS.set(k, call('cr_pic', { p_id: id }).then((r) => { if (!r.ok) PICS.delete(k); return r.ok && /^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(r.pic) ? r.pic : ''; })); return PICS.get(k); };
+const picOf = (id, v, p_key) => { const k = `${id}.${v}`; if (!PICS.has(k)) PICS.set(k, call('cr_pic', { p_id: id, p_key }).then((r) => { if (!r.ok) PICS.delete(k); return r.ok && /^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(r.pic) ? r.pic : ''; })); return PICS.get(k); };
 let eye;
 function loadPics() {
   if (eye) eye.disconnect();
-  const show = async (n) => { const d = await picOf(Number(n.dataset.pic), n.dataset.v); if (d) n.src = d; };
+  const show = async (n) => { const d = await picOf(Number(n.dataset.pic), n.dataset.v, n.dataset.k); if (d) n.src = d; };
   if (!('IntersectionObserver' in window)) { $$('img[data-pic]').forEach(show); return; }
   eye = new IntersectionObserver((list) => list.forEach((x) => { if (x.isIntersecting) { eye.unobserve(x.target); show(x.target); } }), { rootMargin: '600px' });
   $$('img[data-pic]').forEach((n) => eye.observe(n));
 }
-const picHtml = (c) => (c.pic ? `<img class="ph" alt="${esc(carName(c))}" data-pic="${Number(c.id)}" data-v="${esc(c.pic)}">` : '');
+/** key رمز صفحة المعرض: للمعاينة */
+const picHtml = (c, key = c.key) => (c.pic ? `<img class="ph" alt="${esc(carName(c))}" data-pic="${Number(c.id)}" data-v="${esc(c.pic)}" data-k="${esc(key)}">` : '');
+const carsWord = (n) => (n === 1 ? 'سيارة واحدة' : n === 2 ? 'سيارتان' : `${fmtNum(n)} ${n <= 10 ? 'سيارات' : 'سيارة'}`);
 
 // ─────────────── الناس ───────────────
 
@@ -121,7 +123,7 @@ function people(key = '', id = 0) {
     const words = clean(F.q, 60).toLowerCase().split(' ').filter(Boolean); const max = amount(F.max); const year = Number(toLatinDigits(F.year));
     let l = R.list.filter((c) => words.every((w) => hay(c).includes(w)) && (!max || (c.price && c.price <= max)) && (!year || (c.year && c.year >= year)) && (!F.gear || c.gear === F.gear));
     if (F.sort === 'cheap') l = [...l].sort((a, b) => (a.price || 1e15) - (b.price || 1e15));
-    else if (F.sort === 'new') l = [...l].sort((a, b) => b.id - a.id);
+    else l = [...l].sort((a, b) => (b.key === key) - (a.key === key) || b.id - a.id);   // معرض البطاقة أولاً
     if (id) l = [...l].sort((a, b) => (b.id === id) - (a.id === id));
     return l;
   };
@@ -133,7 +135,7 @@ function people(key = '', id = 0) {
   };
   const list = () => {
     const l = found(); const n = $('#list'); if (!n) return;
-    n.innerHTML = l.length ? `<p class="mut" style="margin-bottom:8px">${l.length === 1 ? 'سيارة واحدة' : `${fmtNum(l.length)} سيارة`}</p>${l.slice(0, shown).map(carHtml).join('')}${l.length > shown ? '<button class="b full" type="button" id="more">المزيد</button>' : ''}`
+    n.innerHTML = l.length ? `<p class="mut" style="margin-bottom:8px">${carsWord(l.length)}</p>${l.slice(0, shown).map(carHtml).join('')}${l.length > shown ? '<button class="b full" type="button" id="more">المزيد</button>' : ''}`
       : `<div class="card"><p>${R.list.length ? 'لا توجد سيارة بهذه المواصفات. خفّف البحث.' : 'لم تُعرض سيارات بعد.'}</p></div>`;
     loadPics();
   };
@@ -200,14 +202,14 @@ function desk(tok, S = null) {
   };
   const run = async (fn, args, msg) => { const er = await act(fn, args); if (er) say(er); else if (live && msg) say(msg); };
   const stale = () => S.cars.filter((c) => c.state !== 'sold' && c.days >= S.fresh - 5);
-  const mineHtml = (c) => `<div class="card car" data-id="${Number(c.id)}">${picHtml(c)}<div class="in"><b class="t1">${esc(carName(c))}</b><p class="price">${esc(priceText(c))}</p>${factsText(c) ? `<p>${esc(factsText(c))}</p>` : ''}
+  const mineHtml = (c) => `<div class="card car" data-id="${Number(c.id)}">${picHtml(c, S.key)}<div class="in"><b class="t1">${esc(carName(c))}</b><p class="price">${esc(priceText(c))}</p>${factsText(c) ? `<p>${esc(factsText(c))}</p>` : ''}
     ${c.state === 'sold' ? '<span class="st no">بيعت</span>' : c.state === 'held' ? '<span class="st wait">محجوزة</span>' : c.days >= S.fresh ? '<span class="st no">مخفية: لم تؤكدها منذ مدة</span>' : '<span class="st">معروضة</span>'}
     <div class="acts">${c.state === 'sold' ? '<button class="b sm" type="button" data-do="on">أعدها للعرض</button>' : `<button class="b sm main" type="button" data-do="edit">تعديل</button><button class="b sm" type="button" data-do="${c.state === 'held' ? 'on' : 'held'}">${c.state === 'held' ? 'ألغِ الحجز' : 'محجوزة'}</button><button class="b sm" type="button" data-do="sold">بيعت</button>`}<button class="b sm bad" type="button" data-do="rm">حذف</button></div></div></div>`;
   const draw = () => {
     document.title = `سيارات ${S.name}`;
     const on = S.cars.filter((c) => c.state !== 'sold'); const sold = S.cars.filter((c) => c.state === 'sold');
     box.innerHTML = `${headHtml(S, 'معرض سيارات')}
-      ${statusHtml(S, `<div class="note"><b>سياراتك تظهر للناس</b><p>المعروضة: ${fmtNum(on.length)}.</p></div>`, 'العرض متوقف مؤقتاً')}
+      ${statusHtml(S, `<div class="note"><b>سياراتك تظهر للناس</b><p>المعروضة: ${fmtNum(on.filter((c) => c.days < S.fresh).length)}.</p></div>`, 'العرض متوقف مؤقتاً')}
       ${stale().length ? `<div class="note"><b>هل ما زالت كلها موجودة؟</b><p>السيارة التي لا تؤكدها ${fmtNum(S.fresh)} يوماً تختفي عن الناس.</p><div class="acts"><button class="b main" type="button" data-do="fresh">نعم، كلها موجودة</button></div></div>` : ''}
       <button class="b main full" type="button" data-do="add" style="margin-bottom:14px">أضف سيارة</button>
       ${on.map(mineHtml).join('') || '<div class="card"><p class="mut">لا سيارات معروضة بعد. اضغط «أضف سيارة».</p></div>'}
@@ -217,7 +219,7 @@ function desk(tok, S = null) {
   };
   const carOf = (el) => S.cars.find((c) => c.id === Number(el.closest('[data-id]').dataset.id));
   const edit = (c) => {
-    const cid = c ? c.cid : newCid(); let pic; const had = !!(c && c.pic);
+    const cid = c ? c.cid : newCid(); let pic; let busy = null; const had = !!(c && c.pic);
     open(c ? 'تعديل السيارة' : 'سيارة جديدة', `<div id="pv"></div><input type="file" accept="image/*" id="pic-in" hidden><div class="acts" style="margin-bottom:12px"><button class="b sm" type="button" id="pic-add"></button><button class="b sm bad" type="button" id="pic-del">إزالة الصورة</button></div>
       <label>الماركة<input name="make" maxlength="40" list="dl_make" autocomplete="off" value="${esc(c ? c.make : '')}"></label><datalist id="dl_make">${MAKES.map((m) => `<option value="${m}">`).join('')}</datalist>
       <label>الموديل (اختياري)<input name="model" maxlength="60" autocomplete="off" placeholder="ريو، أكسنت…" value="${esc(c ? c.model : '')}"></label>
@@ -227,6 +229,7 @@ function desk(tok, S = null) {
       <label>السعر بالليرة السورية (اتركه فارغاً ليُسأل عنه)<input name="price" inputmode="numeric" dir="ltr" maxlength="17" value="${esc((c && c.price) || '')}"></label>
       <label>ملاحظة (اختياري)<textarea name="note" maxlength="200" placeholder="فحص كامل، بخ رش، فتحة سقف">${esc(c ? c.note : '')}</textarea></label>
       <div class="acts"><button class="b main">حفظ</button><button class="b" type="button" data-x>رجوع</button></div>`, async (f) => {
+      if (busy && !(await busy)) { formErr('تعذّرت قراءة الصورة. جرّب صورة أخرى.'); busy = null; return; }   // صورة كبيرة ما زالت تُصغَّر
       const make = clean(f.make.value, 40); if (make.length < 2) { formErr('اكتب ماركة السيارة.'); f.make.focus(); return; }
       const num = (el, min, max, msg) => { const raw = toLatinDigits(el.value).replace(/[\s,٬.]/g, ''); if (!raw) return ''; const n = Number(raw); if (!/^\d+$/.test(raw) || n < min || n > max) { formErr(msg); el.focus(); return null; } return n; };
       const year = num(f.year, 1940, new Date().getFullYear() + 1, 'سنة الصنع غير صحيحة.'); if (year === null) return;
@@ -237,13 +240,13 @@ function desk(tok, S = null) {
     });
     const pv = () => {
       const has = pic === undefined ? had : !!pic;
-      $('#pv', dlg).innerHTML = !has ? '' : pic ? `<img alt="" src="${pic}">` : picHtml(c);
+      $('#pv', dlg).innerHTML = !has ? '' : pic ? `<img alt="" src="${pic}">` : picHtml(c, S.key);
       if (has && !pic) loadPics();
       $('#pic-add', dlg).textContent = has ? 'غيّر الصورة' : 'أضف صورة'; $('#pic-del', dlg).hidden = !has;
     };
     $('#pic-add', dlg).onclick = () => $('#pic-in', dlg).click();
     $('#pic-del', dlg).onclick = () => { pic = ''; pv(); };
-    $('#pic-in', dlg).onchange = async (e) => { const file = e.target.files[0]; if (!file) return; const d = await setShrink(file); if (!d) { formErr('تعذّرت قراءة الصورة. جرّب صورة أخرى.'); return; } pic = d; $('.err', dlg).textContent = ''; pv(); };
+    $('#pic-in', dlg).onchange = async (e) => { const file = e.target.files[0]; if (!file) return; busy = setShrink(file); const d = await busy; if (!d) { busy = null; formErr('تعذّرت قراءة الصورة. جرّب صورة أخرى.'); return; } pic = d; $('.err', dlg).textContent = ''; pv(); };
     pv();
   };
   const ACT = {
@@ -260,7 +263,7 @@ function desk(tok, S = null) {
       <div class="acts"><button class="b main">حفظ</button><button class="b" type="button" data-x>رجوع</button></div>`, async (f) => {
       const p_phone = normalizePhone(f.phone.value);
       if (!isMobile(p_phone)) { formErr(ERR.mobile); return; }
-      const er = await act('cr_set', { p_phone, p_note: f.note.value, p_paused: f.paused.checked });
+      const er = await act('cr_set', { p_phone, p_note: toLatinDigits(f.note.value), p_paused: f.paused.checked });
       if (er) formErr(er); else if (live) { dlg.close(); say('حُفظت الإعدادات'); }
     }),
     ...panelActs({ S: () => S, tok: () => tok, act, run, draw: () => draw(), gone: () => {}, delText: 'يختفي الزر وتُحذف سياراتك وصورها نهائياً. بطاقتك في الدليل تبقى كما هي.' }),

@@ -37,6 +37,7 @@ begin
   perform tt.err(public.cr_put(ta, car || '{"cid":"aaaaaaaa2","pic":"data:text/html;base64,AAAA"}'), 'bad', 'صورة ليست صورة'); perform tt.err(public.cr_put(ta, car || jsonb_build_object('cid', 'aaaaaaaa2', 'pic', 'data:image/jpeg;base64,' || repeat('A', 45000))), 'bad', 'صورة كبيرة');
   perform tt.err(public.cr_put(ta, car - 'cid'), 'bad', 'بلا رقم من الجهاز');
   perform tt.ok((select count(*) from sayara.cars) = 1, 'الإضافة المرفوضة لا تترك صفاً');
+  perform tt.err(public.cr_pic(id1), 'gone', 'الصورة تتبع حال معرضها (0076)'); perform tt.err(public.cr_pic(id1, repeat('x', 22)), 'gone', 'ولا برمز آخر'); perform tt.ok(public.cr_pic(id1, ka)->>'pic' = pic, 'والمعاينة برمز الصفحة');
   begin perform public.sayara_admin('list'); raise exception 'FAIL: الزائر دخل الإدارة'; exception when insufficient_privilege then perform tt.ok(true, 'الزائر لا يدخل الإدارة'); end;
   perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000cc","role":"authenticated"}', true);
   r := public.sayara_admin('list')->'asks'->0; perform tt.ok(r->>'phone' = '0944000001' and r->>'text' like '%1%', 'الطلب عند الإدارة');
@@ -44,6 +45,8 @@ begin
   perform tt.ok((select value->'keys' from public.settings where key = 'prog_sayara') = jsonb_build_object(l1::text, ka), 'الزر على بطاقتها');
   r := public.cr_list()->'list'->0; perform tt.ok(r->>'shop' = 'معرض تجربة للسيارات' and r->>'phone' = '0944000001' and r->>'area' = 'طريق حلب' and not r ? 'cid' and not r::text like '%base64%', 'يراها الناس بلا رقم الجهاز ولا الصورة');
   perform tt.ok(public.cr_pic(id1)->>'pic' = pic, 'الصورة وحدها'); perform tt.err(public.cr_pic(-1), 'gone', 'صورة غير موجودة');
+  update sayara.config set enabled = false; perform tt.err(public.cr_pic(id1, ka), 'gone', 'الصورة تتوقف مع البرنامج'); update sayara.config set enabled = true;
+  update public.listings set status = 'hidden' where id = l1; perform tt.err(public.cr_pic(id1), 'gone', 'وبطاقة أُخفيت'); update public.listings set status = 'approved' where id = l1;
   update sayara.cars set seen_at = now() - interval '31 days' where id = id1;
   perform tt.ok(public.cr_list()->'list' = '[]'::jsonb and (public.cr_me(ta)->'cars'->0->>'days')::int = 31, 'غير المؤكدة تختفي'); perform public.cr_fresh(ta);
   perform tt.ok(jsonb_array_length(public.cr_list()->'list') = 1, 'تأكيدها يعيدها');

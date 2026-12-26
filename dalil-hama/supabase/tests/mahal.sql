@@ -14,7 +14,7 @@ begin
   insert into public.listings (name, category_id, phones, status) values ('محل تجربة', 105, '{0944000001}', 'approved') returning id into l1;
   insert into public.listings (name, category_id, phones, status) values ('فلافل تجربة', 114, '{0944000002}', 'approved') returning id into l2;
   perform mahal.publish();
-  perform tt.ok((select value->'cats' = '[105]' and value->>'path' = '/mahal/' and is_public from public.settings where key = 'prog_mahal'), 'الدعوة على الكهرباء وحدها');
+  perform tt.ok((select value->'cats' = '[105]' and value->>'path' = '/mahal/' and value->'page' = 'true' and is_public from public.settings where key = 'prog_mahal'), 'الدعوة على الكهرباء وحدها');
   perform tt.ok(public.mh_info(l1)->>'name' = 'محل تجربة' and public.mh_info(l2)->>'name' is null, 'غير محل الكهرباء ليس منه');
   perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000ee","role":"authenticated"}', true);
   perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000ee', true);

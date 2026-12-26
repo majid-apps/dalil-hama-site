@@ -6,20 +6,20 @@
 .fajr-hero .btn-sal small { font-size: 10px; line-height: 1.3; font-weight: 700; white-space: normal; text-align: start; color: #e9fbf0; }
 @keyframes sal-glow { 0%, 100% { box-shadow: 0 0 14px 2px rgba(52,224,150,.4), inset 0 1px 0 rgba(255,255,255,.4); } 50% { box-shadow: 0 0 30px 8px rgba(52,224,150,.75), inset 0 1px 0 rgba(255,255,255,.4); } }
 .fajr-hero .sal-chg { display: inline-block; margin-top: 10px; padding: 6px 12px; font-size: 13px; font-weight: 600; color: #d9f7e6; text-decoration: none; }
-.sal-skip { display: block; width: 100%; box-sizing: border-box; margin: 0 0 14px; padding: 12px; text-align: center; text-decoration: none; font-weight: 700; color: #0f8f58; border: 1.5px dashed #16a263; border-radius: 14px; }
-.sal-skip small { display: block; font-weight: 500; font-size: 12px; opacity: .85; }
+.sal-skip { display: block; width: 100%; box-sizing: border-box; margin: 0 0 14px; padding: 12px; text-align: center; text-decoration: none; font-weight: 700; color: var(--brand); border: 1.5px dashed #16a263; border-radius: 14px; }
+.sal-skip small { display: block; font-weight: 500; font-size: 12px; }
 .sal-title { background: linear-gradient(90deg, #0f8f58, #1fbf7d); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .sal-lead { margin: 0 0 12px; color: var(--muted); line-height: 1.8; }
 .sal-f { display: block; margin: 0 0 12px; font-weight: 700; }
 .sal-f input { display: block; width: 100%; margin-top: 6px; padding: 12px 14px; font: inherit; border-radius: 14px; border: 1px solid var(--line-2); background: var(--surface); color: inherit; }
-.sal-near { font: inherit; font-weight: 700; color: #0f8f58; background: none; border: 0; padding: 6px 2px; cursor: pointer; }
+.sal-near { font: inherit; font-weight: 700; color: var(--brand); background: none; border: 0; min-height: 40px; padding: 6px 2px; cursor: pointer; }
 .sal-pick { margin: 6px 0; padding: 8px 12px; border-radius: 12px; background: #0f8f581f; display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: pointer; }
-.sal-pick button { background: none; border: 0; color: inherit; font: inherit; }
+.sal-pick button { background: none; border: 0; color: inherit; font: inherit; min-width: 40px; min-height: 40px; margin: -8px 0; }
 .sal-list { display: grid; gap: 6px; max-height: 38vh; overflow-y: auto; margin-top: 4px; }
 .sal-row { display: flex; justify-content: space-between; gap: 8px; text-align: start; padding: 10px 12px; font: inherit; color: inherit; border-radius: 12px; border: 1px solid var(--line-2); background: none; cursor: pointer; }
 .sal-row small { color: var(--muted); font-weight: 500; }
 .sal-row.on { border-color: #16a263; background: #16a2631f; }
-.sal-err { min-height: 1.4em; margin: 6px 0; color: #c0392b; font-weight: 700; }
+.sal-err { min-height: 1.4em; margin: 6px 0; color: var(--danger); font-weight: 700; }
 .sal-go { display: block; text-align: center; text-decoration: none; width: 100%; box-sizing: border-box; padding: 14px; font: inherit; font-weight: 800; font-size: 17px; color: #fff; border: 1.5px solid #e2b65a; border-radius: 16px; cursor: pointer; background: linear-gradient(160deg, #16a263, #06603a); box-shadow: 0 10px 24px -12px #06603a; }
 .sal-go[aria-disabled="true"] { opacity: .5; }
 @media (prefers-reduced-motion: reduce) { .fajr-hero .btn-sal { animation: none; } }

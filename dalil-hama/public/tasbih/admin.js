@@ -275,7 +275,7 @@ function renderTasbih(el) {
       ].map(([k, ic, l]) => `<button class="btn btn-soft" type="button" data-cmd="${k}" style="flex-direction:column;gap:2px;padding:10px 4px;height:auto"><span style="font-size:20px">${ic}</span><span style="font-size:12.5px">${l}</span></button>`).join('')}</div></div>
     <div class="panel"><h2>📿 الأسماء${mname ? ` — ${esc(mname)}` : ''}</h2>
       <div class="toolbar"><div class="seg-tabs">${[['week', `الأسبوع (${fmtNum(people)})`], ['all', `الكل (${fmtNum(d.names.length)})`]].map(([k, l]) => `<button type="button" data-tstab="${k}" aria-pressed="${TS.tab === k}">${l}</button>`).join('')}</div>
-        <input class="input grow" id="ts-q" type="search" placeholder="بحث بالاسم" value="${esc(TS.q)}" autocomplete="off"></div>
+        <input class="input grow" id="ts-q" aria-label="بحث بالاسم" type="search" placeholder="بحث بالاسم" value="${esc(TS.q)}" autocomplete="off"></div>
       <div class="toolbar" id="ts-selbar" style="margin-top:0">${tsSelBarHtml()}</div>
       <div class="rows" id="ts-rows">${tsRowsHtml()}</div></div>
     <div class="panel"><h2>${I('chart')}آخر الأسابيع</h2>

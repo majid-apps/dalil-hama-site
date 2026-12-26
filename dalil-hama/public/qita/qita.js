@@ -82,7 +82,9 @@ const failBox = (title, text, again) => {
   if (again) $('#again').onclick = again;
 };
 const loading = () => { box.innerHTML = '<p class="mut">جارٍ التحميل…</p>'; };
-const clean = (s, n = 80) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+/** جوال الزبون: ما يبدأ بـ09 عشرة أرقام تماماً، وغيره (أجنبي) بطوله */
+const okPhone = (p) => (p.startsWith('09') ? isMobile(p) : /^\+?\d{9,15}$/.test(p));
+const clean = (s, n = 80) => toLatinDigits(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const line = ([n, q, s]) => [q > 1 ? `${n} × ${q}` : n, s].filter(Boolean).join('، ');
 const kindOf = (k) => (Object.hasOwn(KINDS, k) ? KINDS[k] : KINDS.car);
 const carLine = (c) => [c.n, c.y, c.e ? `محرك ${c.e}` : ''].filter(Boolean).join('، ');
@@ -184,7 +186,7 @@ function customer(key) {
     if (!items.length) { bad(scrap ? 'اكتب ما عندك للبيع.' : 'اكتب اسم القطعة. وإن لم تعرفه فاكتب مكانها أو عملها وأرسل صورتها.', $('[name=n]', f)); return; }
     if (home && addr.length < 5) { bad('اكتب العنوان.', f.addr); return; }
     if (name.length < 2) { bad('اكتب اسمك.', f.name); return; }
-    if (!/^\+?\d{9,15}$/.test(phone)) { bad('اكتب رقم جوال صحيحاً ليصلك الجواب.', f.phone); return; }
+    if (!okPhone(phone)) { bad('اكتب رقم جوال صحيحاً ليصلك الجواب.', f.phone); return; }
     if (!v.live) { err.textContent = ERR.not_yet; return; }
     store.set(ME, { ...(store.get(ME) || {}), name, phone, ...(addr ? { addr } : {}) });
     if (car) store.set(CARS, [car, ...(Array.isArray(store.get(CARS)) ? store.get(CARS) : []).filter((x) => x && !(x.k === car.k && x.n === car.n && x.y === car.y))].slice(0, 6));
@@ -310,7 +312,7 @@ function desk(tok, S = null) {
       <div class="acts"><button class="b main">حفظ</button><button class="b" type="button" data-x>رجوع</button></div>`, async (f) => {
       const p_phone = normalizePhone(f.phone.value);
       if (!isMobile(p_phone)) { formErr(ERR.mobile); return; }
-      const er = await act('qt_set', { p_phone, p_kind: f.kind ? f.kind.value : 'scrap', p_brands: f.brands.value, p_deliver: f.deliver.checked, p_note: f.note.value, p_paused: f.paused.checked });
+      const er = await act('qt_set', { p_phone, p_kind: f.kind ? f.kind.value : 'scrap', p_brands: toLatinDigits(f.brands.value), p_deliver: f.deliver.checked, p_note: toLatinDigits(f.note.value), p_paused: f.paused.checked });
       if (er) formErr(er); else if (live) { dlg.close(); say('حُفظت الإعدادات'); }
     }),
     send: () => run('qt_send', {}, 'وصل طلبك إلى الإدارة'),
@@ -379,7 +381,7 @@ function enter({ card, owner }) {
       e.preventDefault(); const f = e.target; const err = $('.err', f); const b = $('button', f); err.textContent = '';
       const ph = f.phone ? normalizePhone(f.phone.value) : '';
       if (f.phone && !isMobile(ph)) { err.textContent = ERR.mobile; f.phone.focus(); return; }
-      b.disabled = true; const x = await go(true, ph, !!(f.deliver && f.deliver.checked), f.brands ? f.brands.value : ''); b.disabled = false; if (x) err.textContent = errText(x.error);
+      b.disabled = true; const x = await go(true, ph, !!(f.deliver && f.deliver.checked), f.brands ? toLatinDigits(f.brands.value) : ''); b.disabled = false; if (x) err.textContent = errText(x.error);
     };
   };
   first();

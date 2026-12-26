@@ -87,7 +87,9 @@ const failBox = (title, text, again) => {
   if (again) $('#again').onclick = again;
 };
 const loading = () => { box.innerHTML = '<p class="mut">جارٍ التحميل…</p>'; };
-const clean = (s, n = 80) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+/** جوال الزبون: ما يبدأ بـ09 عشرة أرقام تماماً، وغيره (أجنبي) بطوله */
+const okPhone = (p) => (p.startsWith('09') ? isMobile(p) : /^\+?\d{9,15}$/.test(p));
+const clean = (s, n = 80) => toLatinDigits(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const desks = () => { const d = store.get(DESKS); return d && typeof d === 'object' ? d : {}; };
 const keys = () => { const d = store.get(KEYS); return d && typeof d === 'object' ? d : {}; };
 /** بلا رمز: يحذف اللوحة. ورقم قديم للبطاقة نفسها يُحذف */
@@ -104,7 +106,7 @@ const addDays = (d, n) => new Date((dayNum(d) + n) * 864e5).toISOString().slice(
 const dayText = (d) => new Intl.DateTimeFormat('ar-SY-u-nu-latn', { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(dayNum(d) * 864e5)).replace(/\u200f/g, '');
 const cash = (n) => `${fmtNum(n)} ل.س`;
 const daysWord = (n) => (n === 1 ? 'يوم واحد' : n === 2 ? 'يومان' : n <= 10 ? `${n} أيام` : `${n} يوماً`);
-const planText = (p) => [daysWord(p.d), p.v ? `${p.v} زيارة` : '', p.p ? cash(p.p) : ''].filter(Boolean).join('، ');
+const planText = (p) => [daysWord(p.d), p.v ? (p.v === 1 ? 'زيارة واحدة' : p.v === 2 ? 'زيارتان' : `${p.v} ${p.v <= 10 ? 'زيارات' : 'زيارة'}`) : '', p.p ? cash(p.p) : ''].filter(Boolean).join('، ');
 const newCode = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const pack = (o) => { let s = ''; new TextEncoder().encode(JSON.stringify(o)).forEach((b) => { s += String.fromCharCode(b); }); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 /** ما في رابط الطلب كتبه غيرنا: يُقبل بشكله فقط */
@@ -134,7 +136,7 @@ function club(key) {
       ${s.hours ? `<div class="card"><h2>المواعيد</h2><p style="white-space:pre-line;margin-top:6px">${esc(s.hours)}</p></div>` : ''}
       <div class="card"><h2>الاشتراكات</h2>${s.plans.map((p) => `<div class="plan"><div><b>${esc(p.n)}</b><p class="mut">${esc(planText(p))}</p></div></div>`).join('') || '<p class="mut">لم يكتب الأسعار بعد. اسأله على واتساب.</p>'}</div>
       ${s.paused ? '<div class="card"><p>طلب الاشتراك من هنا متوقف مؤقتاً. اتصل بالنادي.</p></div>' : `<form class="card" id="f"><h2 style="margin-bottom:10px">اطلب الاشتراك</h2>
-        ${s.plans.length ? `<label>أي اشتراك؟<select name="plan">${s.plans.map((p) => `<option>${esc(p.n)}</option>`).join('')}<option>أريد أن أسأل أولاً</option></select></label>` : ''}
+        ${s.plans.length ? `<label>أي اشتراك؟<select name="plan">${s.plans.map((p) => `<option>${esc(p.n)}</option>`).join('')}<option value="">أريد أن أسأل أولاً</option></select></label>` : ''}
         <label>الاسم<input name="name" maxlength="60" autocomplete="name" value="${esc(me.name || '')}"></label><label>رقم الجوال<input name="phone" type="tel" dir="ltr" maxlength="20" autocomplete="tel" value="${esc(me.phone || '')}"></label>
         <p class="err" role="alert"></p><button class="b main full">أرسل على واتساب</button><p class="mut" style="margin-top:12px">اسمك ورقمك لا يُحفظان في الدليل. الدفع للنادي مباشرة.</p></form>`}
       ${payHtml(s.card)}
@@ -144,10 +146,10 @@ function club(key) {
     e.preventDefault(); const f = e.target; const err = $('.err', f); err.textContent = '';
     const name = clean(f.name.value, 60); const phone = normalizePhone(f.phone.value); const plan = f.plan ? f.plan.value : '';
     if (name.length < 2) { err.textContent = 'اكتب اسمك.'; f.name.focus(); return; }
-    if (!/^\+?\d{9,15}$/.test(phone)) { err.textContent = 'اكتب رقم جوال صحيحاً ليصلك الجواب.'; f.phone.focus(); return; }
+    if (!okPhone(phone)) { err.textContent = 'اكتب رقم جوال صحيحاً ليصلك الجواب.'; f.phone.focus(); return; }
     if (!s.live) { err.textContent = 'لم يبدأ النادي استقبال الطلبات بعد.'; return; }
     store.set(ME, { name, phone });
-    goWa(s.phone, [`السلام عليكم، أريد الاشتراك${plan ? `: ${plan}` : ''}`, `الاسم: ${name}`, `الهاتف: ${phone}`, '', 'من دليل حماة. لصاحب النادي، لتسجيله بضغطة:', `${location.origin}/nadi/#r=${pack([key, name, phone, plan])}`].join('\n'));
+    goWa(s.phone, [`السلام عليكم، ${plan ? `أريد الاشتراك: ${plan}` : 'أريد أن أسأل عن الاشتراك'}`, `الاسم: ${name}`, `الهاتف: ${phone}`, '', 'من دليل حماة. لصاحب النادي، لتسجيله بضغطة:', `${location.origin}/nadi/#r=${pack([key, name, phone, plan])}`].join('\n'));
   };
   const load = async () => {
     const r = await call('nd_view', { p_key: key }); if (!live) return;
@@ -165,7 +167,7 @@ function member(code) {
     store.set(MY, [code, ...mySubs().filter((x) => x !== code)].slice(0, 10));
     const [cls, word] = stateOf(r, r.today); const big = !r.frozen && r.d1 >= r.today && r.d0 <= r.today && !(r.visits && r.used >= r.visits); document.title = `اشتراكي في ${r.club}`;
     box.innerHTML = `<div class="head"><div><h1>${esc(r.club)}</h1><p class="mut">مشترك رقم <bdi dir="ltr">${Number(r.no)}</bdi></p></div><a class="b sm" href="${telHref(r.phone)}">اتصال</a></div>
-      <div class="card mid"><p class="mut">${esc(r.plan)}</p>${big ? `<div class="big">${Number(r.left)}</div><p>${r.left === 1 ? 'آخر يوم' : 'يوماً باقياً'}</p>` : ''}${big && !cls ? '' : `<span class="st ${cls}">${esc(word)}</span>`}<p class="mut">من ${esc(dayText(r.d0))} إلى ${esc(dayText(r.d1))}</p>
+      <div class="card mid"><p class="mut">${esc(r.plan)}</p>${big ? `<div class="big">${Number(r.left)}</div><p>${r.left === 1 ? 'آخر يوم' : r.left === 2 ? 'يومان باقيان' : r.left <= 10 ? 'أيام باقية' : 'يوماً باقياً'}</p>` : ''}${big && !cls ? '' : `<span class="st ${cls}">${esc(word)}</span>`}<p class="mut">من ${esc(dayText(r.d0))} إلى ${esc(dayText(r.d1))}</p>
         ${r.visits ? `<p>الزيارات: ${Number(r.used)} من ${Number(r.visits)}</p>` : r.used ? `<p class="mut">عدد الزيارات: ${Number(r.used)}</p>` : ''}${r.due ? `<p><b>الباقي عليك: ${esc(cash(r.due))}</b></p>` : ''}</div>
       ${r.hours ? `<div class="card"><h2>المواعيد</h2><p style="white-space:pre-line;margin-top:6px">${esc(r.hours)}</p></div>` : ''}
       <a class="b wa full" target="_blank" rel="noopener" style="margin-bottom:10px" href="${esc(waHref(r.phone, `السلام عليكم، أنا المشترك رقم ${r.no}، أريد تجديد اشتراكي (${r.plan}).`))}">جدّد على واتساب</a>
@@ -188,7 +190,10 @@ const START = (r) => `<h1>استقبل الاشتراكات من بطاقتك</h
 const who = () => { const d = store.get(WHO); return d && typeof d === 'object' ? d : {}; };
 
 function desk(tok, S = null, req = null) {
-  let live = true; let tab = 'on'; let find = ''; stop = () => { live = false; };
+  let live = true; let tab = 'on'; let find = ''; let at = Date.now();
+  // لوحة تبقى مفتوحة أياماً على جهاز النادي: عند العودة إليها يتجدد «اليوم» وما بقي لكل مشترك
+  const see = () => { if (!document.hidden && live && S && !dlg.open && Date.now() - at > 6e5) { at = Date.now(); act('nd_me'); } };
+  document.addEventListener('visibilitychange', see); stop = () => { live = false; document.removeEventListener('visibilitychange', see); };
   const act = async (fn, args = {}) => {
     const r = await call(fn, { p_token: tok, ...args });
     if (!live) return '';
@@ -206,7 +211,7 @@ function desk(tok, S = null, req = null) {
     return '';
   };
   const run = async (fn, args, msg) => { const er = await act(fn, args); if (er) say(er); else if (live && msg) say(msg); return !er; };
-  const patch = (sub) => { const i = S.subs.findIndex((x) => x.id === sub.id); if (i < 0) S.subs.unshift(sub); else S.subs[i] = sub; redraw(); };
+  const patch = (sub) => { S.today = sub.today || S.today; const i = S.subs.findIndex((x) => x.id === sub.id); if (i < 0) S.subs.unshift(sub); else S.subs[i] = sub; redraw(); };
   const info = (s) => who()[`${S.key}:${s.id}`] || {};
   const setInfo = (id, v) => { const d = who(); if (v) d[`${S.key}:${id}`] = { ...d[`${S.key}:${id}`], ...v }; else delete d[`${S.key}:${id}`]; return store.set(WHO, d); };
   const bucket = (s) => { const t = S.today; return s.frozen ? 'on' : s.d1 < t || (s.visits && s.used >= s.visits) ? 'end' : s.left <= 5 ? 'soon' : 'on'; };
@@ -251,7 +256,7 @@ function desk(tok, S = null, req = null) {
       ${planFields(pre.plan || (S.plans[0] || {}).n)}<label>يبدأ من<input name="d0" type="date" value="${S.today}" min="${addDays(S.today, -400)}" max="${addDays(S.today, 90)}"></label><label>الباقي عليه بالليرة (فارغ: دفع كاملاً)<input name="due" inputmode="numeric" dir="ltr" maxlength="13"></label>
       <div class="acts"><button class="b main">سجّله</button><button class="b" type="button" data-x>رجوع</button></div>`, async (f) => {
       const n = clean(f.n.value, 60); if (n.length < 2) { formErr('اكتب اسمه.'); f.n.focus(); return; }
-      const ph = f.p.value.trim() ? normalizePhone(f.p.value) : ''; if (ph && !/^\+?\d{9,15}$/.test(ph)) { formErr('رقم الجوال غير صحيح. صحّحه أو اتركه فارغاً.'); return; }
+      const ph = f.p.value.trim() ? normalizePhone(f.p.value) : ''; if (ph && !okPhone(ph)) { formErr('رقم الجوال غير صحيح. صحّحه أو اتركه فارغاً.'); return; }
       const pl = planRead(f); if (!pl) return; const due = whole(f.due.value, 0, 9999999999); if (due === null) { formErr('المبلغ غير صحيح.'); return; }
       const r = await call('nd_add', { p_token: tok, p: { code, ...pl, d0: f.d0.value || S.today, due } });
       if (!live) return;
@@ -274,7 +279,7 @@ function desk(tok, S = null, req = null) {
       <label>الاسم<input name="n" maxlength="60" value="${esc(x.n || '')}"></label><label>الجوال<input name="p" type="tel" dir="ltr" maxlength="20" value="${esc(x.p || '')}"></label><label>الباقي عليه<input name="due" inputmode="numeric" dir="ltr" maxlength="13" value="${s.due || ''}"></label>
       <div class="acts" style="margin-bottom:12px">${x.p && x.c ? '<button class="b sm wa" type="button" data-m="send">أرسل بطاقته</button>' : ''}${x.p ? `<a class="b sm" href="${telHref(x.p)}">اتصال</a>` : ''}<button class="b sm" type="button" data-m="link">${x.c ? 'انسخ رابط بطاقته' : 'رابط بطاقة جديد'}</button><button class="b sm" type="button" data-m="${s.frozen ? 'melt' : 'ice'}">${s.frozen ? 'ألغِ الإيقاف' : 'أوقف مؤقتاً'}</button>${s.last === S.today ? '<button class="b sm" type="button" data-m="out">ألغِ دخول اليوم</button>' : ''}<button class="b sm bad" type="button" data-m="del">حذف</button></div>
       <div class="acts"><button class="b main">حفظ</button><button class="b" type="button" data-x>رجوع</button></div>`, async (f) => {
-      const ph = f.p.value.trim() ? normalizePhone(f.p.value) : ''; if (ph && !/^\+?\d{9,15}$/.test(ph)) { formErr('رقم الجوال غير صحيح.'); return; }
+      const ph = f.p.value.trim() ? normalizePhone(f.p.value) : ''; if (ph && !okPhone(ph)) { formErr('رقم الجوال غير صحيح.'); return; }
       const due = whole(f.due.value, 0, 9999999999); if (due === null) { formErr('المبلغ غير صحيح.'); return; }
       if (!setInfo(s.id, { n: clean(f.n.value, 60), p: ph })) { formErr('ذاكرة المتصفح ممتلئة.'); return; }
       if (due !== s.due) { const er = await act('nd_do', { p_id: s.id, p_do: 'due', p: { due } }); if (er) { formErr(er); return; } }
@@ -308,7 +313,7 @@ function desk(tok, S = null, req = null) {
         if (n.length < 2 || !d || p === null || v === null) { formErr(`راجع الاشتراك «${n || 'بلا اسم'}»: له اسم وأيام من 1 إلى 730.`); return; }
         plans.push({ n, d, p: p || null, v });
       }
-      const er = await act('nd_set', { p: { phone, plans, hours: f.hours.value, note: f.note.value, paused: f.paused.checked } });
+      const er = await act('nd_set', { p: { phone, plans, hours: toLatinDigits(f.hours.value), note: toLatinDigits(f.note.value), paused: f.paused.checked } });
       if (er) formErr(er); else if (live) { dlg.close(); say('حُفظت الإعدادات'); }
     });
     $('#padd', dlg).onclick = () => { if ($$('.pl', dlg).length >= 15) { say('خمسة عشر اشتراكاً على الأكثر'); return; } $('#pls', dlg).insertAdjacentHTML('beforeend', planRow()); };

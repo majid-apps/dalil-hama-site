@@ -39,6 +39,10 @@ begin
   perform public.wf_say(ta, jsonb_build_object('day', t)); perform tt.ok(public.wf_say(ta, '{"st":{"home":"yes"}}')->'day' = 'null'::jsonb, 'ووصول اليوم يزول حين تصل');
   perform tt.ok(st0 = (select value from public.settings where key = 'prog_wafir'), 'تغيير الحال لا يمسّ الإعدادات العامة');
   f := public.wf_list()->'list'->0; perform tt.ok(f->>'tel' = '0944000001' and f->>'area' = 'القصور' and f->>'lat' = '35.14' and not f ? 'phone', 'ما يراه الناس، بلا جوال اللوحة');
+  -- الأرقام كما في الدليل (0077)
+  update public.listings set phones = '{0944000001,0944000091}' where id = l1; insert into public.held_phones (phone, listing_id) values ('0944000001', l1) on conflict (phone) do update set created_at = now();
+  perform tt.ok(public.wf_list()->'list'->0->>'tel' = '0944000091', 'رقم موقوف مؤقتاً'); update public.held_phones set created_at = now() - interval '8 days' where phone = '0944000001'; perform tt.ok(public.wf_list()->'list'->0->>'tel' = '0944000001', 'ويعود بعد أسبوع');
+  delete from public.held_phones where phone = '0944000001'; update public.listings set phones = '{0944000001}' where id = l1;
   -- الحجز
   base := jsonb_build_object('item', 'home', 'total', 5, 'per', 2, 'price', 150000, 'day', t + 1, 'hours', '10 صباحاً إلى 2 ظهراً', 'deliver', false);
   perform tt.err(public.wf_open(ta, base || '{"total":0}'), 'bad', 'كمية صفر'); perform tt.err(public.wf_open(ta, base || '{"per":9}'), 'bad', 'حصة أكبر من الكمية'); perform tt.err(public.wf_open(ta, base || '{"price":0}'), 'bad', 'سعر صفر'); perform tt.err(public.wf_open(ta, base || '{"item":"ind"}'), 'bad', 'مادة ليست عنده'); perform tt.err(public.wf_open(ta, base || jsonb_build_object('day', t - 1)), 'day', 'يوم مضى'); perform tt.err(public.wf_open(ta, base - 'day'), 'day', 'بلا يوم'); perform tt.err(public.wf_open(own, base), 'not_found', 'رمز مختلق');
