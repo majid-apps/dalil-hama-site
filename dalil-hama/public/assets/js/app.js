@@ -66,7 +66,7 @@ const QUICK = [
 // يعمل دون إنترنت بعد أول فتح: البيانات محفوظة في الجوال وGPS لا يحتاج شبكة. النشاط يدخل إن كان تصنيفه في cats،
 // أو طابق اسمه re (في التصنيفات reCats إن وُجدت): المخابز مختلطة بالحلويات، ومحطات الوقود والغاز بعضها في تصنيفات أخرى.
 const NEAR_KINDS = [
-  { k: 'mosque', ic: '🕌', n: 'جامع', cats: [40] },
+  { k: 'mosque', ic: '🕌', n: 'جامع', cats: [40], only: /^(?:ال)?(?:جامع|مسجد|مقام|مصلى|زاوية|ضريح)(?:\s|$)/ },   // الجوامع وحدها، بلا المعاهد الشرعية التي في التصنيف نفسه (قرار مجيد 26/12)
   { k: 'pharmacy', ic: '💊', n: 'صيدلية', cats: [4], tag: 'موقع-مؤكد', loc: true },   // الصيدليات الواردة في لوائح المناوبة وموقعها مؤكَّد بمعلم عنوانها (قرار مجيد 16/12): وسم «موقع-مؤكد» يضعه Claude من الإدارة
   { k: 'hospital', ic: '🏥', n: 'مشفى', cats: [1] },
   { k: 'lab', ic: '🧪', n: 'مختبر', cats: [5] },
@@ -82,7 +82,7 @@ const FN_TAG = /^(?:موقع|لائحة|قائمة|بلا)-|^(?:مثبت|مكر�
 const distText = (it, d) => fmtDistance(d) + ((it.t || []).includes('موقع-تقريبي') ? ' تقريباً' : '');
 const nearKind = (k) => NEAR_KINDS.find((x) => x.k === k) || null;
 const NEAR_NOT = { bread: /دونات|donut|مخبز\s+حلويات/i };   // مخابز الحلويات ليست أفران خبز
-const nearHas = (nk, it) => (!nk.tag || (it.t || []).includes(nk.tag)) && (!nk.loc || !!it.y) && (nk.cats.includes(it.c) || !!(nk.re && (!nk.reCats || nk.reCats.includes(it.c)) && nk.re.test(it.n))) && !(NEAR_NOT[nk.k] && NEAR_NOT[nk.k].test(it.n));
+const nearHas = (nk, it) => (!nk.tag || (it.t || []).includes(nk.tag)) && (!nk.loc || !!it.y) && (!nk.only || nk.only.test(it.n)) && (nk.cats.includes(it.c) || !!(nk.re && (!nk.reCats || nk.reCats.includes(it.c)) && nk.re.test(it.n))) && !(NEAR_NOT[nk.k] && NEAR_NOT[nk.k].test(it.n));
 const REPORT_KINDS = [
   ['wrong_number', 'رقم خاطئ'], ['wrong_info', 'معلومات ناقصة أو خاطئة'], ['closed', 'مغلق نهائياً'],
   ['removal', 'طلب حذف'], ['abuse', 'إزعاج أو احتيال'], ['other', 'أخرى'],
