@@ -26,6 +26,9 @@ const POPULAR_MIN = 10;
  *  يُعدّ جهاز المرسل: تُخفى عنه الخيارات، وإن أصرّ تُعلَّم طلباته «من جهاز المرسل» (p_sender) ولا تُخفي رقماً.
  *  الرقم في ما بعد # لا في الاستعلام: Caddy يخدم الصفحة الثابتة عند ?l=ID&w=1 فقط (معاينة الرابط)، ولا يصل # إلى الخادم.
  *  النشاط الموثّق: رسالة قصيرة وودّية يكمل الزائر كتابتها، وسطر أخير لمن وصلته بالخطأ (الرابط نفسه). */
+/** العنوان لا يكرر اسم الحي (طلب مجيد 26/12): حيث يُعرض وحده (مشاركة، واتساب، صورة) يُسبق بالحي */
+const fullAd = (it) => (!it.d ? (it.a ? `حماة، ${it.a}` : '') : it.a && !it.d.includes(it.a) ? `${it.a}، ${it.d}` : it.d);
+
 const waMsg = (it, ph = '') => {
   const link = `${location.origin}/?l=${it.i}&w=1${ph ? `#p=${ph}` : ''}`;
   if (it.v) return `السلام عليكم، وجدت «${it.n}» في دليل حماة 🌿\n\n(وصلتكم بالخطأ؟ احذفوا رقمكم من هنا: ${link})\n`;
@@ -35,7 +38,7 @@ const waMsg = (it, ph = '') => {
   // رابط البطاقة أول رابط في الرسالة: واتساب يعرض معاينة أول رابط (الصفحة الثابتة باسم النشاط وصورة الدليل)
   return `السلام عليكم ورحمة الله وبركاته 🌿\n\n`
     + `حصلت على رقمكم من البرنامج الخدمي *دليل حماة «بين يديك»* 📒 باسم:\n*«${it.n}»*\n`
-    + `${cat ? `📂 ${cat.n}\n` : ''}${it.d || it.a ? `📍 ${it.d || `حماة، ${it.a}`}\n` : ''}${map ? `🗺 ${map}\n` : ''}`
+    + `${cat ? `📂 ${cat.n}\n` : ''}${fullAd(it) ? `📍 ${fullAd(it)}\n` : ''}${map ? `🗺 ${map}\n` : ''}`
     + `\n👇 *للتثبيت أو التعديل أو الحذف ادخلوا الرابط:*\n${link}\n\n`
     + `*دليل حماة «بين يديك»* دليل خدمي لحماة ونواحيها${k ? ` فيه أكثر من ${fmtNum(k)} ألف نشاط` : ''}: لتسهيل البحث والاتصال بلمسة واحدة.\n`
     + `${location.origin}\n\nنشكر لكم حسن تعاونكم، ونتمنى لكم دوام التوفيق وسعة الرزق 🌹🤍`;
@@ -1276,7 +1279,7 @@ function ownerEditForm(ob, it, ph) {
     <form id="ob-edit" novalidate>
       <label class="field"><span>اسم النشاط</span><input class="input" name="name" maxlength="160" value="${esc(it.n)}"></label>
       <label class="field"><span>الرقم</span><input class="input" name="phone" inputmode="tel" dir="ltr" maxlength="20" value="${esc(ph)}"></label>
-      <label class="field"><span>العنوان</span><input class="input" name="address" maxlength="400" value="${esc(it.d || '')}" placeholder="الحي، الشارع، بجانب…"></label>
+      <label class="field"><span>العنوان</span><input class="input" name="address" maxlength="400" value="${esc(it.d || '')}" placeholder="الشارع، جانب… (بلا اسم الحي)"></label>
       ${SHOP_LOC_HTML}
       <label class="field"><span>ملاحظة <em>(اختياري)</em></span><textarea class="input" name="note" maxlength="500" rows="2" placeholder="مثال: الاسم الصحيح… / رقم إضافي… / تغيّر العنوان إلى…"></textarea></label>
       <div class="form-error" hidden></div>
@@ -1304,7 +1307,7 @@ let nbFor = null; let nbFn = null;
 async function drawNeighbors(id) {
   let groups; let it;
   try {
-    const { buildNeighbors } = await import('./neighbors.js?v=5');
+    const { buildNeighbors } = await import('./neighbors.js?v=6');
     if (nbFor !== state.items) { nbFor = state.items; nbFn = buildNeighbors(state.items, state.ruralNames, state.areas.map((a) => a.n)); }
     it = state.byId.get(id);   // من القائمة نفسها التي بُني منها: المزامنة قد تستبدلها كلها بعد فتح النافذة
     groups = (await nbFn)(it);
@@ -1647,7 +1650,7 @@ async function copy(text, msg = 'تم النسخ') {
 
 function itemText(it) {
   const cat = catOf(it); const site = siteOf(it);
-  return [it.n, cat && cat.n, ...(it.p || []).map((p) => `📞 ${p}`), (it.d || it.a) && `📍 ${it.d || it.a}`, mapHref(it) && `🗺 ${mapHref(it)}`, site && (site.mail ? `✉️ ${site.text}` : `🌐 ${site.href}`), it.e && `📝 ${it.e}`].filter(Boolean).join('\n');
+  return [it.n, cat && cat.n, ...(it.p || []).map((p) => `📞 ${p}`), fullAd(it) && `📍 ${fullAd(it)}`, mapHref(it) && `🗺 ${mapHref(it)}`, site && (site.mail ? `✉️ ${site.text}` : `🌐 ${site.href}`), it.e && `📝 ${it.e}`].filter(Boolean).join('\n');
 }
 
 /** مشاركة البطاقة كصورة (اسم ورقم وعنوان) عبر قائمة المشاركة؛ وإن لم يدعمها المتصفح تنزل الصورة */
@@ -1680,7 +1683,7 @@ async function shareImage(it) {
     for (const p of phs) { g.fillText(p, W / 2, y, 900); y += 100; }
     y += 20; g.direction = 'rtl';
   }
-  const ad = it.d || (it.a ? `حماة، ${it.a}` : '');
+  const ad = fullAd(it);
   if (ad) wrap(ad, 860, 40, 500, '#F6E7B8', y + 50, 54);
   wrap(`${location.host}/?l=${it.i}`, 900, 34, 500, 'rgba(255,255,255,.75)', H - 110, 44);
   const blob = await new Promise((r) => c.toBlob(r, 'image/png'));

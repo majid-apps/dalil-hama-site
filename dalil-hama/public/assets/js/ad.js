@@ -401,9 +401,9 @@ export function adKit({ listings, cats, areas, parseMap, day }) {
     return out;
   }
 
-  /** العنوان النهائي: الحي أولاً ثم بقية المقاطع */
+  /** العنوان النهائي: بلا اسم الحي، فالحي في خانته (طلب مجيد 26/12) */
   function fullAddress(ad, area) {
-    if (!ad.address) return area || '';
+    if (!ad.address) return '';
     const seg = ad.address.split('، ');
     for (let i = 0; i < seg.length; i++) {   // «حي الشريعة طابق ثاني» و«كازو الشارع العام»: الحي مقطع وحده
       const m = new RegExp(`^(?:حي\\s+)?(${loose(area || '-')})\\s+(?=(?:ال)?(?:شارع|طابق|نزلة|طلعة|دخلة|سوق|ساحة|دوار|بناء|كورنيش|أول|آخر|بداية|نهاية|مدخل)${W1})(.+)$`).exec(seg[i]);
@@ -412,9 +412,7 @@ export function adKit({ listings, cats, areas, parseMap, day }) {
     const isA = (s) => normalize(s) === normalize(area) || areaOf(s) === area && normalize(s).split(' ').length <= normalize(area).split(' ').length;
     if (!area || area === 'قرى أخرى') return ad.address;
     const rest = seg.filter((s) => !isA(s));
-    // «شارع الدباغة» و«طريق حلب مقابل…»: الحي مكتوب داخل المقطع الأول نفسه
-    if (rest.length && normalize(rest[0]).startsWith(normalize(area))) return rest.join('، ');
-    return [area, ...rest].join('، ');
+    return rest.join('، ');
   }
 
   const general = (r) => { const w = normalize(r.address || '').replace(/(?:^|\s)(?:حماه|سوريا|حي|متجر الكتروني|مدينه)(?=\s|$)/g, ' ').trim(); return !w || w === normalize(r.area || '') || w === normalize(areaOf(r.address)); };
