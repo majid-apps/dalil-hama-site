@@ -412,6 +412,11 @@ function importForm() {
     if (file) { if (file.size > 2e6) { e.textContent = 'الملف كبير.'; return; } text = await file.text(); }
     const { from, rows } = mapRows(parseCsv(text));
     if (!rows.length) { e.textContent = 'لم أجد أسطراً. تأكدوا من اللائحة.'; return; }
+    // Excel يعامل الرقم الوطني عدداً فيحذف صفره الأول (أرقام حماة تبدأ بـ05): يُعاد بموافقة صاحب اللائحة
+    const short = rows.filter((r) => /^[1-9]\d{9}$/.test(r.nid.replace(/\D/g, '')));
+    if (short.length && confirm(`${short.length} رقماً وطنياً من 10 خانات، والغالب أن Excel حذف الصفر الأول. هل نضيف الصفر؟`)) {
+      for (const r of short) r.nid = '0' + r.nid.replace(/\D/g, '');
+    }
     if (!confirm(`استيراد ${rows.length} سطراً؟`)) return;
     btn.disabled = true;
     try {
