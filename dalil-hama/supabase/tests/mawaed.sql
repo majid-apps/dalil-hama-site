@@ -88,7 +88,7 @@ begin
 
   delete from private.rate_hits where bucket like 'mawaed_book%';
   for i in 0..7 loop perform tt.ok((public.bk_book(ka, day + 3, i * 20)->>'ok')::boolean, 'حجز ' || i); end loop;
-  perform tt.err(public.bk_book(ka, day + 3, 400), 'rate', 'ثمانية حجوزات لكل عيادة من العنوان نفسه في اليوم');
+  perform tt.ok((public.bk_book(ka, day + 3, 400)->>'ok')::boolean, 'والتاسع من العنوان نفسه: العدد يحدده الطبيب (0074)');
 
   perform tt.err(public.bk_ask(l1, null, '0944000009', true), 'has_desk', 'بطاقة لها حجز لا يأخذها غيره');
   insert into public.owner_links (listing_id, phone, token, expires_at) values (l1, '0944000001', private.tok_hash('AAAAAAAAAAAAAAAAAAAAAA'), now() + interval '1 day');

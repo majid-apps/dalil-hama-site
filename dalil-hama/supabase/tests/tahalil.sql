@@ -90,7 +90,7 @@ begin
 
   delete from private.rate_hits where bucket like 'tahalil_book%';
   for i in 0..11 loop perform tt.ok((public.lb_book(ka, day + 3, i * 20)->>'ok')::boolean, 'حجز ' || i); end loop;
-  perform tt.err(public.lb_book(ka, day + 3, 400), 'rate', '12 حجزاً لكل مخبر من العنوان نفسه في اليوم');
+  perform tt.ok((public.lb_book(ka, day + 3, 400)->>'ok')::boolean, 'والثالث عشر من العنوان نفسه: العدد يحدده المخبر (0074)');
 
   delete from private.rate_hits; perform public.lb_set(ta, '0944000001', 20, 2, 14, true, '', false); day := day + 2;
   c1 := public.lb_book(ka, day, 600)->>'code'; perform tt.ok((public.lb_book(ka, day, 600)->>'ok')::boolean, 'شخصان في الوقت نفسه'); perform tt.err(public.lb_book(ka, day, 600), 'taken', 'ولا ثالث');

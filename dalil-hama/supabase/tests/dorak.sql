@@ -99,7 +99,7 @@ begin
   perform public.dr_hours(ta, '{"0":[[0,1440]],"1":[[0,1440]],"2":[[0,1440]],"3":[[0,1440]],"4":[[0,1440]],"5":[[0,1440]],"6":[[0,1440]]}');
   if dorak.minute() > 30 then perform tt.err(public.dr_book(ka, dorak.today(), (dorak.minute() / 30) * 30, 30), 'taken', 'لا موعد مضى ولا خلال نصف ساعة'); perform tt.err(public.dr_book(ka, dorak.today(), 0, 30), 'taken', 'أول اليوم مضى'); end if;
   delete from dorak.bookings; delete from private.rate_hits where bucket like 'dorak_book%';
-  for i in 0..11 loop perform tt.ok((public.dr_book(ka, day + 3, i * 30, 30)->>'ok')::boolean, 'حجز ' || i); end loop; perform tt.err(public.dr_book(ka, day + 3, 600, 30), 'rate', '12 حجزاً لكل محل من العنوان نفسه في اليوم');
+  for i in 0..11 loop perform tt.ok((public.dr_book(ka, day + 3, i * 30, 30)->>'ok')::boolean, 'حجز ' || i); end loop;
   perform tt.ok((select count(distinct who) from dorak.bookings) = 2 and (select max(n) - min(n) from (select count(*) n from dorak.bookings group by who) q) = 0, '«أي واحد» يوزَّع بالتساوي');
 
   delete from private.rate_hits; delete from dorak.bookings; perform public.dr_services(tb, '[]'); perform public.dr_hours(tb, '{"1":[[600,700]]}'); update dorak.desks set status = 'live' where card_id = l2; perform dorak.publish();
