@@ -50,6 +50,19 @@ begin
   perform tt.ok(public.lj_me(t2)->>'role' = 'chair' and (select value->'keys'->>c2::text from public.settings where key = 'prog_lajna') is null, 'الإزالة تخفي الزر وتبقي اللوحة');
   perform public.lajna_admin('power', '{"on":false}');
   perform tt.ok(public.lj_page(c1)->>'error' = 'off' and (select value->>'on' from public.settings where key = 'prog_lajna') = 'false', 'إيقاف البرنامج');
+  -- 0080: رابط رئيس جديد يلغي القديم، وحدّ طلبات البطاقة الواحدة
+  perform public.lajna_admin('power', '{"on":true}');
+  k := split_part(lajna.new_chair(c1::text), '#a=', 2);
+  perform tt.ok(public.lj_me(t1)->>'error' = 'not_found' and public.lj_me(k)->>'role' = 'chair', 'رابط رئيس جديد يلغي السابق');
+  delete from private.rate_hits;
+  for i in 1..5 loop perform public.lj_ask(c1 + 0, '0944000001', 'device_token_ddddddd' || lpad(i::text, 2, '0')); end loop;
+  insert into public.listings (name, category_id, phones, status) values ('مختار ثالث', 74, '{0944000004}', 'approved') returning id into c3;
+  for i in 1..5 loop r := public.lj_ask(c3, '0944000004', 'device_token_eeeeeee' || lpad(i::text, 2, '0')); end loop;
+  delete from private.rate_hits;
+  perform tt.ok(public.lj_ask(c3, '0944000004', 'device_token_fffffffff')->>'error' = 'rate', 'خمسة طلبات منتظرة للبطاقة');
+  create temp table card_map (old bigint primary key, new bigint not null unique) on commit drop;
+  insert into card_map values (36786, 114);
+  perform tt.ok(private.map_setting('fajr_girls', '{"36786":1056}') = '{"114":1056}'::jsonb, 'fajr_girls ينتقل مع رقم البطاقة');
   raise notice 'ALL LAJNA CARD TESTS PASSED';
 end $$;
 rollback;
