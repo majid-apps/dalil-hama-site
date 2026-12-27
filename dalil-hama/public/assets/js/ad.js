@@ -34,7 +34,12 @@ export function adPhones(raw) {
     if (d.length === 7 && (!EXCHANGE.test(d) || PRICE.test(text.slice(m.index + t.length)) || /(?:سعر|السعر|بسعر|ب)\s*[:：]?\s*$/.test(text.slice(Math.max(0, m.index - 8), m.index)))) continue;
     if (push(t) || push(t.split(/[ \-.]/).filter(Boolean).reverse().join(''))) continue;
     // «9xx xxx xxx» بلا صفر، وأرقام متلاصقة
-    (d.match(/0(?:9\d{8}|13\d{7})|9639\d{8}/g) || []).forEach(push);
+    // ما ينتهي في وسط مجموعة وبعده بقية ليست رقماً آخر («095 954535487») قراءة مختلة: لا يُقتطع منها رقم
+    const ends = new Set(); t.split(/[ \-.]/).reduce((n, g) => { const e = n + g.replace(/\D/g, '').length; ends.add(e); return e; }, 0);
+    for (const x of d.matchAll(/0(?:9\d{8}|13\d{7})|9639\d{8}/g)) {
+      const end = x.index + x[0].length;
+      if (ends.has(end) || /^(?:09|013|9639|00)/.test(d.slice(end))) push(x[0]);
+    }
   }
   return out;
 }

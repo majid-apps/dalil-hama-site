@@ -1,6 +1,6 @@
 // قارئ صور الإعلانات (الإدارة): Tesseract محلي في المتصفح، لا شيء يُرسل خارج الموقع.
 // ثلاث قراءات: النص بعتبة محلية (تصلح لأي ألوان وخلفية)، ثم الأرقام المكتوبة ٠٩٣٣ (النموذج العربي لا يعرفها)، ثم الأرقام وحدها إن لم يظهر رقم.
-import { adPhones } from './ad.js?v=5';
+import { adPhones } from './ad.js?v=7';
 import DIGIT_SHAPES from './ocr-digits.js?v=1';
 
 const BASE = '/assets/vendor/tesseract';
@@ -212,8 +212,8 @@ export async function readImage(file, onStatus = () => {}, enough = () => false)
       const W = cv.width; const H = cv.height; const d = cx.getImageData(0, 0, W, H).data; const g = new Float32Array(W * H);
       for (let i = 0; i < g.length; i++) g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
       const dark = localThreshold(g, W, H, false); const light = localThreshold(g, W, H, true);
-      const read = async (c, digits) => {
-        await w.setParameters({ tessedit_pageseg_mode: digits ? '11' : '3', tessedit_char_whitelist: digits ? DIGITS : '' });
+      const read = async (c, digits, sparse = false) => {
+        await w.setParameters({ tessedit_pageseg_mode: digits || sparse ? '11' : '3', tessedit_char_whitelist: digits ? DIGITS : '' });
         let t; const late = new Promise((_, no) => { t = setTimeout(() => no(new Error('استغرقت القراءة أكثر من دقيقتين؛ جرّب صورة أوضح أو أصغر')), 120000); });
         try {
           const raw = (await Promise.race([w.recognize(c), late])).data.text || '';
@@ -230,16 +230,31 @@ export async function readImage(file, onStatus = () => {}, enough = () => false)
       }
       // كل رقم يُقرأ مرتين بطريقتين: ما اختلفت فيه القراءتان يُعرض للمراجعة ولا يُضاف وحده
       const unsure = () => adPhones(t).filter((x) => (votes.get(x) || 0) < 2 || glued.has(x));
-      if (!phonesIn(t) || unsure().length) {
-        onStatus('التحقق من الأرقام…');
-        for (const c of [dark, light]) {
-          const nt = await read(paint(c, W, H), true); const n = adPhones(nt); const run = nt.replace(/\D/g, '');
-          // الأرضي يُكتب غالباً بلا رمز المحافظة: تكفي خاناته السبع في القراءة الثانية
-          vote([...n, ...adPhones(t).filter((x) => run.includes(x.startsWith('013') ? x.slice(3) : x))]);
-          if (!phonesIn(t) && n.length) t += `\n${n.join('\n')}`;
-          if (phonesIn(t) && !unsure().length) break;
+      // الإعلان المصمَّم (كلمات متفرقة، وكتابة فاتحة على داكن) لا تفهمه قراءة الصفحة: يُقرأ كلمات متفرقة، مباشرة ومعكوساً،
+      // ويؤخذ منه السطر الذي فيه رقم أو كلمتان عربيتان، فالباقي من الزخارف
+      if (!enough(t) && (!phonesIn(t) || unsure().length || (t.match(/[\u0621-\u064A]{3,}/g) || []).length < 6)) {
+        for (const c of [dark, light, null]) {
+          const nt = await read(c ? paint(c, W, H) : cv, false, true); vote(adPhones(nt));
+          const keep = nt.split('\n').filter((l) => adPhones(l).length || (l.match(/[\u0621-\u064A]{3,}/g) || []).length >= 2);
+          t += `\n${keep.join('\n')}`;
         }
       }
+      if (!phonesIn(t) || unsure().length) {
+        onStatus('التحقق من الأرقام…');
+        for (const c of [dark, light, null]) {   // null: الصورة كما هي بألوانها
+          const nt = await read(c ? paint(c, W, H) : cv, true); const n = adPhones(nt); const run = nt.replace(/\D/g, '');
+          // الأرضي يُكتب غالباً بلا رمز المحافظة: تكفي خاناته السبع في القراءة الثانية
+          vote([...n, ...adPhones(t).filter((x) => run.includes(x.startsWith('013') ? x.slice(3) : x))]);
+          // رقم جديد يُضاف إلى المرشحين حين لا رقم موثوقاً بعد؛ ولا يُعتمد وحده إلا بقراءتين متطابقتين
+          const fresh = n.filter((x) => !adPhones(t).includes(x));
+          if (fresh.length && adPhones(t).every((x) => unsure().includes(x))) t += `\n${fresh.join('\n')}`;
+          if (adPhones(t).some((x) => !unsure().includes(x))) break;
+        }
+      }
+      // مشكوك فيه يشبه رقماً موثوقاً (خانة أو خانتان): هو قراءة مختلة له، فيُحذف
+      const good = adPhones(t).filter((x) => !unsure().includes(x));
+      const misread = unsure().filter((x) => good.some((y) => y.length === x.length && [...x].filter((ch, i) => ch !== y[i]).length <= 2));
+      for (const x of misread) t = t.replace(/(?:\+|00)?\d(?:[ \-.]?\d){6,30}/g, (m) => (adPhones(m).includes(x) ? ' ' : m));
       doubt.push(...unsure());
       texts.push(t);
     }
