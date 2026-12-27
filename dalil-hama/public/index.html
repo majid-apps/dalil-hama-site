@@ -31,9 +31,9 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="/assets/fonts/plex-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/plex-arabic-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/css/app.css?v=38">
-<link rel="stylesheet" href="/fajr/site.css?v=2"><!-- برنامج: fajr -->
-<link rel="stylesheet" href="/tasbih/site.css?v=2"><!-- برنامج: tasbih -->
+<link rel="stylesheet" href="/assets/css/app.css?v=39">
+<link rel="stylesheet" href="/fajr/site.css?v=3"><!-- برنامج: fajr -->
+<link rel="stylesheet" href="/tasbih/site.css?v=3"><!-- برنامج: tasbih -->
 <script src="/assets/js/theme.js?v=3"></script>
 <script src="/assets/js/resume.js?v=2"></script>
 <script type="module" src="/assets/js/app.js?v=118"></script>
@@ -65,19 +65,9 @@
   <section class="hero" id="hero">
     <div class="hero-art" aria-hidden="true"><svg viewBox="0 0 64 64"><use href="/assets/img/icons.svg#noria"/></svg></div>
     <div class="wrap hero-inner">
-      <!-- برنامج: fajr (اللافتة، وفيها زر المسبحة بين علامتيه) -->
-      <div class="fajr-hero" id="fajr-hero">
-        <span class="fajr-noria" aria-hidden="true"><svg viewBox="0 0 64 64"><use href="/assets/img/icons.svg#noria"/></svg></span>
-        <b>💪 <span class="g">فرسان الفجر وحُورُ السَّحَر</span> 🌙</b>
-        <div class="orn" aria-hidden="true"><i></i><em>✦</em><i></i></div>
-        <span class="fajr-sub">أربعون فجراً من الهمّة والنور · اختر مسجدك وانضم</span>
-        <div class="btns"><a class="btn btn-fajr" href="https://majid.cfd/fajr/?c=boys&amp;src=dalil" target="_blank" rel="noopener" data-act="fajr">💪 فرسان الفجر</a><!-- برنامج: tasbih --><a class="btn btn-sal" href="#salawat" data-act="salawat" aria-label="المسبحة المليارية بالصلاة على خير البرية ﷺ"><small>المليارية بالصلاة على خير البرية</small><i>ﷺ</i></a><!-- /برنامج: tasbih --><a class="btn btn-sahar" href="https://majid.cfd/fajr/?c=girls&amp;src=dalil" target="_blank" rel="noopener" data-act="sahar">حُورُ السَّحَر 🌙</a></div>
-        <a class="sal-chg" id="sal-chg" href="#salawat" hidden></a><!-- برنامج: tasbih -->
-      </div>
-      <!-- /برنامج: fajr -->
-      <p class="eyebrow">الدليل الخدمي لمدينة حماة</p>
-      <h1>حماة <span>بين يديك</span></h1>
-      <p class="lead">أرقام وعناوين العيادات والصيدليات والمشافي والمطاعم والمحلات والخدمات… ابحث، واتصل أو راسل بلمسة واحدة.</p>
+      <h1>دليل حماة <span>«بين يديك»</span></h1>
+      <p class="tagline">خدماتك الطبية واحتياجاتك الخدمية اليومية بلمسة</p>
+      <p class="lead">أكثر من 16 ألف رقم وعنوان في المدينة وريفها، مع برامج طلبات وحسابات ومواعيد في خدمتك</p>
       <form class="search" id="search-form" role="search" action="/" autocomplete="off">
         <svg class="ico" aria-hidden="true"><use href="/assets/img/icons.svg#search"/></svg>
         <label class="sr" for="q">ابحث في دليل حماة</label>
@@ -86,7 +76,13 @@
         <button class="icon-btn mic" type="button" id="mic" aria-label="البحث بالصوت" hidden><svg class="ico"><use href="/assets/img/icons.svg#mic"/></svg></button>
       </form>
       <div class="quick" id="quick" aria-label="بحث سريع"></div>
-      <div class="hero-stats" id="hero-stats" aria-live="polite"></div>
+      <!-- برنامج: fajr (أزرار الحملة، وفيها زر المسبحة بين علامتيه) -->
+      <div class="fajr-hero" id="fajr-hero">
+        <div class="btns"><a class="btn btn-fajr" href="https://majid.cfd/fajr/?c=boys&amp;src=dalil" target="_blank" rel="noopener" data-act="fajr">💪 فرسان الفجر</a><!-- برنامج: tasbih --><a class="btn btn-sal" href="#salawat" data-act="salawat" aria-label="المسبحة المليارية بالصلاة على خير البرية ﷺ"><small>المليارية</small><i>ﷺ</i></a><!-- /برنامج: tasbih --><a class="btn btn-sahar" href="https://majid.cfd/fajr/?c=girls&amp;src=dalil" target="_blank" rel="noopener" data-act="sahar">حُورُ السَّحَر 🌙</a></div>
+        <a class="sal-chg" id="sal-chg" href="#salawat" hidden></a><!-- برنامج: tasbih -->
+      </div>
+      <!-- /برنامج: fajr -->
+      <div class="hero-stats" id="hero-stats" hidden></div>
     </div>
     <div class="wave" aria-hidden="true"><svg viewBox="0 0 1440 46" preserveAspectRatio="none"><path fill="currentColor" d="M0 30c120-14 240-22 360-18s240 20 360 22 240-12 360-20 240-6 360 6v26H0Z"/></svg></div>
   </section>
