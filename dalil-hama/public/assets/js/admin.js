@@ -2496,7 +2496,7 @@ function editListing(id, preset = {}) {
       <label class="field full"><span>الاسم <i>*</i></span><input class="input" name="name" required maxlength="160" value="${esc(r.name)}"></label>
       <label class="field"><span>التصنيف</span><input class="input sel-filter" type="search" autocomplete="off" placeholder="ابحث في التصنيفات…" aria-label="ابحث في التصنيفات" style="margin-bottom:6px"><select class="input" name="category_id"><option value="">بلا تصنيف</option>${A.cats.map((c) => `<option value="${c.id}"${r.category_id === c.id ? ' selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</select></label>
       <label class="field"><span>الحالة</span><select class="input" name="status">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${r.status === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
-      <div class="field full"><span>الأرقام <em>(الأول هو الأساسي)</em></span><div class="phones-edit" id="phones">${phones.map((p) => phoneInput(p)).join('')}</div>
+      <div class="field full"><span>الأرقام <em>(الأول هو الأساسي، ورقم الواتساب يُرتَّب أولاً عند الحفظ)</em></span><div class="phones-edit" id="phones">${phones.map((p) => phoneInput(p)).join('')}</div>
         <button class="btn btn-ghost" type="button" id="add-phone" style="justify-self:start">${I('plus', 'sm')}رقم آخر</button></div>
       <label class="field"><span>رقم واتساب مختلف <em>(اختياري)</em></span><input class="input" name="whatsapp" dir="ltr" value="${esc(r.whatsapp || '')}" placeholder="تلقائياً: أول رقم جوال"></label>
       <label class="field"><span>الحي</span><input class="input sel-filter" type="search" autocomplete="off" placeholder="ابحث في الأحياء…" aria-label="ابحث في الأحياء" style="margin-bottom:6px"><select class="input" name="area"><option value="">—</option>${r.area && !A.areas.some((a) => a.name === r.area) ? `<option selected>${esc(r.area)}</option>` : ''}${A.areas.map((a) => `<option${r.area === a.name ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
@@ -2504,6 +2504,7 @@ function editListing(id, preset = {}) {
       <div class="field full"><span>رابط الخريطة</span><div style="display:flex;gap:8px"><input class="input" name="map_url" dir="ltr" maxlength="1200" value="${esc(r.map_url || '')}" style="flex:1"><button class="btn btn-soft" type="button" id="parse-map">استخراج الإحداثيات</button></div></div>
       <label class="field full"><span>الإحداثيات (الصق هنا: 35.142378,36.776854)</span><input class="input" name="coords" dir="ltr" inputmode="text" autocomplete="off" placeholder="35.142378,36.776854" value="${r.lat != null && r.lng != null ? `${r.lat},${r.lng}` : ''}"></label>
       <button class="btn btn-gold full" type="button" id="pin-map">${I('pin', 'sm')}صحّح الدبوس على الخريطة</button>
+      <button class="btn btn-ghost full" type="button" id="del-loc">${I('trash', 'sm')}حذف الموقع (خطأ)</button>
       <input type="hidden" name="lat" value="${r.lat ?? ''}"><input type="hidden" name="lng" value="${r.lng ?? ''}">
       <label class="field"><span>الموقع الإلكتروني</span><input class="input" name="website" dir="ltr" maxlength="300" value="${esc(r.website || '')}"></label>
       <label class="field"><span>وسوم <em>(مفصولة بفاصلة: تخصص، خدمات…)</em></span><input class="input" name="tags" value="${esc((r.tags || []).join('، '))}"></label>
@@ -2568,6 +2569,12 @@ function editListing(id, preset = {}) {
       setLL(c[0], c[1]); fe.coords.value = `${c[0]},${c[1]}`;
     });
   }
+  sh.querySelector('#del-loc').onclick = () => {
+    const fe = form.elements;
+    for (const k of ['coords', 'lat', 'lng', 'map_url']) fe[k].value = '';
+    fe.tags.value = fe.tags.value.split(/[،,]/).map((t) => t.trim()).filter((t) => t && t !== APPROX_TAG && t !== 'مثبت').join('، ');
+    toast('أُفرغ الموقع، اضغط «حفظ»');
+  };
   sh.querySelector('#parse-map').onclick = () => {
     const fe = form.elements;
     const src = fe.map_url.value || fe.address.value;
@@ -2673,8 +2680,14 @@ function editListing(id, preset = {}) {
       verified: fd.has('verified'),
       no_whatsapp: fd.has('no_whatsapp'),
     };
+    // تفريغ الإحداثيات يحذف الموقع كله: كان رابط الخريطة القديم يبقى فيظهر الموقع للزوار
+    if (r.lat != null && !fd.get('coords').trim() && body.map_url === (r.map_url || null)) body.map_url = null;
     const pc = plainCoords(fd.get('map_url'));   // إحداثيات مكتوبة في خانة الرابط: تُحفظ كموقع ورابط خرائط
     if (pc) { body.lat = pc[0]; body.lng = pc[1]; body.map_url = coordsUrl(pc[0], pc[1]); }
+    if ((r.lat != null || r.map_url) && body.lat === null && !body.map_url) {
+      body.tags = body.tags.filter((t) => t !== APPROX_TAG && t !== 'مثبت');
+      body.admin_note = [body.admin_note, `📍 ${dayDam()} حذف مجيد الموقع لأنه خطأ${r.lat != null ? ` (كان: ${r.lat},${r.lng})` : ''}`].filter(Boolean).join('\n');
+    }
     const stop = (t) => { err.textContent = t; err.hidden = false; err.scrollIntoView({ block: 'center' }); };
     if (body.name.length < 2) return stop('الاسم مطلوب.');
     // حقل مكتوب لم يُفهم كان يُحفظ فارغاً أو بالقيمة القديمة دون علمك
