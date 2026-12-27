@@ -13,6 +13,9 @@ const SESSION_KEY = 'dh:admin-session';
 const PAGE = 60;
 const PEND_PAGE = 40;
 
+/** خانة الموقع تحمل رابطين على الأكثر تفصلهما مسافة */
+const siteUrls = (v) => String(v || '').split(/\s+/).map(safeUrl).filter(Boolean);
+
 /** رقم قصير (رباعي) قبله مجيد: سطر يبدأ بـ«✅ رقم رباعي» في admin_note يُخرج البطاقة من «أرقام غير اعتيادية» ومن تنبيه الحفظ */
 const ODD_OK = '✅ رقم رباعي';
 const oddOk = (note) => String(note || '').includes(ODD_OK);
@@ -2505,7 +2508,8 @@ function editListing(id, preset = {}) {
       <label class="field full"><span>الإحداثيات (الصق هنا: 35.142378,36.776854)</span><input class="input" name="coords" dir="ltr" inputmode="text" autocomplete="off" placeholder="35.142378,36.776854" value="${r.lat != null && r.lng != null ? `${r.lat},${r.lng}` : ''}"></label>
       <button class="btn btn-gold full" type="button" id="pin-map">${I('pin', 'sm')}صحّح الدبوس على الخريطة</button>
       <input type="hidden" name="lat" value="${r.lat ?? ''}"><input type="hidden" name="lng" value="${r.lng ?? ''}">
-      <label class="field"><span>الموقع الإلكتروني</span><input class="input" name="website" dir="ltr" maxlength="300" value="${esc(r.website || '')}"></label>
+      <label class="field full"><span>الموقع الإلكتروني أو إنستغرام</span><input class="input" name="website" dir="ltr" maxlength="300" value="${esc((r.website || '').split(/\s+/)[0])}"></label>
+      <label class="field full"><span>رابط ثانٍ <em>(فيسبوك…)</em></span><input class="input" name="website2" dir="ltr" maxlength="300" value="${esc((r.website || '').split(/\s+/)[1] || '')}"></label>
       <label class="field"><span>وسوم <em>(مفصولة بفاصلة: تخصص، خدمات…)</em></span><input class="input" name="tags" value="${esc((r.tags || []).join('، '))}"></label>
       <label class="field full"><span>نبذة تظهر للزوار</span><textarea class="input" name="description" maxlength="600">${esc(r.description || '')}</textarea></label>
       <label class="field full"><span>ملاحظة إدارية <em>(لا تظهر للزوار)</em></span><textarea class="input" name="admin_note" style="min-height:64px">${esc(r.admin_note || '')}</textarea></label>
@@ -2665,7 +2669,7 @@ function editListing(id, preset = {}) {
       map_url: safeUrl(fd.get('map_url')) || null,
       lat: num(fd.get('lat')),
       lng: num(fd.get('lng')),
-      website: safeUrl(fd.get('website')) || null,
+      website: siteUrls(`${fd.get('website')} ${fd.get('website2')}`).join(' ') || null,
       tags: fd.get('tags').split(/[،,]/).map((t) => t.trim()).filter(Boolean),
       description: fd.get('description').trim() || null,
       admin_note: fd.get('admin_note').trim() || null,
@@ -2681,7 +2685,8 @@ function editListing(id, preset = {}) {
     const ctext = fd.get('coords').trim();
     if (!pc && ctext && !/(-?\d{1,3}\.\d{3,})[\s,،]+(-?\d{1,3}\.\d{3,})/.test(ctext)) return stop('الإحداثيات غير مفهومة. اكتبها هكذا: 35.142378,36.776854 أو أفرغ الحقل.');
     if (!pc && fd.get('map_url').trim() && !body.map_url) return stop('رابط الخريطة غير صالح.');
-    if (fd.get('website').trim() && !body.website) return stop('رابط الموقع الإلكتروني غير صالح.');
+    const links = `${fd.get('website')} ${fd.get('website2')}`.split(/\s+/).filter(Boolean);
+    if (links.length > 2 || links.some((u) => !safeUrl(u)) || (body.website || '').length > 300) return stop('رابط الموقع الإلكتروني غير صالح (رابطان على الأكثر).');
     if (!fd.get('hrs_24') && !!fd.get('hrs_o') !== !!fd.get('hrs_c')) return stop('أدخل ساعة الفتح والإغلاق معاً أو اتركهما فارغين.');
     // تنبيه عند كل إضافة: رقم حماة القديم 033 يتحوّل تلقائياً إلى 013
     const conv033 = $$('.ph input', form).filter((i) => /^(00963|963|0)?33\d{7}$/.test(toLatinDigits(i.value).replace(/\D/g, '')));
@@ -3521,7 +3526,7 @@ function csvCard(r, catByName) {
   set('area', ['الحي']);
   set('address', ['العنوان']);
   set('map_url', ['رابط الخريطة', 'الرابط'], (v) => safeUrl(v) || null);
-  set('website', ['الموقع الإلكتروني', 'موقع إلكتروني'], (v) => safeUrl(v) || null);
+  set('website', ['الموقع الإلكتروني', 'موقع إلكتروني'], (v) => siteUrls(v).slice(0, 2).join(' ') || null);
   set('description', ['نبذة']);
   set('tags', ['وسوم'], (v) => v.split(/[،,]/).map((t) => t.trim()).filter(Boolean));
   set('whatsapp', ['واتساب'], (v) => normalizePhone(v) || null);
