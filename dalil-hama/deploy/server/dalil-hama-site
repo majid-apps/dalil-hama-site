@@ -2220,7 +2220,7 @@ for it in items:
     if it.get('y') and it.get('x') and 'موقع-تقريبي' not in (it.get('t') or []):  # التقريبي لا يُقدَّم لمحركات البحث كأنه دقيق
         ld['geo'] = {'@type': 'GeoCoordinates', 'latitude': it['y'], 'longitude': it['x']}
     if it.get('s') and re.match(r'^https?://', it['s']):
-        ld['sameAs'] = it['s']
+        ld['sameAs'] = it['s'].split()
     v = {'title': '%s — دليل حماة' % n, 'desc': desc, 'url': url, 'noscript': ns}
     files['cards/%d.html' % it['i']] = render(v, ld)
     urls.append(url)
