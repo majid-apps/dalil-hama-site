@@ -444,7 +444,9 @@ export function adKit({ listings, cats, areas, parseMap, day }) {
   /** هل عنوان الإعلان هو مكان البطاقة نفسه؟ 'same' | 'fill' (البطاقة بلا عنوان) | 'merge' (يكمّله) | 'other' (مكان آخر) */
   function place(r, ad, loc) {
     if (!ad.address && !ad.pin) return 'same';
-    const ra = r.area || areaOf(r.address); const aa = loc.area;
+    // «التتان» قسم من «غرب المشتل» (قول مجيد 27/12): اختلافهما ليس اختلاف مكان
+    const whole = (a) => (a === 'التتان' ? 'غرب المشتل' : a);
+    const ra = whole(r.area || areaOf(r.address)); const aa = whole(loc.area);
     const p = r.lat != null ? { lat: r.lat, lng: r.lng } : null; const q = loc.spot;
     const far = p && q ? metres(p, q) : null;
     if (ad.address && !general(r) && !(ra && aa && ra !== aa && !(CENTRE.has(ra) && CENTRE.has(aa)))) {   // العنوان نفسه مكتوباً: لا يغلبه بُعد دبوس
