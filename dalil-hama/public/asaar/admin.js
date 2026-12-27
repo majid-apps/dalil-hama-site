@@ -61,12 +61,13 @@ async function viewGoods(el) {
 const off = () => (A.settings || {}).prices_off === true;
 async function powerPanel(el) {
   const n = document.createElement('div'); n.className = 'panel'; n.style.marginTop = '0'; n.dataset.goodsPower = '';
-  n.innerHTML = `<h2>${I('tag')}اطلب بضاعتك</h2><p class="muted">جارٍ التحميل…</p>`; el.prepend(n);
+  n.innerHTML = `<h2>${I('tag')}اطلب بضاعتك</h2><p class="muted">جارٍ التحميل…</p>`; el.append(n);
   const load = (p_on = null) => api('/rest/v1/rpc/admin_goods_power', { method: 'POST', body: { p_on } });
   const draw = (r) => {
     A.settings.prices_off = !r.on;
-    n.innerHTML = `<h2>${I('tag')}اطلب بضاعتك</h2><p>${r.on ? `يعمل. مفعّل على ${fmtNum(r.live)} بطاقة.` : '<b>متوقف.</b> أزراره مخفية، وبياناته محفوظة.'}</p>
-      <button class="btn btn-soft" type="button">${r.on ? 'إيقاف البرنامج' : 'تشغيل البرنامج'}</button>${r.asks ? `<p style="margin:12px 0 0"><a href="#goods">طلبات نشر تنتظر موافقتك: ${fmtNum(r.asks)}</a></p>` : '<p class="muted" style="margin:12px 0 0">لا طلبات بانتظارك.</p>'}`;
+    n.innerHTML = `<h2>${I('tag')}اطلب بضاعتك</h2>${r.asks ? `<p><a href="#goods"><b>طلبات نشر تنتظر موافقتك: ${fmtNum(r.asks)}</b></a></p>` : ''}<p>${r.on ? `يعمل. مفعّل على ${fmtNum(r.live)} بطاقة.` : '<b>متوقف.</b> أزراره مخفية، وبياناته محفوظة.'}</p>
+      <button class="btn btn-soft" type="button">${r.on ? 'إيقاف البرنامج' : 'تشغيل البرنامج'}</button>${r.asks ? '' : '<p class="muted" style="margin:12px 0 0">لا طلبات بانتظارك.</p>'}`;
+    if (r.asks) el.prepend(n);   // ما ينتظر موافقتك أعلى شاشة «البرامج»
     n.querySelector('button').onclick = async (e) => {
       const b = e.currentTarget; const yes = !r.on;
       if (!(await confirmBox(yes ? 'تشغيل «اطلب بضاعتك»؟ تعود أزراره إلى البطاقات.' : 'إيقاف «اطلب بضاعتك»؟ تختفي أزراره من كل البطاقات وتتوقف صفحاته، ولا يُحذف شيء.', { ok: yes ? 'شغّل' : 'أوقف', danger: !yes }))) return;

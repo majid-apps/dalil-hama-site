@@ -356,7 +356,6 @@ function drawList() {
   box.innerHTML = `<div class="lj-box lj-print">
     <div class="lj-tabs">${svcs.map((v) => `<button type="button" data-svc="${esc(v.kind)}" class="${v.kind === m.kind ? 'on' : ''}">${svcIcon(v.kind)} ${esc(v.title)}</button>`).join('')}<button type="button" data-go="services">${chair ? '➕ الخدمات' : 'الخدمات'}</button></div>
     <p class="lj-note" style="margin:0 0 12px">${chair ? '👑 رئيس اللجنة' : '👤 عضو'}${m.label ? ' — ' + esc(m.label) : ''} · التسجيل <b style="color:${m.open ? 'var(--wa-ink)' : 'var(--danger)'}">${m.open ? 'مفتوح' : 'مغلق'}</b></p>
-    <div class="lj-stats"><div class="lj-stat"><b>${fmtNum(m.waiting)}</b><small>منتظر</small></div><div class="lj-stat"><b>${fmtNum(m.batch)}</b><small>في دفعة</small></div><div class="lj-stat"><b>${fmtNum(m.delivered)}</b><small>استلم${m.confirmed ? ` · ✔ ${fmtNum(m.confirmed)} أكّدوا` : ''}</small></div></div>
     <div class="lj-tabs">${tabs.map(([k, n]) => `<button type="button" data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>
     <div class="lj-bar"><select class="input" id="lj-sort" aria-label="الترتيب">${sortOpts()}</select>
       <select class="input" id="lj-batch" aria-label="الدفعة"><option value="">كل الدفعات</option>${batchOpt}</select>
@@ -364,6 +363,7 @@ function drawList() {
     <div class="lj-prt">${printHead(m)}</div>
     <div id="lj-rows">${S.rows.length ? S.rows.map(rowHtml).join('') : '<p class="lj-note">لا توجد أسماء.</p>'}</div>
     <p class="lj-note" style="margin-top:10px">المعروض: ${names(S.rows.length)}${S.rows.length >= LIST_MAX ? ` (الأول ${LIST_MAX}؛ اختاروا دفعة أو استعملوا البحث)` : ''}</p>
+    <div class="lj-stats"><div class="lj-stat"><b>${fmtNum(m.waiting)}</b><small>منتظر</small></div><div class="lj-stat"><b>${fmtNum(m.batch)}</b><small>في دفعة</small></div><div class="lj-stat"><b>${fmtNum(m.delivered)}</b><small>استلم${m.confirmed ? ` · ✔ ${fmtNum(m.confirmed)} أكّدوا` : ''}</small></div></div>
     <div class="lj-sel" id="lj-sel"></div></div>
     <div class="lj-box"><h2>أدوات اللجنة</h2><div class="lj-tools">
       <button class="btn btn-gold wide" type="button" data-go="batch"><span class="ic">📦</span>دفعة توزيع جديدة</button>

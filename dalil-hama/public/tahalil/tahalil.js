@@ -302,16 +302,21 @@ function desk(tok, S = null) {
     if (S.status === 'sent') return '<div class="note"><b>وصل طلبك إلى إدارة الدليل</b><p>يظهر الزر على بطاقتك بعد الموافقة، وقد نتصل بك للتأكد.</p></div>';
     return `<div class="note"><b>${S.status === 'refused' ? 'لم تُنشر الصفحة' : 'صفحتك غير ظاهرة للمرضى بعد'}</b><p>${S.status === 'refused' ? 'لم توافق الإدارة. تواصل معها إن كنت صاحب البطاقة، أو أرسل من جديد.' : `أضف أوقات دوامك و${S.img ? 'أنواع التصوير' : 'التحاليل'}، ثم اضغط «انشر».`}</p><div class="acts"><button class="b main" type="button" data-do="send">انتهيت، انشر صفحتي</button></div></div>`;
   };
-  const bookRow = (b) => `<div class="row" data-b="${b.id}"><b>${time(b.at)}<small>${b.st === 'own' ? 'أغلقته أنت' : `رقم الحجز ${b.no}${b.st === 'ok' ? '، مؤكد' : ''}`}</small></b><span class="acts">${b.st === 'new' ? '<button class="b sm main" type="button" data-do="ok">تأكيد</button>' : ''}<button class="b sm ${b.st === 'own' ? '' : 'bad'}" type="button" data-do="no">${b.st === 'own' ? 'فتحه' : 'إلغاء'}</button></span></div>`;
+  const bookRow = (b, dated = false) => `<div class="row" data-b="${b.id}"><b>${dated ? `${dayName(b.d, S.today)} ${dm(b.d)}، ` : ''}${time(b.at)}<small>${b.st === 'own' ? 'أغلقته أنت' : `رقم الحجز ${b.no}${b.st === 'ok' ? '، مؤكد' : ''}`}</small></b><span class="acts">${b.st === 'new' ? '<button class="b sm main" type="button" data-do="ok">تأكيد</button>' : ''}<button class="b sm ${b.st === 'own' ? '' : 'bad'}" type="button" data-do="no">${b.st === 'own' ? 'فتحه' : 'إلغاء'}</button></span></div>`;
   const dayHtml = () => {
     const d = S.days.find((x) => x.d === day) || S.days[0]; day = d.d;
     const old = (t) => d.d === S.today && t < S.minute;
     const has = S.bookings.filter((b) => b.d === d.d);
     return `<div class="days">${S.days.map((x) => { const n = S.bookings.filter((b) => b.d === x.d && b.st !== 'own').length; return `<button class="day" type="button" data-d="${x.d}" aria-pressed="${x.d === day}">${dayName(x.d, S.today)}<small>${dm(x.d)}</small><small>${n ? (n === 1 ? 'حجز واحد' : n === 2 ? 'حجزان' : `${fmtNum(n)} ${n < 11 ? 'حجوزات' : 'حجزاً'}`) : x.h.length ? 'لا حجوزات' : 'عطلة'}</small></button>`; }).join('')}</div>
-      ${has.length ? has.map(bookRow).join('') : '<p class="mut">لا حجوزات في هذا اليوم.</p>'}
+      ${has.length ? has.map((b) => bookRow(b)).join('') : '<p class="mut">لا حجوزات في هذا اليوم.</p>'}
       <h3>${esc(longDay(d.d))}</h3><p class="mut" style="margin-bottom:10px">${d.h.length ? spans(d.h) : 'عطلة'}${d.own ? ' (لهذا اليوم فقط)' : ''}</p>
       ${d.s.length ? `<div class="times">${d.s.map(([t, free]) => [t, free, has.filter((b) => b.at === t && b.st !== 'own').length]).map(([t, free, n]) => `<button class="t${free && !old(t) ? '' : ' off'}" type="button" data-own="${t}" aria-label="${time(t)}${free ? '' : '، محجوز'}"${free && !old(t) ? '' : ' disabled'}>${clock(t)}${n && S.cap > 1 ? `<small>${n} من ${S.cap}</small>` : ''}</button>`).join('')}</div><p class="mut" style="margin-top:10px">لا تريد استقبال أحد في وقت؟ اضغط عليه فيُغلق عن الموقع.</p>` : ''}
       <div class="acts" style="margin-top:12px">${d.h.length ? '<button class="b sm" type="button" data-do="dayoff">عطلة في هذا اليوم</button>' : ''}<button class="b sm" type="button" data-do="dayhours">دوام خاص لهذا اليوم</button>${d.own ? '<button class="b sm" type="button" data-do="dayback">الدوام المعتاد</button>' : ''}</div>`;
+  };
+  /** الحجوزات التي تنتظر تأكيدك من كل الأيام: أعلى اللوحة، لا خلف تبويب يومها */
+  const waitHtml = () => {
+    const l = S.bookings.filter((b) => b.st === 'new' && (b.d > S.today || b.at >= S.minute));
+    return l.length ? `<div class="card" id="wait"><h2>طلبات تنتظرك (${l.length})</h2>${l.map((b) => bookRow(b, true)).join('')}</div>` : '';
   };
   const draw = () => {
     document.title = `مواعيد ${S.name}`;
@@ -322,6 +327,7 @@ function desk(tok, S = null) {
     const tests = `<div class="card"><div class="bar"><h2>${S.img ? 'أنواع التصوير' : 'التحاليل'}</h2><button class="b sm main" type="button" data-do="tests">${S.tests.length ? 'تعديل القائمة' : 'اختيار من قائمة'}</button></div>
         <p class="mut">${S.tests.length ? `في قائمتك ${fmtNum(S.tests.length)}، ومع ${fmtNum(S.tests.filter((t) => t.p).length)} منها سعر. ما لا سعر له يسألك المريض عنه.` : 'علّم ما تجريه من قائمة جاهزة، والسعر اختياري. بلا قائمة يكتب المريض ما يحتاجه بنفسه.'}</p></div>`;
     box.innerHTML = `<div class="head"><div><h1>${esc(S.name)}</h1><p class="mut">لوحة الطلبات. <a href="/?l=${S.card}">البطاقة</a>، <a href="/sham/#s=${S.card}">شام كاش</a>${others ? '، <a href="#" data-do="all">لوحاتي</a>' : ''}</p></div><button class="b sm" type="button" data-do="set">إعدادات</button></div>
+      ${waitHtml()}
       ${statusHtml()}
       ${store.get(KEPT) || !S.ready ? '' : '<div class="note"><b>احفظ رابط لوحتك</b><p>لا توجد كلمة مرور. هذا الرابط وحده يعيد لك لوحتك إن غيّرت جوالك. لا ترسله لمريض.</p><div class="acts"><button class="b sm main" type="button" data-do="keep">نسخ رابط لوحتي</button><button class="b sm" type="button" data-do="kept">حفظته</button></div></div>'}
       ${S.ready ? '' : week + tests}
