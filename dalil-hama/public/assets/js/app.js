@@ -513,15 +513,19 @@ function linkify(text) {
   return out + esc(s.slice(last));
 }
 
-/** رابط الموقع الإلكتروني للنشاط، أو البريد إن كُتب بريد في خانة الموقع؛ null إن لم يوجد */
-function siteOf(it) {
-  const w = String(it.s || '').trim();
-  if (!w) return null;
-  const em = w.match(/^(?:https?:\/\/|mailto:)?([\w.+-]+@[\w-]+(?:\.[\w-]+)+)\/?$/i);
-  if (em) return { href: `mailto:${em[1]}`, mail: true, text: em[1] };
-  const u = safeUrl(w);
-  return u ? { href: u, mail: false, text: w.replace(/^https?:\/\//, '').replace(/\/$/, '') } : null;
+/** روابط النشاط من خانة الموقع (رابطان على الأكثر تفصلهما مسافة)، أو البريد إن كُتب بريد */
+function sitesOf(it) {
+  return String(it.s || '').split(/\s+/).filter(Boolean).map((w) => {
+    const em = w.match(/^(?:https?:\/\/|mailto:)?([\w.+-]+@[\w-]+(?:\.[\w-]+)+)\/?$/i);
+    if (em) return { href: `mailto:${em[1]}`, mail: true, text: em[1], label: 'البريد الإلكتروني' };
+    const u = safeUrl(w);
+    if (!u) return null;
+    const h = new URL(u).hostname.replace(/^(www|m)\./, '');
+    const soc = h === 'instagram.com' ? ['ig', 'إنستغرام'] : ['facebook.com', 'fb.com', 'fb.me'].includes(h) ? ['fb', 'فيسبوك'] : null;
+    return { href: u, mail: false, icon: soc ? soc[0] : 'globe', label: soc ? soc[1] : 'الموقع الإلكتروني', text: soc ? soc[1] : w.replace(/^https?:\/\//, '').replace(/\/$/, '') };
+  }).filter(Boolean);
 }
+const siteOf = (it) => sitesOf(it)[0] || null;
 
 /** كلمات الأزرار من مهنة صاحب البطاقة (مجيد 25/12): trade.js */
 const trade = (it) => tradeOf(it.c, it.n, it.t);
@@ -562,7 +566,7 @@ function card(it, terms = []) {
   const phone = it.p && it.p[0];
   const wa = waNumber(it);
   const map = mapHref(it);
-  const site = siteOf(it);
+  const sites = sitesOf(it).slice(appLabel(it) ? 1 : 0);
   const d = distOf(it);
   return `<article class="card${it.f ? ' featured' : ''}" data-id="${it.i}" style="--hue:${catHue(cat)}">
     <div class="card-top">
@@ -582,7 +586,7 @@ function card(it, terms = []) {
     : `<div class="no-phone"><span>بلا رقم</span><button type="button" data-act="addphone">أضف الرقم</button></div>`)}
       ${fj ? '' : wa ? `<a class="btn btn-wa wa" href="${waHref(wa, waMsg(it, wa))}" target="_blank" rel="noopener" data-act="whatsapp" data-ph="${esc(wa)}">${I('wa', 'sm')}واتساب</a>` : ''}
       ${map ? `<a class="btn btn-soft map" href="${esc(map)}" target="_blank" rel="noopener" data-act="map">${I('pin', 'sm')}الموقع</a>` : ''}
-      ${site && !appLabel(it) ? `<a class="btn btn-soft web" href="${esc(site.href)}"${site.mail ? '' : ' target="_blank" rel="noopener"'} data-act="web" aria-label="${site.mail ? 'البريد الإلكتروني' : 'الموقع الإلكتروني'}" title="${esc(site.text)}">${site.mail ? '✉️' : I('globe', 'sm')}</a>` : ''}
+      ${sites.map((s) => `<a class="btn btn-soft web" href="${esc(s.href)}"${s.mail ? '' : ' target="_blank" rel="noopener"'} data-act="web" aria-label="${s.label}" title="${s.label}">${s.mail ? '✉️' : I(s.icon, 'sm')}</a>`).join('')}
       <button class="btn btn-soft share" type="button" data-act="share" aria-label="مشاركة">${I('share', 'sm')}</button>
       ${adminOn() ? `<a class="btn btn-soft" href="/admin/#edit/${it.i}" aria-label="تعديل في الإدارة" title="تعديل في الإدارة">${I('edit', 'sm')}</a>` : ''}
     </div>
@@ -1390,7 +1394,6 @@ function openItem(id) {
   const cat = catOf(it);
   const wa = waNumber(it);
   const map = mapHref(it);
-  const site = siteOf(it);
   const d = distOf(it);
   const isRural = !!(it.a && state.ruralNames.has(it.a));
   const phones = (it.p || []).map((p, i) => `<div class="phone-row">
@@ -1420,7 +1423,7 @@ function openItem(id) {
       ${(() => { const o = openStatus(it); return o ? `<div class="info-row"><span aria-hidden="true">${o.open ? '🟢' : '🔴'}</span><div class="grow"><b>${esc(o.text)}</b>${o.range ? `<div class="meta"><span>ساعات العمل: ${esc(o.range)}</span></div>` : ''}</div></div>` : ''; })()}
       <div class="info-row">${I('pin')}<div class="grow">${it.d ? linkify(it.d) : esc(it.a ? `${isRural ? 'نواحي حماة' : 'حماة'}، ${it.a}` : 'الموقع على الخريطة')}${d !== null ? `<div class="meta"><span class="dist">يبعد عنك ${distText(it, d)}</span></div>` : ''}${it.y && (it.t || []).includes('موقع-تقريبي') ? `<div class="meta"><span>📍 الموقع على الخريطة تقريبي (بجوار معلم قريب)</span></div>` : ''}${it.y && it.x ? `<div class="meta"><button type="button" data-act="copy" data-val="${it.y},${it.x}" data-msg="تم نسخ الإحداثيات" aria-label="نسخ الإحداثيات" style="background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;display:inline-flex;gap:6px;align-items:center"><bdi dir="ltr">${it.y},${it.x}</bdi>${I('copy', 'sm')}</button></div>` : ''}</div>
       ${map ? `<a class="btn btn-soft" href="${esc(map)}" target="_blank" rel="noopener" data-act="map">${I('map', 'sm')}الخريطة</a>` : ''}</div></div>` : ''}
-    ${appLabel(it) ? `<div class="block">${appBtn(it)}</div>` : site ? `<div class="block"><div class="info-row">${site.mail ? '<span aria-hidden="true">✉️</span>' : I('globe')}<div class="grow"><a class="lnk" href="${esc(site.href)}"${site.mail ? '' : ' target="_blank" rel="noopener"'} dir="ltr">${esc(site.text)}</a></div></div></div>` : ''}
+    ${appLabel(it) ? `<div class="block">${appBtn(it)}</div>` : ''}${sitesOf(it).slice(appLabel(it) ? 1 : 0).map((s) => `<div class="block"><div class="info-row">${s.mail ? '<span aria-hidden="true">✉️</span>' : I(s.icon)}<div class="grow"><a class="lnk" href="${esc(s.href)}"${s.mail ? '' : ' target="_blank" rel="noopener"'}${s.text === s.label ? '' : ' dir="ltr"'}>${esc(s.text)}</a></div></div></div>`).join('')}
     ${it.e ? `<div class="block"><p class="block-title">نبذة</p><div class="info-row">${I('info')}<div class="grow">${linkify(it.e)}</div></div></div>` : ''}
     ${ownerBox ? '' : `<div data-nb="${it.i}"></div>`}
     ${ownerBox ? `<div style="margin-top:14px">${ownerBox}</div>` : `<div class="detail-actions">
@@ -1651,8 +1654,8 @@ async function copy(text, msg = 'تم النسخ') {
 }
 
 function itemText(it) {
-  const cat = catOf(it); const site = siteOf(it);
-  return [it.n, cat && cat.n, ...(it.p || []).map((p) => `📞 ${p}`), fullAd(it) && `📍 ${fullAd(it)}`, mapHref(it) && `🗺 ${mapHref(it)}`, site && (site.mail ? `✉️ ${site.text}` : `🌐 ${site.href}`), it.e && `📝 ${it.e}`].filter(Boolean).join('\n');
+  const cat = catOf(it);
+  return [it.n, cat && cat.n, ...(it.p || []).map((p) => `📞 ${p}`), fullAd(it) && `📍 ${fullAd(it)}`, mapHref(it) && `🗺 ${mapHref(it)}`, ...sitesOf(it).map((s) => (s.mail ? `✉️ ${s.text}` : `🌐 ${s.href}`)), it.e && `📝 ${it.e}`].filter(Boolean).join('\n');
 }
 
 /** مشاركة البطاقة كصورة (اسم ورقم وعنوان) عبر قائمة المشاركة؛ وإن لم يدعمها المتصفح تنزل الصورة */
