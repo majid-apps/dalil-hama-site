@@ -848,10 +848,15 @@ async function viewProgs(el) {
         ${wa ? `<a class="btn btn-wa" target="_blank" rel="noopener" href="${esc(waHref(wa, `السلام عليكم 🌿\nوصلنا طلب لتفعيل «${p.title}» على بطاقتكم «${g.card_name}» في دليل حماة. هل أنتم من أرسله؟`))}">${I('wa', 'sm')}اسأل صاحب البطاقة</a>` : ''}
         ${g.taken ? '' : `<button class="btn btn-primary" type="button" data-ok="1">${I('check', 'sm')}موافقة ونشر</button>`}<button class="btn btn-soft" type="button" data-ok="">رفض</button></div></div>`;
   };
-  el.innerHTML = A.progs.length ? A.progs.map((p) => `<div class="panel" data-p="${p.id}" style="margin-top:0"><h2>${I(p.icon)}${esc(p.title)}</h2>
-      ${p.err ? `<p>${esc(p.err)}</p>` : `<p>${p.r.on ? `يعمل. مفعّل على ${fmtNum(p.r.live)} بطاقة.` : '<b>متوقف.</b> أزراره مخفية، وبياناته محفوظة.'}</p>
+  // ما ينتظر موافقتك أولاً (الأقدم قبل الأحدث)، ثم ما تعذّر تحميله، ثم المتوقف، ثم البقية
+  const rank = (p) => (p.r && p.r.asks.length ? 0 : p.err ? 1 : p.r.on ? 3 : 2);
+  const oldest = (p) => (rank(p) ? 0 : Math.min(...p.r.asks.map((g) => Date.parse(g.at) || 0)));
+  const shown = [...A.progs].sort((a, b) => rank(a) - rank(b) || oldest(a) - oldest(b));
+  el.innerHTML = shown.length ? shown.map((p) => `<div class="panel" data-p="${p.id}" style="margin-top:0"><h2>${I(p.icon)}${esc(p.title)}</h2>
+      ${p.err ? `<p>${esc(p.err)}</p>` : `${p.r.asks.map((g) => askHtml(p, g)).join('')}
+      <p${p.r.asks.length ? ' style="border-top:1px solid var(--line);padding-top:12px;margin-top:12px"' : ''}>${p.r.on ? `يعمل. مفعّل على ${fmtNum(p.r.live)} بطاقة.` : '<b>متوقف.</b> أزراره مخفية، وبياناته محفوظة.'}</p>
       <button class="btn btn-soft" type="button" data-on="${p.r.on ? '' : 1}">${p.r.on ? 'إيقاف البرنامج' : 'تشغيل البرنامج'}</button>
-      ${p.r.asks.length ? p.r.asks.map((g) => askHtml(p, g)).join('') : `<p class="muted" style="margin:12px 0 0">${p.page ? 'من يطلبه يراسلك على واتساب.' : 'لا طلبات بانتظارك.'}</p>`}`}</div>`).join('')
+      ${p.r.asks.length ? '' : `<p class="muted" style="margin:12px 0 0">${p.page ? 'من يطلبه يراسلك على واتساب.' : 'لا طلبات بانتظارك.'}</p>`}`}</div>`).join('')
     : '<div class="empty"><h3>لا برامج بعد</h3></div>';
   el.onclick = async (e) => {
     const b = e.target.closest('[data-ok], [data-on]'); if (!b) return;
@@ -1045,19 +1050,20 @@ function viewDash(el) {
   const t = { ...hubCounts(), sender: senderReports().length, edit: A.listings.filter(isEdit).length,
     stale: A.listings.filter((r) => isCand(r) && isSent(r) && (sentDays(r) ?? 0) >= STALE_DAYS).length };
   const progTasks = P.hook('task');
-  const task = (href, n, label, hint, ic) => `<a class="task${n ? ' on' : ''}" href="${href}">${I(ic)}<b>${fmtNum(n)}</b><span>${label}<small>${hint}</small></span></a>`;
+  // rank: ترتيب المهمة بين ما ينتظرك؛ 0 عدّاد للعلم (لا يُلوَّن ويبقى آخراً)
+  const task = (href, n, label, hint, ic, rank) => `<a class="task${rank && n ? ' on' : ''}" data-rank="${rank}" href="${href}">${I(ic)}<b>${fmtNum(n)}</b><span>${label}<small>${hint}</small></span></a>`;
   el.innerHTML = `
     <div class="panel tasks-panel" style="margin-top:0"><h2>${I('check')}مهام اليوم</h2>
       ${backupAgeDays() === null || backupAgeDays() >= BACKUP_DAYS ? `<div class="warnbox" style="margin-bottom:10px">${I('alert', 'sm')}${backupAgeDays() === null ? 'لم تأخذ نسخة احتياطية من هذا الجهاز بعد.' : `مضى ${fmtNum(backupAgeDays())} يوماً على آخر نسخة احتياطية.`} <a href="#io" style="font-weight:700;color:var(--brand)">خذ نسخة كاملة الآن</a></div>` : ''}
-      ${t.todo + t.sent + t.rep + t.edit ? '' : '<p class="muted" style="margin:0 0 10px">لا شيء ينتظرك الآن 🎉</p>'}
+      <p class="muted tasks-none" style="margin:0 0 10px" hidden>لا شيء ينتظرك الآن 🎉</p>
       <div class="tasks">
-        ${task('#cands?tab=todo', t.todo, 'مرشحون للمراسلة', 'أرسل لهم رسالة الموافقة', 'wa')}
-        ${task('#cands?tab=sent', t.sent, 'بانتظار ردّهم', t.stale ? `منهم ${fmtNum(t.stale)} منذ أكثر من أسبوع: أعد مراسلتهم` : 'انشر من وافق منهم', 'clock')}
-        ${task('#cands?tab=rep', t.rep, 'بلاغات', t.sender ? `منها ${fmtNum(t.sender)} من جهاز المرسل لا صاحب الرقم` : 'صحّح أو أخفِ', 'flag')}
-        ${t.edit ? task('#cands?tab=edit', t.edit, 'بطاقات عُدّلت', 'أشعر أصحابها بالتعديل', 'edit') : ''}
-        ${progTasks.map((x) => task(x.href, x.n, x.label, x.hint, x.icon)).join('')}
-        ${progList().length ? task('#progs', A.progAsks || 0, 'طلبات البرامج', 'طلبات تفعيل تنتظر موافقتك', 'grid') : ''}
-        ${task('#listings', s.approved, 'منشور في الدليل', 'عدد الأنشطة الظاهرة للزوار', 'list')}
+        ${task('#cands?tab=todo', t.todo, 'مرشحون للمراسلة', 'أرسل لهم رسالة الموافقة', 'wa', 5)}
+        ${task('#cands?tab=sent', t.sent, 'بانتظار ردّهم', t.stale ? `منهم ${fmtNum(t.stale)} منذ أكثر من أسبوع: أعد مراسلتهم` : 'انشر من وافق منهم', 'clock', 6)}
+        ${task('#cands?tab=rep', t.rep, 'بلاغات', t.sender ? `منها ${fmtNum(t.sender)} من جهاز المرسل لا صاحب الرقم` : 'صحّح أو أخفِ', 'flag', 3)}
+        ${t.edit ? task('#cands?tab=edit', t.edit, 'بطاقات عُدّلت', 'أشعر أصحابها بالتعديل', 'edit', 4) : ''}
+        ${progTasks.map((x) => task(x.href, x.n, x.label, x.hint, x.icon, 2)).join('')}
+        ${progList().length ? task('#progs', A.progAsks || 0, 'طلبات البرامج', 'طلبات تفعيل تنتظر موافقتك', 'grid', 1) : ''}
+        ${task('#listings', s.approved, 'منشور في الدليل', 'عدد الأنشطة الظاهرة للزوار', 'list', 0)}
       </div></div>
     <div class="quick-links">
       <a class="btn btn-primary" href="/">${I('external', 'sm')}فتح الدليل العام</a>
@@ -1069,9 +1075,9 @@ function viewDash(el) {
       <a href="#io">${I('download')}استيراد وتصدير</a><a href="#excl">${I('x')}الأرقام المستبعدة</a><a href="#log">${I('history')}سجل التعديلات</a>${pv('tasbih').map(([k, l, ic]) => `<a href="#${k}">${I(ic)}${l}</a>`).join('')}<a href="#settings">${I('settings')}الإعدادات</a>
     </div>
     <div class="kpis">
-      <a class="kpi good" href="#listings"><small>منشور</small><b>${fmtNum(s.approved)}</b></a>
       <a class="kpi ${s.pending ? 'warn' : ''}" href="#pending"><small>طلبات بانتظار المراجعة</small><b>${fmtNum(s.pending)}</b></a>
       <a class="kpi ${s.reports_open ? 'warn' : ''}" href="#reports"><small>بلاغات مفتوحة</small><b>${fmtNum(s.reports_open)}</b></a>
+      <a class="kpi good" href="#listings"><small>منشور</small><b>${fmtNum(s.approved)}</b></a>
       <a class="kpi" href="#listings" data-only="nophone"><small>بلا رقم هاتف</small><b>${fmtNum(s.no_phone)}</b></a>
       <a class="kpi" href="#listings" data-only="noloc"><small>بلا موقع</small><b>${fmtNum(s.no_location)}</b></a>
       <div class="kpi"><small>زيارات آخر 30 يوماً</small><b>${fmtNum(sum('visit'))}</b></div>
@@ -1087,8 +1093,17 @@ function viewDash(el) {
       <div class="panel"><h2>${I('search')}بحثوا ولم يجدوا</h2><p class="muted" style="margin:-6px 0 10px;font-size:13px">فرص لإضافة أنشطة ناقصة إلى الدليل.</p>${s.misses.length ? `<ol class="rank">${s.misses.map((t) => `<li><span class="grow">${esc(t.term)}</span><span class="v">${fmtNum(t.misses)} مرة</span><button class="btn btn-ghost" style="min-height:30px;padding:0 8px" data-term="${esc(t.term)}">بحث</button></li>`).join('')}</ol>` : '<p class="muted">لا توجد عمليات بحث فاشلة مسجلة.</p>'}</div>
     </div>
     <div class="panel"><h2>${I('search')}أكثر ما يُبحث عنه</h2>${s.searches.length ? `<div class="toolbar" style="margin:0">${s.searches.map((t) => `<span class="pill">${esc(t.term)} <small style="opacity:.6">${fmtNum(t.hits)}</small></span>`).join('')}</div>` : '<p class="muted">لا توجد بيانات بعد.</p>'}</div>`;
-  loadProgs().then(() => { const t = $('.task[href="#progs"]', el); if (t) { t.classList.toggle('on', A.progAsks > 0); $('b', t).textContent = fmtNum(A.progAsks); } }).catch(() => {});
-  for (const x of progTasks) x.load().then((n) => { const t = $(`.task[href="${x.href}"]`, el); if (t) { t.classList.toggle('on', n > 0); $('b', t).textContent = fmtNum(n); } }).catch(() => {});
+  /** ما فيه شيء ينتظرك أولاً بترتيب rank، ثم الفارغ، ثم العدّادات. يُعاد بعد وصول أعداد البرامج */
+  const sortTasks = () => {
+    const box = $('.tasks', el); if (!box) return;
+    const key = (a) => Number(a.dataset.rank) + (a.dataset.rank === '0' ? 200 : a.classList.contains('on') ? 0 : 100);
+    [...box.children].sort((a, b) => key(a) - key(b)).forEach((a) => box.append(a));
+    $('.tasks-none', el).hidden = !!$('.task.on', box);
+  };
+  sortTasks();
+  const setTask = (href, n) => { const a = $(`.task[href="${href}"]`, el); if (a) { a.classList.toggle('on', n > 0); $('b', a).textContent = fmtNum(n); sortTasks(); } };
+  loadProgs().then(() => setTask('#progs', A.progAsks)).catch(() => {});
+  for (const x of progTasks) x.load().then((n) => setTask(x.href, n)).catch(() => {});
   el.querySelectorAll('[data-only]').forEach((a) => a.addEventListener('click', () => { A.f = { q: '', cat: '', status: 'approved', flag: a.dataset.only, area: '', sort: 'new' }; A.page = 0; }));
   el.querySelectorAll('[data-term]').forEach((b) => b.addEventListener('click', () => { A.f = { q: b.dataset.term, cat: '', status: 'all', flag: '', area: '', sort: 'new' }; A.page = 0; location.hash = 'listings'; }));
 }
@@ -1733,9 +1748,10 @@ function noteHtml(t) {
 }
 
 function viewPending(el) {
-  // ترتيب البوابة: 1) إضافة من إعلان (صندوق كبير) 2) توثيق جماعي 3) التبويبات والبحث 4) القائمة
+  // ترتيب البوابة: 1) إضافة من إعلان (صندوق كبير) 2) التبويبات والبحث 3) القائمة 4) توثيق جماعي (عدّاد للعلم، آخراً)
   const nv = A.listings.filter(needVerify).length;
-  const top = adBoxHtml() + (nv ? `<button type="button" class="vq-bar" id="vq-go"><span class="vq-ic">${I('check', 'sm')}</span><span class="vq-tx"><b>توثيق جماعي</b><small>بطاقات منشورة غير موثّقة لم تُراسَل بعد</small></span><span class="vq-n">${fmtNum(nv)}</span></button>` : '');
+  const top = adBoxHtml();
+  const bottom = (nv ? `<button type="button" class="vq-bar" id="vq-go"><span class="vq-ic">${I('check', 'sm')}</span><span class="vq-tx"><b>توثيق جماعي</b><small>بطاقات منشورة غير موثّقة لم تُراسَل بعد</small></span><span class="vq-n">${fmtNum(nv)}</span></button>` : '');
   // إعادة الرسم بعد كل إجراء مع أعداد البوابة؛ ولا شيء إن انتقلتَ إلى شاشة أخرى قبل رد الخادم
   const again = () => { renderNavCounts(); if (el.isConnected) viewCands($('#content')); };
   const bindTop = () => { adBoxInit(el, again); const vg = $('#vq-go', el); if (vg) vg.onclick = verifyQueue; };
@@ -1744,7 +1760,7 @@ function viewPending(el) {
   const later = newest(isLater);
   const edits = newest(isEdit);
   if (!all.length && !later.length && !edits.length) {
-    el.innerHTML = `${top}<div class="empty"><div class="big">📋</div><h3>لا يوجد مرشحون</h3><p>الصق منشوراً أو اختر صورة في الأعلى فيُضاف هنا مرشحاً قبل النشر.</p></div>`;
+    el.innerHTML = `${top}<div class="empty"><div class="big">📋</div><h3>لا يوجد مرشحون</h3><p>الصق منشوراً أو اختر صورة في الأعلى فيُضاف هنا مرشحاً قبل النشر.</p></div>${bottom}`;
     bindTop();
     return;
   }
@@ -1752,7 +1768,7 @@ function viewPending(el) {
   const sent = all.filter(isSent).length;
   const tabs = [['todo', 'لم يُراسَل', all.length - sent], ['sent', 'بانتظار الرد', sent], ['all', 'الكل', all.length], ['later', 'قائمة البحث', later.length], ['edit', 'تعديل', edits.length], ['sel', 'المحدّدون', A.candSel.size]];
   el.innerHTML = `${top}<div class="ctabs"><div class="seg-tabs">${tabs.map(([k, l, n]) => `<button type="button" data-ctab="${k}" aria-pressed="${A.candTab === k}">${l} (${fmtNum(n)})</button>`).join('')}</div></div>
-    <input class="input cand-q" id="cand-q" type="search" placeholder="ابحث بالاسم أو جزء من الرقم…" value="${esc(A.candQ)}"><div id="cand-bulk"></div><div id="pend-list"></div>`;
+    <input class="input cand-q" id="cand-q" type="search" placeholder="ابحث بالاسم أو جزء من الرقم…" value="${esc(A.candQ)}"><div id="cand-bulk"></div><div id="pend-list"></div>${bottom}`;
   bindTop();
   // فهرس الأرقام المنشورة مرة واحدة بدل مسح كل الأنشطة لكل بطاقة
   const byPhone = new Map();
@@ -2025,10 +2041,11 @@ function viewCands(el) {
   const tab = A.inboxTab;
   const c = hubCounts();
   const tile = (k, ic, l, n, hint) => `<button type="button" class="hub-tile${tab === k ? ' on' : ''}${n ? ' has' : ''}" data-itab="${k}" aria-pressed="${tab === k}">${I(ic)}<b>${n === null ? '' : fmtNum(n)}</b><span>${l}</span><small>${hint}</small></button>`;
-  el.innerHTML = `<div class="hub-tiles">
-      ${tile('cand', 'tag', 'المرشحون', c.cand, c.todo ? `${fmtNum(c.todo)} للمراسلة` : 'للمراجعة قبل النشر')}
-      ${tile('rep', 'flag', 'البلاغات', c.rep, 'تصحيح أو إخفاء')}
-      ${tile('imp', 'upload', 'استيراد CSV', null, 'ملف أرقام')}</div><div id="hub-box"></div>`;
+  const tiles = [tile('cand', 'tag', 'المرشحون', c.cand, c.todo ? `${fmtNum(c.todo)} للمراسلة` : 'للمراجعة قبل النشر'),
+    tile('rep', 'flag', 'البلاغات', c.rep, 'تصحيح أو إخفاء'),
+    tile('imp', 'upload', 'استيراد CSV', null, 'ملف أرقام')];
+  if (c.rep) [tiles[0], tiles[1]] = [tiles[1], tiles[0]];   // بلاغ مفتوح ينتظرك: أول البوابة
+  el.innerHTML = `<div class="hub-tiles">${tiles.join('')}</div><div id="hub-box"></div>`;
   el.querySelectorAll('[data-itab]').forEach((b) => b.addEventListener('click', () => { A.inboxTab = b.dataset.itab; A.candQ = ''; viewCands(el); }));
   const box = $('#hub-box', el);
   if (tab === 'rep') viewReports(box);
@@ -2964,16 +2981,16 @@ function viewQuality(el) {
   const rv = new Map(); let rvAny = 0;
   for (const r of live) { const is = reviewIssues(r); if (is.length) rvAny++; for (const k of is) rv.set(k, (rv.get(k) || 0) + 1); }
   el.innerHTML = `<div class="panel" style="margin-top:0"><h2>${I('check')}بوابة المراجعة</h2><p class="muted" style="margin:0 0 10px">بطاقات فيها إشكاليات محتملة (تنبيهات آلية قد تُخطئ). افتح كل نوع وراجعه.</p><div class="kpis"><button class="kpi warn" data-flag="review"><small>كل ما يحتاج مراجعة</small><b>${fmtNum(rvAny)}</b></button>${REVIEW_FLAGS.map(([k, l]) => `<button class="kpi" data-flag="${k}"><small>${l}</small><b>${fmtNum(rv.get(k) || 0)}</b></button>`).join('')}</div></div>
+    ${nGuess ? `<div class="panel"><h2>${I('pin')}أحياء مقترحة من العناوين</h2><p class="muted" style="margin:0 0 10px">${fmtNum(nGuess)} بطاقة بلا حي وعنوانها يذكر حياً معروفاً.</p><button class="btn btn-primary" type="button" data-areasug>${I('check', 'sm')}مراجعة الاقتراحات وحفظها</button></div>` : ''}
+    <details class="panel dups"><summary><h2>${I('merge')}أرقام مكررة بين أكثر من نشاط (${fmtNum(dupPhones.length)})</h2></summary>${dupPhones.length ? dupPhones.slice(0, 100).map(([p, rs]) => group(rs, `<bdi dir="ltr">${esc(formatPhone(p))}</bdi>`)).join('') : '<p class="muted">لا توجد أرقام مكررة 👌</p>'}${dupPhones.length > 100 ? `<p class="muted">تظهر أول 100 مجموعة؛ البقية بعد مراجعة هذه.</p>` : ''}</details>
+    <details class="panel dups"><summary><h2>${I('copy')}أسماء متطابقة في نفس التصنيف (${fmtNum(dupNames.length)})</h2></summary><p class="muted" style="margin:0 0 10px">تشابه الاسم طبيعي (أفرع وأقرباء)؛ للاطلاع فقط.</p>${dupNames.length ? dupNames.slice(0, 60).map((rs) => group(rs, esc(rs[0].name))).join('') : '<p class="muted">لا توجد أسماء مكررة 👌</p>'}</details>
+    ${acceptedN ? `<div class="panel"><h2>${I('check')}مجموعات مقبولة (${fmtNum(acceptedN)})</h2><p class="muted" style="margin:0 0 10px">قبلتَها كفروع مستقلة فلا تظهر أعلاه. إن دخلت بطاقة جديدة على مجموعة منها عادت للظهور.</p><button class="btn btn-soft" type="button" data-resetdup>إعادة عرض المجموعات المقبولة</button></div>` : ''}
     <div class="kpis mt">
       <button class="kpi" data-flag="noloc"><small>بلا موقع</small><b>${fmtNum(count((r) => !r.lat && !r.map_url))}</b></button>
       <button class="kpi" data-flag="noarea"><small>بلا حي</small><b>${fmtNum(count((r) => !r.area))}</b></button>
       <div class="kpi ${dupPhones.length ? 'warn' : ''}"><small>أرقام مكررة</small><b>${fmtNum(dupPhones.length)}</b></div>
       <div class="kpi"><small>أسماء مكررة</small><b>${fmtNum(dupNames.length)}</b></div>
-    </div>
-    ${nGuess ? `<div class="panel"><h2>${I('pin')}أحياء مقترحة من العناوين</h2><p class="muted" style="margin:0 0 10px">${fmtNum(nGuess)} بطاقة بلا حي وعنوانها يذكر حياً معروفاً.</p><button class="btn btn-primary" type="button" data-areasug>${I('check', 'sm')}مراجعة الاقتراحات وحفظها</button></div>` : ''}
-    <details class="panel dups"><summary><h2>${I('merge')}أرقام مكررة بين أكثر من نشاط (${fmtNum(dupPhones.length)})</h2></summary>${dupPhones.length ? dupPhones.slice(0, 100).map(([p, rs]) => group(rs, `<bdi dir="ltr">${esc(formatPhone(p))}</bdi>`)).join('') : '<p class="muted">لا توجد أرقام مكررة 👌</p>'}${dupPhones.length > 100 ? `<p class="muted">تظهر أول 100 مجموعة؛ البقية بعد مراجعة هذه.</p>` : ''}</details>
-    <details class="panel dups"><summary><h2>${I('copy')}أسماء متطابقة في نفس التصنيف (${fmtNum(dupNames.length)})</h2></summary><p class="muted" style="margin:0 0 10px">تشابه الاسم طبيعي (أفرع وأقرباء)؛ للاطلاع فقط.</p>${dupNames.length ? dupNames.slice(0, 60).map((rs) => group(rs, esc(rs[0].name))).join('') : '<p class="muted">لا توجد أسماء مكررة 👌</p>'}</details>
-    ${acceptedN ? `<div class="panel"><h2>${I('check')}مجموعات مقبولة (${fmtNum(acceptedN)})</h2><p class="muted" style="margin:0 0 10px">قبلتَها كفروع مستقلة فلا تظهر أعلاه. إن دخلت بطاقة جديدة على مجموعة منها عادت للظهور.</p><button class="btn btn-soft" type="button" data-resetdup>إعادة عرض المجموعات المقبولة</button></div>` : ''}`;
+    </div>`;
   if (open.length) { $$('details.dups', el).forEach((d, i) => { d.open = !!open[i]; }); window.scrollTo(0, y); }
   el.onclick = async (e) => {
     const ac = e.target.closest('[data-acceptgroup]');

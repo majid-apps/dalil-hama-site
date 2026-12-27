@@ -244,20 +244,6 @@ function renderTasbih(el) {
         ? `<select class="input" id="ts-ms" aria-label="المسجد">${mosques.map((m) => `<option value="${esc(m.id)}"${m.id === d.mosque ? ' selected' : ''}>${esc(m.name)} (${fmtNum(m.names)})</option>`).join('')}</select>`
         : `<div class="seg-tabs" role="tablist">${mosques.map((m) => `<button type="button" data-ms="${esc(m.id)}" aria-pressed="${m.id === d.mosque}">${esc(m.name.replace(/^جامع /, ''))} (${fmtNum(m.names)})</button>`).join('')}</div>`}
       <p class="muted" style="margin:10px 0 0;font-size:13px">لكل مسجد أسماؤه وتنافسه الأسبوعي (مساجد حملة الفجر تظهر هنا حين يسبّح فيها أحد). العدّاد العام واحد يجمع المساجد كلها${mosques.length <= 3 ? ` (${mosques.map((m) => `${esc(m.name.replace(/^جامع /, ''))}: ${fmtNum(m.all)}`).join(' · ')})` : ''}.</p></div>` : ''}
-    <div class="kpis mt">
-      <button class="kpi good" type="button" id="ts-total"><small>العدّاد العام (كل المساجد) ✏️</small><b>${fmtNum(d.total)}</b></button>
-      <div class="kpi"><small>مجموع الأسبوع</small><b>${fmtNum(weekSum)}</b></div>
-      <div class="kpi"><small>المشاركون في الأسبوع</small><b>${fmtNum(people)}</b></div>
-      <div class="kpi"><small>كل الأسماء</small><b>${fmtNum(d.names.length)}</b></div>
-    </div>
-    <div class="panel">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-        <button class="btn btn-soft" type="button" data-wk="-7">السابق</button>
-        <div style="text-align:center;min-width:0"><b>الأسبوع ${fmtNum(d.week.num)}${cur ? ' (الحالي)' : ''}</b><div class="muted" style="font-size:13px">السبت ${tsDay(d.week.start)} – الجمعة ${tsDay(d.week.end)}</div></div>
-        <button class="btn btn-soft" type="button" data-wk="7" ${cur ? 'disabled' : ''}>التالي</button>
-      </div>
-      ${cur ? '' : `<p class="muted" style="margin:10px 0 0;font-size:13px">أسبوع سابق. الإضافة والخصم تدخل دائماً في الأسبوع الحالي. <button type="button" data-wk="0" style="color:var(--brand);font-weight:700">عودة للحالي</button></p>`}
-    </div>
     ${sus.length ? `<div class="panel" style="border-color:var(--danger,#b3261e)"><h2 style="color:var(--danger,#b3261e)">🚨 أسماء مشكوك بها (${fmtNum(sus.length)})</h2>
       <p class="muted" style="margin:-6px 0 10px;font-size:13px">قد تكون عشوائية أو غير مناسبة. راجعها ثم حدّدها واحذفها أو انقلها.</p>
       <div style="display:flex;flex-wrap:wrap;gap:6px">${sus.slice(0, 40).map((x) => `<span class="pill">${esc(x.name)} <small style="opacity:.7">${esc(tsSuspect(x.name))}</small></span>`).join('')}${sus.length > 40 ? `<span class="muted">و${fmtNum(sus.length - 40)} أخرى</span>` : ''}</div>
@@ -266,6 +252,14 @@ function renderTasbih(el) {
       <p class="muted" style="margin:-6px 0 10px;font-size:13px">قد تكون لشخص واحد كتب اسمه بصيغتين. اختر الاسم الصحيح فيُضمّ إليه الباقي بأرصدتهم، أو «أشخاص مختلفون».</p>
       ${sim.map((g, i) => `<div class="req"><div style="display:flex;flex-wrap:wrap;gap:6px">${g.names.map((x) => `<span class="pill">${esc(x.name)} <small style="opacity:.6">${fmtNum(x.all)}</small></span>`).join('')}</div>
         <div class="ops">${g.names.map((x) => `<button class="btn btn-soft" type="button" data-sim="${i}" data-into="${esc(x.name)}">${I('merge', 'sm')}ضمّ إلى «${esc(x.name)}»</button>`).join('')}<button class="btn btn-ghost" type="button" data-simok="${i}">أشخاص مختلفون</button></div></div>`).join('')}</div>` : ''}
+    <div class="panel">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <button class="btn btn-soft" type="button" data-wk="-7">السابق</button>
+        <div style="text-align:center;min-width:0"><b>الأسبوع ${fmtNum(d.week.num)}${cur ? ' (الحالي)' : ''}</b><div class="muted" style="font-size:13px">السبت ${tsDay(d.week.start)} – الجمعة ${tsDay(d.week.end)}</div></div>
+        <button class="btn btn-soft" type="button" data-wk="7" ${cur ? 'disabled' : ''}>التالي</button>
+      </div>
+      ${cur ? '' : `<p class="muted" style="margin:10px 0 0;font-size:13px">أسبوع سابق. الإضافة والخصم تدخل دائماً في الأسبوع الحالي. <button type="button" data-wk="0" style="color:var(--brand);font-weight:700">عودة للحالي</button></p>`}
+    </div>
     <div class="panel"><h2>🎛 غرفة التحكم${mname ? ` — ${esc(mname)}` : ''}</h2>
       <p class="muted" style="margin:-6px 0 10px;font-size:13px">اختر أمراً ثم الاسم (أو الأسماء). كل أمر يطلب تأكيداً قبل التنفيذ.</p>
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${[
@@ -278,6 +272,12 @@ function renderTasbih(el) {
         <input class="input grow" id="ts-q" aria-label="بحث بالاسم" type="search" placeholder="بحث بالاسم" value="${esc(TS.q)}" autocomplete="off"></div>
       <div class="toolbar" id="ts-selbar" style="margin-top:0">${tsSelBarHtml()}</div>
       <div class="rows" id="ts-rows">${tsRowsHtml()}</div></div>
+    <div class="kpis mt">
+      <button class="kpi good" type="button" id="ts-total"><small>العدّاد العام (كل المساجد) ✏️</small><b>${fmtNum(d.total)}</b></button>
+      <div class="kpi"><small>مجموع الأسبوع</small><b>${fmtNum(weekSum)}</b></div>
+      <div class="kpi"><small>المشاركون في الأسبوع</small><b>${fmtNum(people)}</b></div>
+      <div class="kpi"><small>كل الأسماء</small><b>${fmtNum(d.names.length)}</b></div>
+    </div>
     <div class="panel"><h2>${I('chart')}آخر الأسابيع</h2>
       ${d.weeks.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>الأسبوع (من السبت)</th><th>المجموع</th><th>المشاركون</th></tr></thead><tbody>${d.weeks.map((w) => `<tr data-wkgo="${esc(w.start)}" style="cursor:pointer${w.start === d.week.start ? ';background:var(--brand-soft)' : ''}"><td>${tsDay(w.start)}</td><td><b>${fmtNum(w.sum)}</b></td><td>${fmtNum(w.people)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted" style="margin:0">لا أسابيع مسجلة بعد.</p>'}</div>
     <div class="panel"><h2>${I('settings')}الحدود</h2>

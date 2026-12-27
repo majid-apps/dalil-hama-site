@@ -245,8 +245,10 @@ function desk(tok, S = null) {
     if (S.status === 'sent') return '<div class="note"><b>وصل طلبك إلى إدارة الدليل</b><p>يظهر زر «اطلب دواءك» على بطاقتك بعد الموافقة، وقد نتصل بك للتأكد.</p></div>';
     if (S.status === 'refused') return '<div class="note"><b>لم يُفعَّل الزر</b><p>لم توافق الإدارة. تواصل معها إن كنت صاحب الصيدلية، أو أرسل من جديد.</p><div class="acts"><button class="b main" type="button" data-do="send">أرسل من جديد</button></div></div>';
     return S.paused ? '<div class="note"><b>الطلبات متوقفة مؤقتاً</b><p>الزر مخفي عن المرضى. شغّله من الإعدادات.</p></div>'
-      : `<div class="note"><b>بطاقتك تستقبل طلبات الدواء</b><p>${S.asks ? `عدد الطلبات حتى الآن: ${fmtNum(S.asks)}.` : 'لم يصل طلب بعد.'}</p></div>`;
+      : '';
   };
+  /** للعلم فقط: آخر اللوحة */
+  const liveNote = () => (S.status === 'sent' || S.status === 'refused' || S.paused ? '' : `<div class="note"><b>بطاقتك تستقبل طلبات الدواء</b><p>${S.asks ? `عدد الطلبات حتى الآن: ${fmtNum(S.asks)}.` : 'لم يصل طلب بعد.'}</p></div>`);
   const draw = () => {
     document.title = `طلبات ${S.name}`; const link = `${location.origin}/dawa/#${S.key}`;
     box.innerHTML = `<div class="head"><div><h1>${esc(S.name)}</h1><p class="mut">لوحة طلبات الدواء. <a href="/?l=${S.card}">البطاقة</a>، <a href="/sham/#s=${S.card}">شام كاش</a>${Object.keys(desks()).length > 1 ? '، <a href="#" data-do="all">لوحاتي</a>' : ''}</p></div><button class="b sm" type="button" data-do="set">إعدادات</button></div>
@@ -255,6 +257,7 @@ function desk(tok, S = null) {
       <div class="card stack"><h2>كيف يصلك الطلب؟</h2><p>1. رسالة واتساب على <bdi dir="ltr">${esc(S.phone)}</bdi> فيها الأدوية واسم المريض.<br>2. في آخرها رابط «جواب سريع»: تعلّم المتوفر والبديل والسعر.<br>3. يرجع الجواب جاهزاً إلى واتساب المريض.</p>
         <p class="mut">التوصيل: ${S.deliver ? 'نعم' : 'لا'}. الطلبات نفسها لا تُحفظ في الدليل.</p><div class="acts"><a class="b sm" target="_blank" rel="noopener" href="/dawa/#r=${pack(['مريض تجربة', S.phone, [['دواء للتجربة', 2], ['دواء ثانٍ', 1]], 0, S.name, 0])}">جرّب صفحة الجواب</a></div></div>
       ${S.status === 'live' ? `<div class="card stack"><h2>رابط صفحتك لمرضاك</h2><div class="acts"><button class="b sm main" type="button" data-do="link">نسخ الرابط</button><a class="b sm wa" target="_blank" rel="noopener" href="${esc(`https://wa.me/?text=${encodeURIComponent(`اسأل عن دوائك في ${S.name}:\n${link}`)}`)}">واتساب</a><a class="b sm" href="/dawa/#${esc(S.key)}" target="_blank" rel="noopener">معاينة</a></div></div>` : ''}
+      ${liveNote()}
       <details class="card"><summary>حسابي</summary><div class="acts"><button class="b sm" type="button" data-do="keep">نسخ رابط لوحتي</button><button class="b sm" type="button" data-do="rotate">تغيير رابط لوحتي</button><button class="b sm bad" type="button" data-do="del">حذف الزر من بطاقتي</button></div></details>`;
   };
   const run = async (fn, args, msg) => { const er = await act(fn, args); if (er) say(er); else if (live && msg) say(msg); };

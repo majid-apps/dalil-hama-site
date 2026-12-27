@@ -209,11 +209,12 @@ function desk(tok, S = null) {
     document.title = `سيارات ${S.name}`;
     const on = S.cars.filter((c) => c.state !== 'sold'); const sold = S.cars.filter((c) => c.state === 'sold');
     box.innerHTML = `${headHtml(S, 'معرض سيارات')}
-      ${statusHtml(S, `<div class="note"><b>سياراتك تظهر للناس</b><p>المعروضة: ${fmtNum(on.filter((c) => c.days < S.fresh).length)}.</p></div>`, 'العرض متوقف مؤقتاً')}
+      ${statusHtml(S, '', 'العرض متوقف مؤقتاً')}
       ${stale().length ? `<div class="note"><b>هل ما زالت كلها موجودة؟</b><p>السيارة التي لا تؤكدها ${fmtNum(S.fresh)} يوماً تختفي عن الناس.</p><div class="acts"><button class="b main" type="button" data-do="fresh">نعم، كلها موجودة</button></div></div>` : ''}
       <button class="b main full" type="button" data-do="add" style="margin-bottom:14px">أضف سيارة</button>
       ${on.map(mineHtml).join('') || '<div class="card"><p class="mut">لا سيارات معروضة بعد. اضغط «أضف سيارة».</p></div>'}
       ${sold.length ? `<details class="card"><summary>المباعة (${sold.length})</summary>${sold.map(mineHtml).join('')}</details>` : ''}
+      ${S.status === 'sent' || S.status === 'refused' || S.paused ? '' : `<div class="note"><b>سياراتك تظهر للناس</b><p>المعروضة: ${fmtNum(on.filter((c) => c.days < S.fresh).length)}.</p></div>`}
       ${accountHtml(S, 'سياراتنا المعروضة للبيع')}`;
     loadPics();
   };

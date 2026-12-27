@@ -358,8 +358,10 @@ function desk(tok, S = null, pre = null) {
     if (S.status === 'sent') return `<div class="note"><b>وصل طلبك إلى إدارة الدليل</b><p>يظهر زر «${kindOf(S.kind).open}» على بطاقتك بعد الموافقة، وقد نتصل بك للتأكد.</p></div>`;
     if (S.status === 'refused') return '<div class="note"><b>لم يُفعَّل الزر</b><p>لم توافق الإدارة. تواصل معها إن كنت صاحب العمل، أو أرسل من جديد.</p><div class="acts"><button class="b main" type="button" data-do="send">أرسل من جديد</button></div></div>';
     return S.paused ? '<div class="note"><b>الطلبات متوقفة مؤقتاً</b><p>الزر مخفي عن الزبائن. شغّله من الإعدادات.</p></div>'
-      : `<div class="note"><b>بطاقتك تستقبل الطلبات</b><p>${S.asks ? `عدد الطلبات حتى الآن: ${fmtNum(S.asks)}.` : 'لم يصل طلب بعد.'}</p></div>`;
+      : '';
   };
+  /** للعلم فقط: آخر اللوحة */
+  const liveNote = () => (S.status === 'sent' || S.status === 'refused' || S.paused ? '' : `<div class="note"><b>بطاقتك تستقبل الطلبات</b><p>${S.asks ? `عدد الطلبات حتى الآن: ${fmtNum(S.asks)}.` : 'لم يصل طلب بعد.'}</p></div>`);
   const draw = () => {
     document.title = `طلبات ${S.name}`; const link = `${location.origin}/islah/#${S.key}`;
     box.innerHTML = `<div class="head"><div><h1>${esc(S.name)}</h1><p class="mut">${kindOf(S.kind).of}. <a href="/?l=${S.card}">البطاقة</a>، <a href="/sham/#s=${S.card}">شام كاش</a>${Object.keys(desks()).length > 1 ? '، <a href="#" data-do="all">لوحاتي</a>' : ''}</p></div><button class="b sm" type="button" data-do="set">إعدادات</button></div>
@@ -369,6 +371,7 @@ function desk(tok, S = null, pre = null) {
       <details class="card"${S.asks || S.jobs.length ? '' : ' open'}><summary>كيف يصلك الطلب؟</summary><p>1. رسالة واتساب على <bdi dir="ltr">${esc(S.phone)}</bdi> فيها ${S.kind === 'home' ? 'العمل المطلوب وعنوان الزبون' : 'العطل ونوع الجهاز أو السيارة'}.<br>2. في آخرها رابط «جواب سريع»: الموعد، أو تحتاج تفاصيل، أو تعتذر.<br>3. حين تستلم العمل افتح إيصالاً، فيتابعه الزبون برابط.</p>
         <p class="mut" style="margin:10px 0">الطلبات نفسها لا تُحفظ في الدليل.</p><div class="acts"><a class="b sm" target="_blank" rel="noopener" href="/islah/#r=${pack([S.kind, 'زبون تجربة', S.phone, S.kind === 'car' ? 'كيا ريو 2008' : S.kind === 'dev' ? 'غسالة' : '', S.kind === 'car' ? 'ترتفع حرارتها' : S.kind === 'dev' ? 'لا تعصر' : 'حنفية تسرّب', '', S.kind === 'home' ? 1 : 0, 'بعد الظهر', 0, S.name, S.card, S.kind === 'home' ? 'عنوان للتجربة' : ''])}">جرّب صفحة الجواب</a></div></details>
       ${S.status === 'live' ? `<div class="card stack"><h2>رابط صفحتك لزبائنك</h2><div class="acts"><button class="b sm main" type="button" data-do="link">نسخ الرابط</button><a class="b sm wa" target="_blank" rel="noopener" href="${esc(`https://wa.me/?text=${encodeURIComponent(`${kindOf(S.kind).open}، ${S.name}:\n${link}`)}`)}">واتساب</a><a class="b sm" href="/islah/#${esc(S.key)}" target="_blank" rel="noopener">معاينة</a></div></div>` : ''}
+      ${liveNote()}
       <details class="card"><summary>حسابي</summary><div class="acts"><button class="b sm" type="button" data-do="keep">نسخ رابط لوحتي</button><button class="b sm" type="button" data-do="rotate">تغيير رابط لوحتي</button><button class="b sm bad" type="button" data-do="del">حذف الزر من بطاقتي</button></div></details>`;
   };
   const run = async (fn, args, msg) => { const er = await act(fn, args); if (er) say(er); else if (live && msg) say(msg); };

@@ -288,9 +288,11 @@ function desk(tok, S = null) {
     if (S.status === 'sent') return `<div class="note"><b>وصل طلبك إلى إدارة الدليل</b><p>يظهر زر «${kindOf(S.kind).open}» على بطاقتك بعد الموافقة، وقد نتصل بك للتأكد.</p></div>`;
     if (S.status === 'refused') return '<div class="note"><b>لم يُفعَّل الزر</b><p>لم توافق الإدارة. تواصل معها إن كنت صاحب المحل، أو أرسل من جديد.</p><div class="acts"><button class="b main" type="button" data-do="send">أرسل من جديد</button></div></div>';
     return S.paused ? '<div class="note"><b>الطلبات متوقفة مؤقتاً</b><p>الزر مخفي عن الزبائن. شغّله من الإعدادات.</p></div>'
-      : `<div class="note"><b>بطاقتك تستقبل الطلبات</b><p>${S.asks ? `عدد الطلبات حتى الآن: ${fmtNum(S.asks)}.` : 'لم يصل طلب بعد.'}</p></div>`;
+      : '';
   };
   const scrap = () => S.kind === 'scrap';
+  /** للعلم فقط: آخر اللوحة */
+  const liveNote = () => (S.status === 'sent' || S.status === 'refused' || S.paused ? '' : `<div class="note"><b>بطاقتك تستقبل الطلبات</b><p>${S.asks ? `عدد الطلبات حتى الآن: ${fmtNum(S.asks)}.` : 'لم يصل طلب بعد.'}</p></div>`);
   const draw = () => {
     document.title = `طلبات ${S.name}`; const link = `${location.origin}/qita/#${S.key}`;
     box.innerHTML = `<div class="head"><div><h1>${esc(S.name)}</h1><p class="mut">${kindOf(S.kind).of}. <a href="/?l=${S.card}">البطاقة</a>، <a href="/sham/#s=${S.card}">شام كاش</a>${Object.keys(desks()).length > 1 ? '، <a href="#" data-do="all">لوحاتي</a>' : ''}</p></div><button class="b sm" type="button" data-do="set">إعدادات</button></div>
@@ -299,6 +301,7 @@ function desk(tok, S = null) {
       <div class="card stack"><h2>كيف يصلك الطلب؟</h2><p>1. رسالة واتساب على <bdi dir="ltr">${esc(S.phone)}</bdi> ${scrap() ? 'فيها ما يبيعه الزبون وحالته وعنوانه' : 'فيها السيارة وسنتها والقطعة'} واسم الزبون.<br>2. في آخرها رابط «جواب سريع»: ${scrap() ? 'تشتريه وبكم، أو تحتاج رؤيته' : 'جديد أو مستعمل أو تؤمّنها، والسعر'}.<br>3. يرجع الجواب جاهزاً إلى واتساب الزبون.</p>
         <p class="mut">${S.brands ? `${kindOf(S.kind).bl}: ${esc(S.brands)}. ` : ''}${kindOf(S.kind).give}: ${S.deliver ? 'نعم' : 'لا'}. الطلبات نفسها لا تُحفظ في الدليل.</p><div class="acts"><a class="b sm" target="_blank" rel="noopener" href="/qita/#r=${pack(scrap() ? ['scrap', 'زبون تجربة', S.phone, '', '', [['غسالة', 1, 'عاطل'], ['بطارية سيارة', 2, 'عاطل']], 0, 0, S.name, 1] : [S.kind, 'زبون تجربة', S.phone, S.kind === 'moto' ? 'سوزوكي 125، 2015' : 'هيونداي أفانتي، 2010', '', [['فانوس', 1, 'أمام'], ['فلتر زيت', 2, '']], 0, 0, S.name, 0])}">جرّب صفحة الجواب</a></div></div>
       ${S.status === 'live' ? `<div class="card stack"><h2>رابط صفحتك لزبائنك</h2><div class="acts"><button class="b sm main" type="button" data-do="link">نسخ الرابط</button><a class="b sm wa" target="_blank" rel="noopener" href="${esc(`https://wa.me/?text=${encodeURIComponent(`${kindOf(S.kind).open}، ${S.name}:\n${link}`)}`)}">واتساب</a><a class="b sm" href="/qita/#${esc(S.key)}" target="_blank" rel="noopener">معاينة</a></div></div>` : ''}
+      ${liveNote()}
       <details class="card"><summary>حسابي</summary><div class="acts"><button class="b sm" type="button" data-do="keep">نسخ رابط لوحتي</button><button class="b sm" type="button" data-do="rotate">تغيير رابط لوحتي</button><button class="b sm bad" type="button" data-do="del">حذف الزر من بطاقتي</button></div></details>`;
   };
   const run = async (fn, args, msg) => { const er = await act(fn, args); if (er) say(er); else if (live && msg) say(msg); };
