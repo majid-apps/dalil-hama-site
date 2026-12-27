@@ -4,7 +4,7 @@ import { normalize, normalizePhone, toLatinDigits, distance, safeUrl } from './c
 
 const BIDI = /[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
 const AD_URL = /https?:\/\/[^\s<>"'،]+/gi;
-const BARE_URL = /(?<![@\w])(?:www\.|wa\.me\/|t\.me\/|(?:[a-z0-9-]+\.)?facebook\.com\/|instagram\.com\/|fb\.com\/)[^\s<>"'،]*/gi;
+const BARE_URL = /(?<![@\w/.-])(?:www\.|wa\.me\/|t\.me\/|(?:[a-z0-9-]+\.)?facebook\.com\/|instagram\.com\/|fb\.com\/)[^\s<>"'،]*/gi;
 const AD_MAP = /google\.[a-z.]+\/maps|goo\.gl\/maps|maps\.app\.goo\.gl|maps\.google|g\.page/i;
 const AD_CHAT = /(chat\.whatsapp\.com|wa\.me|api\.whatsapp\.com|t\.me|telegram\.me|whatsapp\.com\/channel|facebook\.com\/(?:groups|share|photo|story)|fb\.watch)/i;   // محادثات ومجموعات ومنشورات: ليست موقعاً للنشاط
 const AR = '\\u0621-\\u064A';
