@@ -112,6 +112,7 @@ const NAME_STOP = new Set(['في', 'على', 'من', 'مع', 'عن', 'الى', '
 const SPEECH = new RegExp(`${W0}(?:بس|سعر|السعر|والسعر|بسعر|حرق|لغاية|لغايه|بتشرفونا|شرفونا|للتواصي|مشمولة|المشمولة|بكرا+|بكر[ةه]|الجمع[ةه]|الخميس|بدلك|ونحنا|نحنا|قبالو|بحر|تريند|التريند|العروض|المقاسات|المراحل|مبروك|اسألي?|اسئلي?|للبيع|تفصيل|أسرع|اسرع|نشتري|كافة|المحل لساعة|مديل|موديل|مكفول[ةه]?|غرف لف)${W1}|\\d+\\s*(?:ألف|الف|ليرة|ليره|ل\\.?س)`);
 const TRADES = 'مليس|دهان|دهانات|بلاط|بليط|نجار|حداد|كهربجي|كهربائي|سباك|صحية|تمديدات|جبصين|جبسبورد|جبس بورد|ديكور|المنيوم|ألمنيوم|زجاج|عزل|تنجيد|تبريد|تكييف|طينة|توريق|بصمات|بصمة|ترميم|تكسير|نقل أثاث';
 const GENERIC = /^(?:(?:ال)?(?:محل|محلات|مركز|شركة|شركه|مكتب|ورشة|ورشه|معلم|عيادة|معرض|مطعم|مؤسسة|معمل|صالون)\s*)$/;
+const JUNK_NAME = /(?:^| )(?:يا ?جبار|تصافي|تصفي[ةه]|ب?[أا]سعار|العنوان|ولا يهمك|[أا]نا|بالخدم[ةه]|عجزان)(?= |$)/;
 const FILLER = /^(?:ولادي|ولاديه?|رجالي|رجاليه?|نسائي|نسواني|بناتي|شبابي|شتوي|شتوية|صيفي|صيفية|للبيع|جديد|مستعمل|كبير|صغير|كامل|تجاري|تجارية|مميز|متخصص|متخصصة|لبيع|بيع|لصيانة)$/;
 /** سطر من قراءة صورة: تبقى الكلمات العربية وحدها (القراءة تضيف رموزاً وحروفاً لاتينية من الزخارف) */
 const ocrClean = (l) => l.split(/\s+/).filter((t) => /^[-–،:]$/.test(t) || new RegExp(`[${AR}]{2,}`).test(t) || /^\d{1,2}$/.test(t)).join(' ').replace(/^[-–—:،.\d\s]+|[-–—:،.\s]+$/g, '').trim();
@@ -251,12 +252,13 @@ export function adKit({ listings, cats, areas, parseMap, day }) {
 
   /** يستخرج من نص إعلان: الاسم ودرجة الثقة به، الأرقام، العنوان والحي، رابط الخرائط والموقع، والتصنيف، وفروعه إن عدّدها */
   function parse(raw, { ocr = false } = {}) {
-    const txt = toLatinDigits(String(raw || '')).replace(/\r/g, '').replace(BIDI, '').replace(/[ـ\u064B-\u0652]+/g, '').replace(/\u00a0/g, ' ').replace(/#[^\s#]+/g, (h) => h.replace(/_/g, ' ')).replace(/[ \t]_+[ \t]/g, ' - ').replace(BARE_URL, (u) => `https://${u}`);
+    const txt = toLatinDigits(String(raw || '')).replace(/\r/g, '').replace(BIDI, '').replace(/[ـ\u064B-\u0652]+/g, '').replace(/\u00a0/g, ' ').replace(/[\[\]]/g, ' ').replace(/(?<![\u0621-\u064A])متواجد(?:ين)?\s+(?:يوميا\s+)?(?:في\s+|ب(?=ال))/g, '\nالعنوان: ').replace(/#[^\s#]+/g, (h) => h.replace(/_/g, ' ')).replace(/[ \t]_+[ \t]/g, ' - ').replace(BARE_URL, (u) => `https://${u}`);
     const urls = uniq((txt.match(AD_URL) || []).map((u) => u.replace(/[).,،]+$/, '')));
     const phones = adPhones(txt);
     const four = [...txt.matchAll(/رباعي\D{0,12}(\d{4})(?!\d)/g)].map((m) => m[1]);
     // سطر واحد فيه كل شيء يُقسم عند علاماته
-    const body = txt.replace(AD_URL, '\n').replace(/([📍📌🏠🏢☎📞📱📲🕐🕘⏰💬✅🔴🔵▪•])/gu, '\n$1')
+    const inline = areaNames.length ? txt.replace(new RegExp(`[ \\t]العنوان[ \\t]+(?=(?:${areaNames.map(esc).join('|')})${W1})`, 'g'), '\nالعنوان: ') : txt;
+    const body = inline.replace(AD_URL, '\n').replace(/([📍📌🏠🏢☎📞📱📲🕐🕘⏰💬✅🔴🔵▪•])/gu, '\n$1')
       .replace(new RegExp(`${W0}((?:ال)?(?:عنوان|عنواننا|موقعنا)\\s*(?:الجديد)?\\s*[:：-]|عنواننا|للتواصل|للحجز|للاستفسار|للطلب|هاتف|موبايل|جوال|واتساب|تلفون|للاتصال)`, 'g'), '\n$1');
     let agency = '';
     const rawLines = body.split(/\n+/).map((l) => {
@@ -368,6 +370,7 @@ export function adKit({ listings, cats, areas, parseMap, day }) {
     // ضع مسافة بين اللاتيني والعربي الملتصقين
     name = name.replace(new RegExp(`([A-Za-z])([${AR}])`, 'g'), '$1 $2').replace(new RegExp(`([${AR}])([A-Za-z])`, 'g'), '$1 $2');
     if (name.length < 2 || (!stated && !ocr && noName(name))) { name = ''; sure = false; }
+    if (!stated && JUNK_NAME.test(name)) { name = ''; sure = false; }
     if (name && job && !name.includes(job)) name = `${name} — ${job}`.slice(0, 100);
 
     const map_url = urls.find((u) => AD_MAP.test(u)) || '';
@@ -381,7 +384,9 @@ export function adKit({ listings, cats, areas, parseMap, day }) {
       if (q.lat != null) pin = { lat: near6(q.lat), lng: near6(q.lng) };
     }
     const area = areaOf(address);
-    return { name, sure, phones, four, address, area, branches, map_url, website, pin, category_id: categoryOf(name, [...free, ...lines.filter((l) => PROMO.test(l))].join(' ').replace(/(?:المنطقة\s+الصناعي[ةه]|(?<=حما[ةه]\s)الصناع[ةه])/g, ' ').replace(/(?:صناعة|صنع)\s+[\u0621-\u064A]+(?:ي|ية|يه)(?![\u0621-\u064A])/g, ' ')), raw: txt.trim(), ocr };
+    const courier = /[أا]مانات/.test(txt) && /بوصلك|توصيل|دليفري/.test(txt) && cats.find((c) => c.name === 'خدمات توصيل');
+    if (courier && !stated) { name = name || 'خدمة توصيل طلبات'; }
+    return { name, sure, phones, four, address, area, branches, map_url, website, pin, category_id: courier ? courier.id : categoryOf(name, [...free, ...lines.filter((l) => PROMO.test(l))].join(' ').replace(/(?:المنطقة\s+الصناعي[ةه]|(?<=حما[ةه]\s)الصناع[ةه])/g, ' ').replace(/(?:صناعة|صنع)\s+[\u0621-\u064A]+(?:ي|ية|يه)(?![\u0621-\u064A])/g, ' ')), raw: txt.trim(), ocr };
   }
 
   /** معالم العنوان وموقعه: { marks, road, loose: معالم بلا بطاقة, area, spot: { lat, lng, why, approx } | null } */
