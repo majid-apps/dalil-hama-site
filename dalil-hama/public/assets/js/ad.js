@@ -501,7 +501,8 @@ export function adKit({ listings, cats, areas, parseMap, day }) {
     // المنشور نفسه لُصق من قبل (بلا رقم يُعرف به): لا بطاقة ثانية
     const squash = (t) => String(t || '').replace(/\s+/g, '');
     const twin = !phones.length && squash(ad.raw).length > 40 && listings.find((r) => !tagged(r, 'مكرر') && squash(r.admin_note).includes(squash(ad.raw.slice(0, 800))));
-    if (twin) return { action: 'none', row: twin, changes: ['المنشور نفسه أُضيف من قبل'], hints: [], loc };
+    const unfilled = twin && !twin.address && !!address;   // البطاقة الأولى دخلت بلا عنوان: تُكمَّل
+    if (twin && !unfilled) return { action: 'none', row: twin, changes: ['المنشور نفسه أُضيف من قبل'], hints: [], loc };
     let hits = all.length ? listings.filter((r) => (r.phones || []).some((p) => phones.includes(p))) : [];
     // بلا رقم: الاسم الكامل نفسه في الحي نفسه فقط
     // أو الاسم نفسه والعنوان نفسه تقريباً (ثلاثة أرباع كلمات الأقصر)، ولو كان الاسم غير مؤكد
@@ -514,6 +515,7 @@ export function adKit({ listings, cats, areas, parseMap, day }) {
     if (loc.note) moved.push(`🏘 ${day} ${loc.note}`);
     if (loc.loose.length) moved.push(`🧭 ${day} معالم في العنوان بلا بطاقة: ${uniq(loc.loose).join('، ')}`);
     const rawNote = ad.raw.slice(0, 800);
+    if (unfilled) return update(twin, 'fill');
 
     // اسم آخر ونشاط آخر ولا عنوان يجمعهما («عيادة…» و«محل هدايا» بالرقم نفسه): بطاقة مستقلة لا تغيير اسم
     // اسم البطاقة القديمة مذكور في نص الإعلان نفسه: هي المقصودة ولو قُرئ للإعلان اسم أو تصنيف آخر
