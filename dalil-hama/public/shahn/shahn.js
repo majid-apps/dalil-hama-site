@@ -179,6 +179,19 @@ function drawMine() {
   n.innerHTML = mineAds.length && !card ? `<details class="card"><summary>إعلاناتي (${fmtNum(mineAds.length)})</summary>${mineAds.map((a) => adHtml(a, true)).join('')}</details>` : '';
 }
 
+/** إن كان إذن الموقع ممنوحاً من قبل: تظهر المسافة دون ضغط. لا يطلب الإذن من تلقاء نفسه */
+function autoHere() {
+  if (here || !navigator.geolocation) return;
+  navigator.permissions?.query({ name: 'geolocation' }).then((s) => {
+    if (s.state !== 'granted') return;
+    navigator.geolocation.getCurrentPosition((p) => {
+      if (here || !$('#find')) return;
+      here = { lat: snap(p.coords.latitude), lng: snap(p.coords.longitude) };
+      home();
+    }, () => {}, { timeout: 15000, maximumAge: 600000 });
+  }).catch(() => {});
+}
+
 async function home() {
   if (!data) box.innerHTML = '<p class="mut">جارٍ التحميل…</p>';
   const r = await call('sn_view', here ? { p_lat: here.lat, p_lng: here.lng } : {});
@@ -208,7 +221,7 @@ async function home() {
     $('[data-flex]', f).hidden = !want.at;
     drawList();
   };
-  drawList(); drawMine();
+  drawList(); drawMine(); autoHere();
   await loadMine(); drawMine();
 }
 
