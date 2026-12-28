@@ -92,6 +92,7 @@ export function tidyAddress(raw, areas = []) {
     .replace(new RegExp(`${W0}مستشفى${W1}`, 'g'), 'مشفى');
   // فاصلة قبل كل علاقة: «شارع العلمين مقابل البريد» ← «شارع العلمين، مقابل البريد»
   t = t.replace(new RegExp(`([${AR}\\d)])\\s+و?(جانب|مقابل|خلف|قرب|فوق|تحت|ملاصق)${W1}(?=\\s+[${AR}])`, 'g'), '$1، $2');
+  t = t.replace(/(?<![\u0621-\u064A])ب\s+(?=\d)/g, 'بـ');   // «بـ 20 متر»
   const seen = new Set();
   const seg = t.split(/\s*(?:[،,;؛\\\n]|(?<!\d)\/|\/(?!\d))+\s*|\s+[-–—]+\s+|\s*[-–—]+\s+|\s+[-–—]+\s*|(?<=[^\d]{2})(?<!(?:^|\s)د)\.(?=\s|$)|(?<!سابقاً|سابقا):/).map((s) => s.replace(/^[\s\-–—.()]+(?=[^\d])|[\s\-–—.:]+$/g, '').replace(/\s+/g, ' ').trim())
     .map((s) => { const m = /^حي\s+(.+)$/.exec(s); return m && areas.some((a) => normalize(a) === normalize(m[1])) ? m[1] : s; })
@@ -259,7 +260,7 @@ export function adKit({ listings, cats, areas, parseMap, day }) {
     // سطر واحد فيه كل شيء يُقسم عند علاماته
     const inline = areaNames.length ? txt.replace(new RegExp(`[ \\t]العنوان[ \\t]+(?=(?:${areaNames.map(esc).join('|')})${W1})`, 'g'), '\nالعنوان: ') : txt;
     const body = inline.replace(AD_URL, '\n').replace(/([📍📌🏠🏢☎📞📱📲🕐🕘⏰💬✅🔴🔵▪•])/gu, '\n$1')
-      .replace(new RegExp(`${W0}((?:ال)?(?:عنوان|عنواننا|موقعنا)\\s*(?:الجديد)?\\s*[:：-]|عنواننا|للتواصل|للحجز|للاستفسار|للطلب|هاتف|موبايل|جوال|واتساب|تلفون|للاتصال)`, 'g'), '\n$1');
+      .replace(new RegExp(`${W0}((?:ال)?(?:عنوان|عنواننا|موقعنا)\\s*(?:الجديد)?\\s*[:：-]|عنواننا|للتواصل|للحجز|للاستفسار|للطلب|هاتف|موبايل|جوال|واتساب|تلفون|للاتصال)${W1}`, 'g'), '\n$1');   // «للاتصالات» اسم لا علامة اتصال
     let agency = '';
     const rawLines = body.split(/\n+/).map((l) => {
       const g = AGENCY.exec(l); if (!g) return l;
@@ -278,6 +279,9 @@ export function adKit({ listings, cats, areas, parseMap, day }) {
       used.add(i);
       let a = list[i].t.replace(lab, '').replace(NAME_CLAUSE, ' ');
       if (a.length < 4 && list[i + 1]) { a = list[i + 1].t; used.add(i + 1); i++; }
+      // سطر فيه اسم الحي وحده («حي كذا»): العنوان في السطر الذي بعده
+      const only = normalize(a.replace(/^حي\s+/, '').trim());
+      if (areaNames.some((n) => normalize(n) === only) && list[i + 1] && !hasNum(list[i + 1].t) && addrScore(list[i + 1].t) >= 2) { a += `، ${list[i + 1].t}`; used.add(i + 1); i++; }
       const nx = list[i + 1];
       if (nx && !nx.pin && !hasNum(nx.t) && nx.t.length < 90 && !LABEL.test(nx.t) && new RegExp(`^و?(?:${RELW})${W1}`).test(nx.t) && !NOT_ADDR.test(nx.t)) { a += `، ${nx.t}`; used.add(i + 1); }
       return a;
