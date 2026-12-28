@@ -50,6 +50,12 @@ const flexOf = (out) => (out ? [60, 180, 360, 1440] : [15, 30, 60]);
 
 const utc = (d) => new Date(`${d}T00:00:00Z`);
 const dayName = (d) => { const n = Math.round((utc(d) - utc(data.today)) / 864e5); const [, m, x] = d.split('-'); return n === 0 ? 'اليوم' : n === 1 ? 'غداً' : `${DAYS[utc(d).getUTCDay()]} ${Number(x)}/${Number(m)}`; };
+/** قائمة أيام بدل خانة التاريخ: خانة المتصفح تعرض العربية مقلوبة على بعض الجوالات */
+const dayOptions = (sel, any = '') => `${any ? `<option value="">${any}</option>` : ''}${Array.from({ length: 61 }, (_, i) => {
+  const d = new Date(utc(data.today).getTime() + i * 864e5).toISOString().slice(0, 10); const [, m, x] = d.split('-');
+  const name = i < 2 ? `${dayName(d)} ${Number(x)}/${Number(m)}` : dayName(d);
+  return `<option value="${d}"${d === sel ? ' selected' : ''}>${name}</option>`;
+}).join('')}`;
 const time = (m) => `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).padStart(2, '0')} ${m < 720 ? 'صباحاً' : m < 780 ? 'ظهراً' : 'مساءً'}`;
 const mins = (v) => { const [h, m] = v.split(':').map(Number); return h * 60 + m; };
 
@@ -167,9 +173,9 @@ async function home() {
     <div class="two" style="margin-bottom:12px"><a class="b main" href="#new=offer">🚗 معي سيارة</a><a class="b main" href="#new=want">🙋 أبحث عن سيارة</a></div>
     ${Object.keys(store.get(DRV) || {}).length ? '<a class="b full" style="margin-bottom:12px" href="#new=school">🎒 أعلن توصيل مدارس</a>' : ''}
     <div id="mine"></div>
-    <form class="card" id="find">${chips('kind', [['', 'الكل'], ['offer', 'سيارات'], ['want', 'ركاب'], ['school', 'مدارس']], want.kind)}
+    <form class="card" id="find"><h2>🔎 تصفية الإعلانات</h2>${chips('kind', [['', 'الكل'], ['offer', 'سيارات'], ['want', 'ركاب'], ['school', 'مدارس']], want.kind)}
       <div class="two">${sel('from', 'من')}${sel('to', 'إلى')}</div>
-      <div class="two"><label>اليوم<input type="date" name="day" min="${data.today}" value="${want.day}"></label><label>الساعة<input type="time" name="at" value="${want.at}"></label></div>
+      <div class="two"><label>اليوم<select name="day">${dayOptions(want.day, 'كل الأيام')}</select></label><label>الساعة<input type="time" name="at" value="${want.at}"></label></div>
       <label data-flex${want.at ? '' : ' hidden'}>التقريب<select name="flex">${flexOptions(outer(want.from, want.to), want.flex)}</select></label></form>
     <div id="list"></div>`;
   const f = $('#find');
@@ -215,7 +221,7 @@ async function form(kind) {
     <label>إلى<select name="to" required>${places(want.to)}</select></label>
     <label>عنوانك الدقيق (لا يُنشر)<input name="addr" maxlength="120" value="${esc(m.addr || '')}"></label>
     <div class="acts" style="margin:-4px 0 12px">${geoHtml()}</div>
-    ${school ? '<label>ساعة الذهاب<input type="time" name="at" required></label>' : `<div class="two"><label>اليوم<input type="date" name="day" required min="${data.today}" value="${data.today}"></label><label>من الساعة<input type="time" name="at" required></label></div>
+    ${school ? '<label>ساعة الذهاب<input type="time" name="at" required></label>' : `<div class="two"><label>اليوم<select name="day">${dayOptions(data.today)}</select></label><label>من الساعة<input type="time" name="at" required></label></div>
     <label>التقريب<select name="flex">${flexOptions(false)}</select></label>
     <label class="opt"><input type="checkbox" name="daily">يتكرر كل يوم (لمدة شهر)</label>
     <div class="two"><label>${kind === 'offer' ? 'المقاعد' : 'الركاب'}<input type="number" name="seats" min="1" max="50" value="1" inputmode="numeric"></label>
