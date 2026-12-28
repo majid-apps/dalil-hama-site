@@ -54,6 +54,17 @@ const dayOptions = (sel, any = '') => `${any ? `<option value="">${any}</option>
 }).join('')}`;
 const time = (m) => `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).padStart(2, '0')} ${m < 720 ? 'صباحاً' : m < 780 ? 'ظهراً' : 'مساءً'}`;
 const mins = (v) => { const [h, m] = v.split(':').map(Number); return h * 60 + m; };
+/** قائمة ساعات كل نصف ساعة: أسهل على الجوال من خانة الوقت */
+const timeOptions = (sel, first = 'اختر…') => {
+  const list = Array.from({ length: 48 }, (_, i) => (360 + i * 30) % 1440);
+  if (sel && !list.includes(mins(sel))) list.unshift(mins(sel));
+  return `<option value="">${first}</option>${list.map((m) => { const v = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; return `<option value="${v}"${v === sel ? ' selected' : ''}>${time(m)}</option>`; }).join('')}`;
+};
+// لمس خانة مكتوبة يحدد نصها كله ليسهل تعديله
+document.addEventListener('focusin', (e) => {
+  const x = e.target;
+  if (x.matches?.('input:not([type=checkbox]):not([type=radio]), textarea')) setTimeout(() => x.select(), 50);
+});
 
 let sayT;
 function say(t) { const n = $('#say'); n.textContent = t; n.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => n.classList.remove('on'), 2800); }
@@ -112,7 +123,7 @@ function details(a) {
   return out.join(' · ');
 }
 const adHtml = (a, mine = false) => `<div class="card" data-id="${a.id}"><span class="tag ${a.kind === 'load' ? 'want' : ''}">${KIND[a.kind]}</span>${mine && a.status !== 'live' ? ` <span class="tag want">${{ full: 'تم', hidden: 'أُخفي بعد بلاغات' }[a.status]}</span>` : ''}
-  <p class="way">${esc(a.from)} ← ${esc(a.to)}</p><p><b>${esc(when(a))}</b></p>${!mine && a.dist != null ? `<p>📍 ${far(a.dist)}</p>` : ''}<p class="mut">${esc(details(a))}</p>${a.note ? `<p>${esc(a.note)}</p>` : ''}
+  <p class="way">${esc(a.from)} ← ${esc(a.to)}</p><p><b>${esc(when(a))}</b></p>${!mine && a.dist != null && a.dist < 2e6 ? `<p>📍 ${far(a.dist)}</p>` : ''}<p class="mut">${esc(details(a))}</p>${a.note ? `<p>${esc(a.note)}</p>` : ''}
   ${a.driver ? `<p class="mut">✔️ له بطاقة في الدليل: <a href="/?l=${Number(a.driver.card)}">${esc(a.driver.name)}</a></p>` : ''}
   <div class="acts">${mine
     ? `${a.status === 'live' ? '<button class="b main sm" type="button" data-do="full">تم الاتفاق</button>' : ''}${a.status === 'full' ? '<button class="b main sm" type="button" data-do="open">أعد نشره</button>' : ''}<button class="b sm" type="button" data-do="match">من يطابقه؟</button><button class="b bad sm" type="button" data-do="delete">حذف</button>`
@@ -138,7 +149,7 @@ let card = '';   // رمز سائق: إعلاناته وحده
 
 function matches() {
   // «الأقرب إليّ»: ضمن دائرتي وضمن دائرة المعلن، من الأقرب
-  const list = data.ads.filter((a) => !want.near || (a.dist != null && a.dist <= want.near && a.dist <= (a.rad || 5000))).sort((a, b) => (want.near ? a.dist - b.dist : 0)).filter((a) => (!card || (a.driver && a.driver.key === card)) && (!want.kind || a.kind === want.kind)
+  const list = data.ads.filter((a) => !want.near || (a.dist != null && a.dist < 2e6 && a.dist <= want.near && a.dist <= (a.rad || 5000))).sort((a, b) => (want.near ? a.dist - b.dist : 0)).filter((a) => (!card || (a.driver && a.driver.key === card)) && (!want.kind || a.kind === want.kind)
     && (!want.from || a.from === want.from) && (!want.to || a.to === want.to)
     && (!want.day || (a.daily ? a.day <= want.day && want.day <= a.until : a.day === want.day)));
   if (!want.at) return { list };
@@ -183,7 +194,7 @@ async function home() {
         <select name="near" style="margin:0" aria-label="الدائرة">${radOptions(want.near || 2000)}</select></div>
       ${want.near ? `<p class="mut" style="margin-bottom:10px">من ${RADII[want.near]} حولك. <button class="b sm" type="button" id="nonear">إلغاء</button></p>` : ''}
       <div class="two">${sel('from', 'من')}${sel('to', 'إلى')}</div>
-      <div class="two"><label>اليوم<select name="day">${dayOptions(want.day, 'كل الأيام')}</select></label><label>الساعة<input type="time" name="at" value="${want.at}"></label></div>
+      <div class="two"><label>اليوم<select name="day">${dayOptions(want.day, 'كل الأيام')}</select></label><label>الساعة<select name="at">${timeOptions(want.at, 'أي ساعة')}</select></label></div>
       <label data-flex${want.at ? '' : ' hidden'}>التقريب<select name="flex">${flexOptions(outer(want.from, want.to), want.flex)}</select></label></form>
     <div id="list"></div>`;
   const f = $('#find');
@@ -232,7 +243,7 @@ async function form(kind) {
     <label>عنوانك الدقيق (لا يُنشر)<input name="addr" maxlength="120" value="${esc(m.addr || '')}"></label>
     <div class="acts" style="margin:-4px 0 12px">${geoHtml()}</div>
     <label data-rad hidden>أقبل من هو<select name="rad">${radOptions(1000)}</select></label>
-    <div class="two"><label>اليوم<select name="day">${dayOptions(data.today)}</select></label><label>من الساعة<input type="time" name="at" required></label></div>
+    <div class="two"><label>اليوم<select name="day">${dayOptions(data.today)}</select></label><label>من الساعة<select name="at" required>${timeOptions()}</select></label></div>
     <label>التقريب<select name="flex">${flexOptions(false)}</select></label>
     <label class="opt"><input type="checkbox" name="daily">يتكرر كل يوم (لمدة شهر)</label>
     <label>${truck ? 'ما تنقله (اختياري)' : 'نوع البضاعة'}<input name="goods" maxlength="60"${truck ? '' : ' required'} placeholder="${truck ? 'أي بضاعة، عفش…' : 'أثاث، مواد بناء، خضار…'}"></label>
