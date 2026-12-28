@@ -82,17 +82,25 @@ function places(sel, any = '') {
   const group = (label, list) => (list.length ? `<optgroup label="${label}">${list.map(opt).join('')}</optgroup>` : '');
   return `<option value="">${any || 'اختر…'}</option>${opt(CITY)}${group('أحياء حماة', data.areas.filter((a) => !a.r).map((a) => a.n))}${group('الريف', data.areas.filter((a) => a.r).map((a) => a.n))}${group('المحافظات', OUT)}`;
 }
+const RADII = { 500: '500 م', 1000: '1 كم', 2000: '2 كم', 5000: '5 كم' };
+const radOptions = (sel) => Object.entries(RADII).map(([v, t]) => `<option value="${v}"${Number(v) === Number(sel) ? ' selected' : ''}>ضمن ${t}</option>`).join('');
+const far = (m) => (m < 100 ? 'قريب جداً' : m < 1000 ? `يبعد ${fmtNum(m)} م` : `يبعد ${fmtNum(Math.round(m / 100) / 10)} كم`);
+// موقع هذه الزيارة وحدها، مقرّباً (نحو 300 م): ما يُرسل إلى الخادم. الدقيق يبقى في me.geo لرسالة واتساب
+let here = null;
+const snap = (x) => Math.round(Math.round(x / 0.003) * 3) / 1000;
 /** «موقعي»: رابط خرائط يبقى على الجهاز ويُرسل في رسالة واتساب وحدها */
 const geoHtml = () => `<button class="b sm" type="button" data-geo>📍 ${me().geo ? 'حُدّد موقعي (تحديث)' : 'موقعي'}</button>`;
-function locate(btn) {
+function locate(btn, done = () => {}) {
   if (!navigator.geolocation) { say('المتصفح لا يدعم تحديد الموقع'); return; }
   btn.disabled = true;
   navigator.geolocation.getCurrentPosition((p) => {
     keepMe({ geo: `https://maps.google.com/?q=${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}` });
+    here = { lat: snap(p.coords.latitude), lng: snap(p.coords.longitude) };
     btn.disabled = false; btn.textContent = '📍 حُدّد موقعي';
+    done();
   }, () => { btn.disabled = false; say('تعذّر تحديد الموقع'); }, { enableHighAccuracy: true, timeout: 15000 });
 }
-document.addEventListener('click', (e) => { const g = e.target.closest('[data-geo]'); if (g) locate(g); });
+document.addEventListener('click', (e) => { const g = e.target.closest('[data-geo]'); if (g) locate(g, () => { const r = $('#ad [data-rad]'); if (r) r.hidden = false; }); });
 
 // ─────────────── البطاقات ───────────────
 
@@ -108,7 +116,7 @@ function details(a) {
   return out.join(' · ');
 }
 const adHtml = (a, mine = false) => `<div class="card" data-id="${a.id}"><span class="tag ${a.kind === 'want' ? 'want' : ''}">${KIND[a.kind]}</span>${mine && a.status !== 'live' ? ` <span class="tag want">${{ wait: 'ينتظر موافقة الإدارة', full: 'اكتمل', hidden: 'أُخفي بعد بلاغات' }[a.status]}</span>` : ''}
-  <p class="way">${esc(a.from)} ← ${esc(a.to)}</p><p><b>${esc(when(a))}</b></p><p class="mut">${esc(details(a))}</p>${a.note ? `<p>${esc(a.note)}</p>` : ''}
+  <p class="way">${esc(a.from)} ← ${esc(a.to)}</p><p><b>${esc(when(a))}</b></p>${!mine && a.dist != null ? `<p>📍 ${far(a.dist)}</p>` : ''}<p class="mut">${esc(details(a))}</p>${a.note ? `<p>${esc(a.note)}</p>` : ''}
   ${a.driver ? `<p class="mut">✔️ له بطاقة في الدليل: <a href="/?l=${Number(a.driver.card)}">${esc(a.driver.name)}</a></p>` : ''}
   <div class="acts">${mine
     ? `${a.status === 'live' && a.kind !== 'school' ? '<button class="b main sm" type="button" data-do="full">اكتمل</button>' : ''}${a.status === 'full' ? '<button class="b main sm" type="button" data-do="open">أعد نشره</button>' : ''}<button class="b sm" type="button" data-do="match">من يطابقه؟</button><button class="b bad sm" type="button" data-do="delete">حذف</button>`
@@ -129,11 +137,12 @@ function contact(a) {
 
 // ─────────────── اللوحة ───────────────
 
-let want = { kind: '', from: '', to: '', day: '', at: '', flex: '' };   // البحث
+let want = { kind: '', from: '', to: '', day: '', at: '', flex: '', near: 0 };   // البحث
 let card = '';   // رمز سائق: إعلاناته وحده
 
 function matches() {
-  const list = data.ads.filter((a) => (!card || (a.driver && a.driver.key === card)) && (!want.kind || a.kind === want.kind)
+  // «الأقرب إليّ»: ضمن دائرتي وضمن دائرة المعلن، من الأقرب
+  const list = data.ads.filter((a) => !want.near || (a.dist != null && a.dist <= want.near && a.dist <= (a.rad || 5000))).sort((a, b) => (want.near ? a.dist - b.dist : 0)).filter((a) => (!card || (a.driver && a.driver.key === card)) && (!want.kind || a.kind === want.kind)
     && (!want.from || a.from === want.from) && (!want.to || a.to === want.to)
     && (!want.day || (a.daily ? a.day <= want.day && want.day <= a.until : a.day === want.day)));
   if (!want.at) return { list };
@@ -143,8 +152,8 @@ function matches() {
 }
 function drawList() {
   const n = $('#list'); if (!n) return;
-  const { list, far } = matches();
-  n.innerHTML = `${far ? '<p class="note">لا إعلان في وقتك تماماً. هذه أقرب المواعيد.</p>' : ''}${list.slice(0, 100).map((a) => adHtml(a)).join('') || '<div class="card"><p class="mut">لا إعلانات مطابقة الآن. أعلن مشوارك ليصلك من يناسبه.</p></div>'}`;
+  const { list, far: other } = matches();
+  n.innerHTML = `${other ? '<p class="note">لا إعلان في وقتك تماماً. هذه أقرب المواعيد.</p>' : ''}${list.slice(0, 100).map((a) => adHtml(a)).join('') || '<div class="card"><p class="mut">لا إعلانات مطابقة الآن. أعلن مشوارك ليصلك من يناسبه.</p></div>'}`;
 }
 const flexOptions = (out, sel) => flexOf(out).map((v) => `<option value="${v}"${Number(sel) === v ? ' selected' : ''}>± ${FLEX[v]}</option>`).join('');
 const chips = (name, list, sel) => `<div class="chips">${list.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}"${v === sel ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
@@ -165,8 +174,9 @@ function drawMine() {
 
 async function home() {
   if (!data) box.innerHTML = '<p class="mut">جارٍ التحميل…</p>';
-  const r = await call('rf_view');
+  const r = await call('rf_view', here ? { p_lat: here.lat, p_lng: here.lng } : {});
   if (!r.ok) { failBox('رفيق الدرب أو السفر', errText(r.error), home); return; }
+  if (!here) want.near = 0;
   data = r;
   const sel = (k, label) => `<label>${label}<select name="${k}">${places(want[k], 'الكل')}</select></label>`;
   box.innerHTML = `${head('رفيق الدرب أو السفر', false)}
@@ -174,14 +184,20 @@ async function home() {
     ${Object.keys(store.get(DRV) || {}).length ? '<a class="b full" style="margin-bottom:12px" href="#new=school">🎒 أعلن توصيل مدارس</a>' : ''}
     <div id="mine"></div>
     <form class="card" id="find"><h2>🔎 تصفية الإعلانات</h2>${chips('kind', [['', 'الكل'], ['offer', 'سيارات'], ['want', 'ركاب'], ['school', 'مدارس']], want.kind)}
+      <div class="two" style="margin-bottom:12px"><button class="b" type="button" id="near-btn" aria-pressed="${!!want.near}">📍 الأقرب إليّ</button>
+        <select name="near" style="margin:0" aria-label="الدائرة">${radOptions(want.near || 2000)}</select></div>
+      ${want.near ? `<p class="mut" style="margin-bottom:10px">من ${RADII[want.near]} حولك. <button class="b sm" type="button" id="nonear">إلغاء</button></p>` : ''}
       <div class="two">${sel('from', 'من')}${sel('to', 'إلى')}</div>
       <div class="two"><label>اليوم<select name="day">${dayOptions(want.day, 'كل الأيام')}</select></label><label>الساعة<input type="time" name="at" value="${want.at}"></label></div>
       <label data-flex${want.at ? '' : ' hidden'}>التقريب<select name="flex">${flexOptions(outer(want.from, want.to), want.flex)}</select></label></form>
     <div id="list"></div>`;
   const f = $('#find');
   f.onsubmit = (e) => e.preventDefault();
+  $('#near-btn', f).onclick = (e) => locate(e.target, () => { want.near = Number(f.elements.near.value); home(); });
+  if (want.near) $('#nonear', f).onclick = () => { want.near = 0; home(); };
   f.oninput = (e) => {
-    want = Object.fromEntries(['kind', 'from', 'to', 'day', 'at', 'flex'].map((k) => [k, f.elements[k].value]));
+    if (e.target.name === 'near') { if (want.near) { want.near = Number(e.target.value); home(); } return; }
+    want = { near: want.near, ...Object.fromEntries(['kind', 'from', 'to', 'day', 'at', 'flex'].map((k) => [k, f.elements[k].value])) };
     if (['from', 'to'].includes(e.target.name)) { f.flex.innerHTML = flexOptions(outer(want.from, want.to), want.flex); want.flex = f.flex.value; }
     $('[data-flex]', f).hidden = !want.at;
     drawList();
@@ -196,7 +212,7 @@ async function act(btn) {
   if (!a) return;
   if (what === 'wa') contact(a);
   else if (what === 'report') ask('إبلاغ عن الإعلان', 'أبلغ إن كان الإعلان مزعجاً أو ليس لصاحب الرقم.', 'أبلغ', async () => { const r = await call('rf_report', { p_id: id }); say(r.ok ? 'وصل بلاغك' : errText(r.error)); });
-  else if (what === 'match') { want = { kind: a.kind === 'offer' ? 'want' : 'offer', from: a.from, to: a.to, day: a.daily ? '' : a.day, at: a.flex === 1440 ? '' : toClock(a.at), flex: String(a.flex) }; home(); }
+  else if (what === 'match') { want = { kind: a.kind === 'offer' ? 'want' : 'offer', from: a.from, to: a.to, day: a.daily ? '' : a.day, at: a.flex === 1440 ? '' : toClock(a.at), flex: String(a.flex), near: 0 }; home(); }
   else {
     const go = async () => { btn.disabled = true; const r = await call('rf_done', { p_token: a.token, p_act: what }); if (!r.ok && r.error !== 'not_found') { btn.disabled = false; say(errText(r.error)); return; } await home(); };
     if (what === 'delete') ask('حذف الإعلان', `من ${esc(a.from)} إلى ${esc(a.to)}`, 'احذف', go); else await go();
@@ -215,12 +231,14 @@ async function form(kind) {
   const m = me(); const school = kind === 'school';
   const drivers = Object.entries(store.get(DRV) || {});
   if (school && !drivers.length) { location.hash = ''; return; }
+  here = null;   // الإعلان يأخذ موقعاً حُدّد فيه وحده
   box.innerHTML = `${head(KIND[kind])}<form class="card" id="ad">
     ${school ? '<p class="note">لا تكتب اسم طفل ولا عمره ولا عنوان بيت. ولي الأمر يراسلك على واتساب. يظهر الإعلان بعد موافقة الإدارة.</p>' : ''}
     <label>من<select name="from" required>${places(want.from)}</select></label>
     <label>إلى<select name="to" required>${places(want.to)}</select></label>
     <label>عنوانك الدقيق (لا يُنشر)<input name="addr" maxlength="120" value="${esc(m.addr || '')}"></label>
     <div class="acts" style="margin:-4px 0 12px">${geoHtml()}</div>
+    <label data-rad hidden>أقبل من هو<select name="rad">${radOptions(1000)}</select></label>
     ${school ? '<label>ساعة الذهاب<input type="time" name="at" required></label>' : `<div class="two"><label>اليوم<select name="day">${dayOptions(data.today)}</select></label><label>من الساعة<input type="time" name="at" required></label></div>
     <label>التقريب<select name="flex">${flexOptions(false)}</select></label>
     <label class="opt"><input type="checkbox" name="daily">يتكرر كل يوم (لمدة شهر)</label>
@@ -245,7 +263,7 @@ async function form(kind) {
     const fare = school ? '' : toLatinDigits(f.fare.value).replace(/[.,،٬\s]/g, '');
     if (fare && !/^\d{1,9}$/.test(fare)) { err.textContent = 'اكتب الأجرة أرقاماً فقط.'; return; }
     keepMe({ phone, addr: f.addr.value.trim(), ...(school ? {} : { gender: f.elements.gender.value }) });
-    const p = { kind, from: f.from.value, to: f.to.value, at: mins(f.elements.at.value), note: f.note.value, phone, adult: true,
+    const p = { kind, from: f.from.value, to: f.to.value, at: mins(f.elements.at.value), note: f.note.value, phone, adult: true, ...(here ? { ...here, rad: Number(f.rad.value) } : {}),
       ...(school ? { flex: 30 } : { day: f.day.value, flex: Number(f.flex.value), daily: f.daily.checked, seats: Number(f.seats.value) || 1, fare, bags: f.bags.checked, gender: f.elements.gender.value, age: f.age.value, only: f.only.value }) };
     b.disabled = true;
     const r = await call('rf_post', { p, p_driver: drivers.length ? drivers[0][1] : null });
@@ -254,8 +272,9 @@ async function form(kind) {
     store.set(ADS, { ...(store.get(ADS) || {}), [r.id]: r.token });
     say(r.status === 'wait' ? 'أُرسل، وينتظر موافقة الإدارة' : 'نُشر إعلانك');
     // بعد النشر: من يطابقه
-    want = school ? { kind: 'school', from: p.from, to: p.to, day: '', at: '', flex: '' }
-      : { kind: kind === 'offer' ? 'want' : 'offer', from: p.from, to: p.to, day: p.daily ? '' : p.day, at: p.flex === 1440 ? '' : f.elements.at.value, flex: String(p.flex) };
+    want = school ? { kind: 'school', from: p.from, to: p.to, day: '', at: '', flex: '', near: 0 }
+      // بموقع: الجار من حي مجاور يطابق أيضاً
+      : { kind: kind === 'offer' ? 'want' : 'offer', from: here ? '' : p.from, to: p.to, near: here ? p.rad : 0, day: p.daily ? '' : p.day, at: p.flex === 1440 ? '' : f.elements.at.value, flex: String(p.flex) };
     location.hash = '';
   };
 }

@@ -52,6 +52,13 @@ begin
   perform tt.ok(sid < 0 and public.darb_admin('decide', jsonb_build_object('id', sid, 'card', l1, 'ok', true))->>'ok' = 'true', 'الموافقة على إعلان المدرسة');
   perform tt.ok(exists (select 1 from jsonb_array_elements(public.rf_view()->'ads') x where x->>'kind' = 'school' and x->'driver'->>'name' = 'تكسي تجربة'), 'يظهر باسم البطاقة');
 
+  delete from private.rate_hits;
+  r := public.rf_post(base || '{"phone":"0944222222","lat":35.13181,"lng":36.75781,"rad":1000}');
+  perform tt.ok((select lat <> 35.13181 and abs(lat - 35.13181) < 0.002 and rad = 1000 from darb.ads where id = (r->>'id')::bigint), 'الموقع يُحفظ مقرّباً');
+  perform tt.ok((select (x->>'dist')::int < 400 and not x ? 'lat' from jsonb_array_elements(public.rf_view(35.1318, 36.7578)->'ads') x where x->>'id' = r->>'id'), 'المسافة وحدها');
+  perform tt.ok((select (x->>'dist')::int > 5000 from jsonb_array_elements(public.rf_view(35.2, 36.7578)->'ads') x where x->>'id' = r->>'id'), 'بعيد');
+  perform tt.err(public.rf_post(base || '{"phone":"0944333333","lat":35.13,"lng":36.75,"rad":9000}'), 'bad', 'دائرة غير معروفة');
+
   select id into id1 from darb.ads where phone = '0944111111' limit 1;
   insert into darb.reports values (id1, 'a'), (id1, 'b');
   r := public.rf_report(id1);
