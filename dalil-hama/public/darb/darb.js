@@ -1,4 +1,4 @@
-// «رفيق الدرب أو السفر» (migration 0088): برنامج مستقل، قواعد فصله في docs/PROGRAMS.md.
+// «رفيق الدرب/السفر» (migration 0088): برنامج مستقل، قواعد فصله في docs/PROGRAMS.md.
 //   /darb/            اللوحة: بحث وإعلان، وإعلانات هذا الجهاز
 //   /darb/#رمز        مشاوير سائق من بطاقته
 //   /darb/#n=رقم      «سجّل سائقاً» من بطاقة: لا شيء قبل موافقة الإدارة
@@ -175,11 +175,11 @@ function drawMine() {
 async function home() {
   if (!data) box.innerHTML = '<p class="mut">جارٍ التحميل…</p>';
   const r = await call('rf_view', here ? { p_lat: here.lat, p_lng: here.lng } : {});
-  if (!r.ok) { failBox('رفيق الدرب أو السفر', errText(r.error), home); return; }
+  if (!r.ok) { failBox('رفيق الدرب/السفر', errText(r.error), home); return; }
   if (!here) want.near = 0;
   data = r;
   const sel = (k, label) => `<label>${label}<select name="${k}">${places(want[k], 'الكل')}</select></label>`;
-  box.innerHTML = `${head('رفيق الدرب أو السفر', false)}
+  box.innerHTML = `${head('رفيق الدرب/السفر', false)}
     <div class="two" style="margin-bottom:12px"><a class="b main" href="#new=offer">🚗 معي سيارة</a><a class="b main" href="#new=want">🙋 أبحث عن سيارة</a></div>
     ${Object.keys(store.get(DRV) || {}).length ? '<a class="b full" style="margin-bottom:12px" href="#new=school">🎒 أعلن توصيل مدارس</a>' : ''}
     <div id="mine"></div>
@@ -227,7 +227,7 @@ box.addEventListener('click', (e) => {
 // ─────────────── الإعلان ───────────────
 
 async function form(kind) {
-  if (!data) { const r = await call('rf_view'); if (!r.ok) { failBox('رفيق الدرب أو السفر', errText(r.error), () => form(kind)); return; } data = r; }
+  if (!data) { const r = await call('rf_view'); if (!r.ok) { failBox('رفيق الدرب/السفر', errText(r.error), () => form(kind)); return; } data = r; }
   const m = me(); const school = kind === 'school';
   const drivers = Object.entries(store.get(DRV) || {});
   if (school && !drivers.length) { location.hash = ''; return; }
@@ -287,7 +287,7 @@ const saveDriver = (r, tok) => {
 };
 function driverBox(r, tok) {
   const t = { live: ['أنت سائق مسجّل', 'إعلاناتك من هذا الجهاز تظهر باسم بطاقتك.'], sent: ['وصل طلبك', 'تظهر بطاقتك مع إعلاناتك بعد موافقة الإدارة.'], refused: ['لم تتم الموافقة', 'راسل إدارة الدليل.'] }[r.status];
-  box.innerHTML = `${head('رفيق الدرب أو السفر')}<div class="card"><h2>${t[0]}</h2><p><b>${esc(r.name)}</b> <bdi dir="ltr">${esc(formatPhone(r.phone))}</bdi></p><p class="mut">${t[1]}</p>
+  box.innerHTML = `${head('رفيق الدرب/السفر')}<div class="card"><h2>${t[0]}</h2><p><b>${esc(r.name)}</b> <bdi dir="ltr">${esc(formatPhone(r.phone))}</bdi></p><p class="mut">${t[1]}</p>
     <div class="acts"><a class="b main" href="#new=offer">أعلن مشواراً</a>${r.status === 'live' ? '<a class="b" href="#new=school">توصيل مدارس</a>' : ''}<button class="b sm" type="button" id="cp">رابطي لجهاز آخر</button></div></div>`;
   $('#cp').onclick = async () => {
     const u = `${location.origin}/darb/#a=${tok}`;
@@ -296,7 +296,7 @@ function driverBox(r, tok) {
 }
 async function openDriver(tok) {
   const r = await call('rf_me', { p_token: tok });
-  if (!r.ok) { failBox('رفيق الدرب أو السفر', errText(r.error), () => openDriver(tok)); return; }
+  if (!r.ok) { failBox('رفيق الدرب/السفر', errText(r.error), () => openDriver(tok)); return; }
   saveDriver(r, tok); driverBox(r, tok);
 }
 async function enter(args, fn) {
@@ -306,8 +306,8 @@ async function enter(args, fn) {
     if (mine) { const r = await call('rf_me', { p_token: mine }); if (r.ok && r.status !== 'refused') { driverBox(r, mine); return; } }
   }
   const r = await call(fn, { ...args, p_go: false });
-  if (!r.ok) { failBox('رفيق الدرب أو السفر', errText(r.error), ['rate', 'off'].includes(r.error) || !r.error ? () => enter(args, fn) : null); return; }
-  box.innerHTML = `${head('رفيق الدرب أو السفر')}<form class="card"><h2>${r.mode === 'take' ? 'التسجيل على جهاز آخر' : 'سجّل سائقاً'}</h2>
+  if (!r.ok) { failBox('رفيق الدرب/السفر', errText(r.error), ['rate', 'off'].includes(r.error) || !r.error ? () => enter(args, fn) : null); return; }
+  box.innerHTML = `${head('رفيق الدرب/السفر')}<form class="card"><h2>${r.mode === 'take' ? 'التسجيل على جهاز آخر' : 'سجّل سائقاً'}</h2>
     <p style="margin:6px 0 12px">لبطاقة «${esc(r.name)}»${r.mode === 'take' ? ': فتحه هنا يغلقه هناك.' : ': تنشر مشاويرك باسمها، ويتصل بك الركاب مباشرة.'}</p>
     ${r.mode === 'take' ? '' : `<label>جوال واتساب<input name="phone" type="tel" dir="ltr" maxlength="20" autocomplete="tel" value="${esc(r.phone || '')}"></label>`}
     <p class="err" role="alert"></p><button class="b main full">${r.mode === 'take' ? 'افتحه هنا' : fn === 'rf_ask' ? 'أرسل الطلب' : 'سجّلني'}</button></form>`;

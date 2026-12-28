@@ -105,7 +105,9 @@ const state = {
 const P = loadPrograms('site', {
   I, settings: () => state.settings, items: () => state.items, item: (id) => state.byId.get(id), geo: () => state.geo || null,
   hasApp: (it) => !!appLabel(it), trade: (it) => trade(it), showSheet: (...a) => showSheet(...a), closeSheet: () => closeSheet(),
-}, () => { P.hook('data'); if (state.loaded) { state.viewKey = ''; sync(); refreshItem(); } });
+}, () => { P.hook('data'); progHome(); if (state.loaded) { state.viewKey = ''; sync(); refreshItem(); } });
+// أزرار البرامج تحت البحث مباشرة
+function progHome() { const n = document.getElementById('prog-home'); if (n) n.innerHTML = P.hook('home').join(''); }
 const progSheet = (v) => Object.assign({}, ...P.hook('sheets'))[v];
 
 // المدير المسجّل دخوله (من هذا المتصفح) يرى أزرار تعديل سريعة تفتح لوحة الإدارة مباشرة؛ الزائر العادي لا يرى شيئاً
@@ -127,6 +129,7 @@ function applyData(data) {
   state.items = data.items;
   state.byId = new Map(data.items.map((it) => [it.i, it]));
   P.hook('data');
+  progHome();
   state.ruralNames = new Set(state.areas.filter((a) => a.r).map((a) => a.n));
   state.counts = new Map();
   state.areaCounts = new Map();
@@ -675,7 +678,6 @@ function renderHome() {
   if (emergency.length) h += sosHtml(emergency);
   h += dutyHtml();
   h += nearHtml();
-  h += P.hook('home').join('');   // أزرار البرامج تحت «الأقرب إليك»
   h += specHomeHtml();
   if (state.hasRural) h += ruralCard();
   if (recent.length) h += `<section class="section">${sectionHead('شاهدتها مؤخراً')}<div class="rail">${recent.map((it) => card(it)).join('')}</div></section>`;

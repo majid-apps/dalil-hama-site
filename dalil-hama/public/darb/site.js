@@ -1,9 +1,9 @@
-// زر «رفيق الدرب أو السفر» في الرئيسية تحت «الأقرب إليك الآن» (طلب مجيد 28/12). أزرار البطاقة من settings.prog_darb كبقية البرامج.
+// زر «🚗 رفيق الدرب/السفر» في الرئيسية تحت البحث مباشرة (طلب مجيد 28/12). أزرار البطاقة من settings.prog_darb كبقية البرامج.
 export function mount(kit) {
   return {
     home: () => {
       const p = (kit.settings() || {}).prog_darb;
-      return p && p.on === true ? '<section class="section" style="margin-top:12px"><a class="btn btn-primary btn-block btn-lg" href="/darb/">🚗 رفيق الدرب أو السفر</a></section>' : '';
+      return p && p.on === true ? '<a class="btn btn-gold" style="flex:1;min-width:0;padding-inline:6px;font-size:14px;line-height:1.5" href="/darb/">🚗 رفيق الدرب/السفر</a>' : '';
     },
   };
 }

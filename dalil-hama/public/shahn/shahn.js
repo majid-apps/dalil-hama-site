@@ -1,0 +1,333 @@
+// «شحنلي/صندوقي فاضي» (migration 0091): برنامج مستقل، قواعد فصله في docs/PROGRAMS.md.
+//   /shahn/  اللوحة، و#رمز إعلانات سيارة من بطاقتها، و#n= و#c= و#a= تسجيل صاحب السيارة كما في بقية البرامج.
+// العنوان الدقيق والموقع لا يصلان إلى الخادم: على الجهاز وفي رسالة واتساب فقط. لا يستورد من الدليل إلا core.js.
+import { rpc, esc, toLatinDigits, fmtNum, store, telHref, isMobile, normalizePhone, waHref, formatPhone } from '/assets/js/core.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const box = $('#box');
+const dlg = $('#dlg');
+const ADS = 'dh:shahn-ads';       // {رقم الإعلان: رمزه} على جهاز صاحبه
+const DRV = 'dh:shahn';           // {رقم البطاقة: رمز السائق}
+const CARDS = 'dh:shahn-cards';   // أرقام بطاقاته: يظهر له فيها زر «إعلاناتي» في الدليل
+const ME = 'dh:shahn-me';         // رقمه وعنوانه وموقعه
+const ERR = {
+  rate: 'محاولات كثيرة خلال وقت قصير. حاول لاحقاً.',
+  off: 'شحنلي متوقف حالياً.',
+  mobile: 'اكتب رقم جوال صحيحاً يبدأ بـ09.',
+  place: 'اختر «من» و«إلى» من القائمة.',
+  adult: 'لا يُنشر إعلان لمن هم دون 18.',
+  banned: 'هذا الرقم موقوف عن الإعلان. راسل إدارة الدليل.',
+  day: 'اختر يوماً من اليوم إلى شهرين.',
+  past: 'هذه الساعة مضت اليوم. اختر ساعة لاحقة أو يوماً آخر.',
+  many: 'لهذا الرقم إعلانات قائمة كثيرة. احذف واحداً أولاً.',
+  closed: 'اللوحة ممتلئة الآن. حاول لاحقاً.',
+  bad: 'تحقق من المعلومات المكتوبة.',
+  not_found: 'لم يعد موجوداً.',
+  gone: 'لا يمكن التسجيل من هذه البطاقة.',
+  has_desk: 'لهذه البطاقة سائق مسجّل. إن كنت صاحبها فاطلب من إدارة الدليل رابطك الخاص.',
+  owner: 'هذا الرابط لم يعد يعمل. اطلب من إدارة الدليل رابطاً جديداً.',
+  expired: 'انتهت مدة هذا الرابط. اطلب من إدارة الدليل رابطاً جديداً.',
+};
+const errText = (e) => ERR[e] || 'تعذّر الاتصال. تحقق من الإنترنت وحاول مجدداً.';
+const call = (fn, args = {}) => rpc(fn, args).catch(() => ({ ok: false }));
+
+const OUT = ['دمشق', 'ريف دمشق', 'حلب', 'حمص', 'اللاذقية', 'طرطوس', 'إدلب', 'درعا', 'السويداء', 'القنيطرة', 'دير الزور', 'الرقة', 'الحسكة'];
+const CITY = 'حماة المدينة';
+const DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const FLEX = { 15: '15 دقيقة', 30: 'نصف ساعة', 60: 'ساعة', 180: '3 ساعات', 360: '6 ساعات', 1440: 'أي وقت في اليوم' };
+const KIND = { load: 'عندي بضاعة', truck: 'صندوقي فاضي' };
+const CAR = { suzuki: 'سوزوكي', pickup: 'بيك أب', truck: 'شاحنة', big: 'براد أو قاطرة' };
+
+let data = null;   // {today, areas, ads}
+const me = () => store.get(ME) || {};
+const keepMe = (x) => store.set(ME, { ...me(), ...x });
+const outer = (a, b) => OUT.includes(a) || OUT.includes(b);
+const flexOf = (out) => (out ? [60, 180, 360, 1440] : [15, 30, 60]);
+
+const utc = (d) => new Date(`${d}T00:00:00Z`);
+const dayName = (d) => { const n = Math.round((utc(d) - utc(data.today)) / 864e5); const [, m, x] = d.split('-'); return n === 0 ? 'اليوم' : n === 1 ? 'غداً' : `${DAYS[utc(d).getUTCDay()]} ${Number(x)}/${Number(m)}`; };
+/** قائمة أيام بدل خانة التاريخ: خانة المتصفح تعرض العربية مقلوبة على بعض الجوالات */
+const dayOptions = (sel, any = '') => `${any ? `<option value="">${any}</option>` : ''}${Array.from({ length: 61 }, (_, i) => {
+  const d = new Date(utc(data.today).getTime() + i * 864e5).toISOString().slice(0, 10); const [, m, x] = d.split('-');
+  const name = i < 2 ? `${dayName(d)} ${Number(x)}/${Number(m)}` : dayName(d);
+  return `<option value="${d}"${d === sel ? ' selected' : ''}>${name}</option>`;
+}).join('')}`;
+const time = (m) => `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).padStart(2, '0')} ${m < 720 ? 'صباحاً' : m < 780 ? 'ظهراً' : 'مساءً'}`;
+const mins = (v) => { const [h, m] = v.split(':').map(Number); return h * 60 + m; };
+
+let sayT;
+function say(t) { const n = $('#say'); n.textContent = t; n.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => n.classList.remove('on'), 2800); }
+function open(title, html, onSubmit) {
+  if (dlg.open) dlg.close();
+  dlg.innerHTML = `<form><h2 style="margin-bottom:12px">${title}</h2>${html}</form>`;
+  dlg.onclick = (e) => { if (e.target.closest('[data-x]')) dlg.close(); };
+  $('form', dlg).onsubmit = async (e) => { e.preventDefault(); await onSubmit(e.target); };
+  dlg.showModal();
+}
+const ask = (title, text, ok, fn) => open(title, `<p>${text}</p><div class="acts"><button class="b bad">${ok}</button><button class="b" type="button" data-x>رجوع</button></div>`, async () => { dlg.close(); await fn(); });
+const head = (title, back = true) => `<div class="head"><h1>${title}</h1><a class="b sm" href="${back ? '#' : '/'}"${back ? ' data-home' : ''}>${back ? 'رجوع' : 'دليل حماة'}</a></div>`;
+const failBox = (title, text, again) => {
+  box.innerHTML = `${head(title, false)}<div class="card"><p class="mut">${esc(text)}</p>${again ? '<div class="acts"><button class="b main" type="button" id="again">إعادة المحاولة</button></div>' : ''}</div>`;
+  if (again) $('#again').onclick = again;
+};
+
+// ─────────────── الأماكن والموقع ───────────────
+
+function places(sel, any = '') {
+  const opt = (n) => `<option${n === sel ? ' selected' : ''}>${esc(n)}</option>`;
+  const group = (label, list) => (list.length ? `<optgroup label="${label}">${list.map(opt).join('')}</optgroup>` : '');
+  return `<option value="">${any || 'اختر…'}</option>${opt(CITY)}${group('أحياء حماة', data.areas.filter((a) => !a.r).map((a) => a.n))}${group('الريف', data.areas.filter((a) => a.r).map((a) => a.n))}${group('المحافظات', OUT)}`;
+}
+const RADII = { 500: '500 م', 1000: '1 كم', 2000: '2 كم', 5000: '5 كم' };
+const radOptions = (sel) => Object.entries(RADII).map(([v, t]) => `<option value="${v}"${Number(v) === Number(sel) ? ' selected' : ''}>ضمن ${t}</option>`).join('');
+const far = (m) => (m < 100 ? 'قريب جداً' : m < 1000 ? `يبعد ${fmtNum(m)} م` : `يبعد ${fmtNum(Math.round(m / 100) / 10)} كم`);
+// موقع هذه الزيارة وحدها، مقرّباً (نحو 300 م): ما يُرسل إلى الخادم. الدقيق يبقى في me.geo لرسالة واتساب
+let here = null;
+const snap = (x) => Math.round(Math.round(x / 0.003) * 3) / 1000;
+/** «موقعي»: رابط خرائط يبقى على الجهاز ويُرسل في رسالة واتساب وحدها */
+const geoHtml = () => `<button class="b sm" type="button" data-geo>📍 ${me().geo ? 'حُدّد موقعي (تحديث)' : 'موقعي'}</button>`;
+function locate(btn, done = () => {}) {
+  if (!navigator.geolocation) { say('المتصفح لا يدعم تحديد الموقع'); return; }
+  btn.disabled = true;
+  navigator.geolocation.getCurrentPosition((p) => {
+    keepMe({ geo: `https://maps.google.com/?q=${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}` });
+    here = { lat: snap(p.coords.latitude), lng: snap(p.coords.longitude) };
+    btn.disabled = false; btn.textContent = '📍 حُدّد موقعي';
+    done();
+  }, () => { btn.disabled = false; say('تعذّر تحديد الموقع'); }, { enableHighAccuracy: true, timeout: 15000 });
+}
+document.addEventListener('click', (e) => { const g = e.target.closest('[data-geo]'); if (g) locate(g, () => { const r = $('#ad [data-rad]'); if (r) r.hidden = false; }); });
+
+// ─────────────── البطاقات ───────────────
+
+const when = (a) => `${a.daily ? `كل يوم حتى ${dayName(a.until)}` : dayName(a.day)}، ${a.flex === 1440 ? 'أي وقت' : `${time(a.at)} ± ${FLEX[a.flex]}`}`;
+function details(a) {
+  const out = [];
+  if (a.goods) out.push(a.goods);
+  if (a.kg) out.push(a.kind === 'truck' ? `يحمل حتى ${fmtNum(a.kg)} كغ` : `الوزن ${fmtNum(a.kg)} كغ`);
+  if (a.vehicle) out.push(CAR[a.vehicle]);
+  if (a.fragile) out.push('قابلة للكسر');
+  if (a.helpers) out.push(a.kind === 'truck' ? 'معه عتالة' : 'تحتاج عتالة');
+  out.push(a.fare ? `الأجرة ${fmtNum(a.fare)} ل.س` : 'الأجرة بالاتفاق');
+  return out.join(' · ');
+}
+const adHtml = (a, mine = false) => `<div class="card" data-id="${a.id}"><span class="tag ${a.kind === 'load' ? 'want' : ''}">${KIND[a.kind]}</span>${mine && a.status !== 'live' ? ` <span class="tag want">${{ full: 'تم', hidden: 'أُخفي بعد بلاغات' }[a.status]}</span>` : ''}
+  <p class="way">${esc(a.from)} ← ${esc(a.to)}</p><p><b>${esc(when(a))}</b></p>${!mine && a.dist != null ? `<p>📍 ${far(a.dist)}</p>` : ''}<p class="mut">${esc(details(a))}</p>${a.note ? `<p>${esc(a.note)}</p>` : ''}
+  ${a.driver ? `<p class="mut">✔️ له بطاقة في الدليل: <a href="/?l=${Number(a.driver.card)}">${esc(a.driver.name)}</a></p>` : ''}
+  <div class="acts">${mine
+    ? `${a.status === 'live' ? '<button class="b main sm" type="button" data-do="full">تم الاتفاق</button>' : ''}${a.status === 'full' ? '<button class="b main sm" type="button" data-do="open">أعد نشره</button>' : ''}<button class="b sm" type="button" data-do="match">من يطابقه؟</button><button class="b bad sm" type="button" data-do="delete">حذف</button>`
+    : `<button class="b wa" type="button" data-do="wa">واتساب</button><a class="b" href="${telHref(a.phone)}">اتصال</a><button class="b sm" type="button" data-do="report">إبلاغ</button>`}</div></div>`;
+
+function contact(a) {
+  const m = me();
+  open('رسالة واتساب', `<label>عنوانك الدقيق (اختياري، يصله وحده)<input name="addr" maxlength="120" value="${esc(m.addr || '')}" placeholder="الشارع، جانب…"></label>
+    <div class="acts" style="margin:0 0 12px">${geoHtml()}${m.geo ? '<label class="opt"><input type="checkbox" name="geo" checked>أرفق موقعي</label>' : ''}</div>
+    <div class="acts"><button class="b wa">أرسل</button><button class="b" type="button" data-x>رجوع</button></div>`, (f) => {
+    const addr = f.addr.value.trim(); keepMe({ addr });
+    const geo = (!f.geo || f.geo.checked) && me().geo;
+    const text = [`السلام عليكم، رأيت إعلانك في «شحنلي» بدليل حماة:`, `${KIND[a.kind]}: من ${a.from} إلى ${a.to}`, when(a), details(a), addr ? `عنواني: ${addr}` : '', geo ? `موقعي: ${geo}` : ''].filter(Boolean).join('\n');
+    dlg.close();
+    location.href = waHref(a.phone, toLatinDigits(text));
+  });
+}
+
+// ─────────────── اللوحة ───────────────
+
+let want = { kind: '', from: '', to: '', day: '', at: '', flex: '', near: 0 };   // البحث
+let card = '';   // رمز سائق: إعلاناته وحده
+
+function matches() {
+  // «الأقرب إليّ»: ضمن دائرتي وضمن دائرة المعلن، من الأقرب
+  const list = data.ads.filter((a) => !want.near || (a.dist != null && a.dist <= want.near && a.dist <= (a.rad || 5000))).sort((a, b) => (want.near ? a.dist - b.dist : 0)).filter((a) => (!card || (a.driver && a.driver.key === card)) && (!want.kind || a.kind === want.kind)
+    && (!want.from || a.from === want.from) && (!want.to || a.to === want.to)
+    && (!want.day || (a.daily ? a.day <= want.day && want.day <= a.until : a.day === want.day)));
+  if (!want.at) return { list };
+  const t = mins(want.at); const w = Number(want.flex) || (outer(want.from, want.to) ? 180 : 30);
+  const near = list.filter((a) => a.flex === 1440 || Math.abs(a.at - t) <= Math.max(w, a.flex));
+  return near.length || !list.length ? { list: near } : { list: [...list].sort((a, b) => Math.abs(a.at - t) - Math.abs(b.at - t)).slice(0, 10), far: true };
+}
+function drawList() {
+  const n = $('#list'); if (!n) return;
+  const { list, far: other } = matches();
+  n.innerHTML = `${other ? '<p class="note">لا إعلان في وقتك تماماً. هذه أقرب المواعيد.</p>' : ''}${list.slice(0, 100).map((a) => adHtml(a)).join('') || '<div class="card"><p class="mut">لا إعلانات مطابقة الآن. أعلن ليصلك من يناسبك.</p></div>'}`;
+}
+const flexOptions = (out, sel) => flexOf(out).map((v) => `<option value="${v}"${Number(sel) === v ? ' selected' : ''}>± ${FLEX[v]}</option>`).join('');
+const chips = (name, list, sel) => `<div class="chips">${list.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}"${v === sel ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+
+let mineAds = [];
+async function loadMine() {
+  const toks = Object.values(store.get(ADS) || {});
+  if (!toks.length) { mineAds = []; return; }
+  const r = await call('sn_mine', { p_tokens: toks.slice(-20) });
+  if (!r.ok) return;
+  mineAds = r.ads;
+  store.set(ADS, Object.fromEntries(r.ads.map((a) => [a.id, a.token])));
+}
+function drawMine() {
+  const n = $('#mine'); if (!n) return;
+  n.innerHTML = mineAds.length && !card ? `<details class="card"><summary>إعلاناتي (${fmtNum(mineAds.length)})</summary>${mineAds.map((a) => adHtml(a, true)).join('')}</details>` : '';
+}
+
+async function home() {
+  if (!data) box.innerHTML = '<p class="mut">جارٍ التحميل…</p>';
+  const r = await call('sn_view', here ? { p_lat: here.lat, p_lng: here.lng } : {});
+  if (!r.ok) { failBox('شحنلي/صندوقي فاضي', errText(r.error), home); return; }
+  if (!here) want.near = 0;
+  data = r;
+  const sel = (k, label) => `<label>${label}<select name="${k}">${places(want[k], 'الكل')}</select></label>`;
+  box.innerHTML = `${head('شحنلي/صندوقي فاضي', false)}
+    <div class="two" style="margin-bottom:12px"><a class="b main" href="#new=load">📦 عندي بضاعة</a><a class="b main" href="#new=truck">🚚 صندوقي فاضي</a></div>
+    <div id="mine"></div>
+    <form class="card" id="find"><h2>🔎 تصفية الإعلانات</h2>${chips('kind', [['', 'الكل'], ['truck', 'سيارات فاضية'], ['load', 'بضاعة']], want.kind)}
+      <div class="two" style="margin-bottom:12px"><button class="b" type="button" id="near-btn" aria-pressed="${!!want.near}">📍 الأقرب إليّ</button>
+        <select name="near" style="margin:0" aria-label="الدائرة">${radOptions(want.near || 2000)}</select></div>
+      ${want.near ? `<p class="mut" style="margin-bottom:10px">من ${RADII[want.near]} حولك. <button class="b sm" type="button" id="nonear">إلغاء</button></p>` : ''}
+      <div class="two">${sel('from', 'من')}${sel('to', 'إلى')}</div>
+      <div class="two"><label>اليوم<select name="day">${dayOptions(want.day, 'كل الأيام')}</select></label><label>الساعة<input type="time" name="at" value="${want.at}"></label></div>
+      <label data-flex${want.at ? '' : ' hidden'}>التقريب<select name="flex">${flexOptions(outer(want.from, want.to), want.flex)}</select></label></form>
+    <div id="list"></div>`;
+  const f = $('#find');
+  f.onsubmit = (e) => e.preventDefault();
+  $('#near-btn', f).onclick = (e) => locate(e.target, () => { want.near = Number(f.elements.near.value); home(); });
+  if (want.near) $('#nonear', f).onclick = () => { want.near = 0; home(); };
+  f.oninput = (e) => {
+    if (e.target.name === 'near') { if (want.near) { want.near = Number(e.target.value); home(); } return; }
+    want = { near: want.near, ...Object.fromEntries(['kind', 'from', 'to', 'day', 'at', 'flex'].map((k) => [k, f.elements[k].value])) };
+    if (['from', 'to'].includes(e.target.name)) { f.flex.innerHTML = flexOptions(outer(want.from, want.to), want.flex); want.flex = f.flex.value; }
+    $('[data-flex]', f).hidden = !want.at;
+    drawList();
+  };
+  drawList(); drawMine();
+  await loadMine(); drawMine();
+}
+
+async function act(btn) {
+  const id = Number(btn.closest('[data-id]').dataset.id); const what = btn.dataset.do;
+  const a = [...mineAds, ...data.ads].find((x) => x.id === id && (what === 'wa' || what === 'report' || x.token));
+  if (!a) return;
+  if (what === 'wa') contact(a);
+  else if (what === 'report') ask('إبلاغ عن الإعلان', 'أبلغ إن كان الإعلان مزعجاً أو ليس لصاحب الرقم.', 'أبلغ', async () => { const r = await call('sn_report', { p_id: id }); say(r.ok ? 'وصل بلاغك' : errText(r.error)); });
+  else if (what === 'match') { want = { kind: a.kind === 'truck' ? 'load' : 'truck', from: a.from, to: a.to, day: a.daily ? '' : a.day, at: a.flex === 1440 ? '' : toClock(a.at), flex: String(a.flex), near: 0 }; home(); }
+  else {
+    const go = async () => { btn.disabled = true; const r = await call('sn_done', { p_token: a.token, p_act: what }); if (!r.ok && r.error !== 'not_found') { btn.disabled = false; say(errText(r.error)); return; } await home(); };
+    if (what === 'delete') ask('حذف الإعلان', `من ${esc(a.from)} إلى ${esc(a.to)}`, 'احذف', go); else await go();
+  }
+}
+const toClock = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+box.addEventListener('click', (e) => {
+  const d = e.target.closest('[data-do]'); if (d) act(d);
+  if (e.target.closest('[data-home]')) { e.preventDefault(); location.hash = ''; }
+});
+
+// ─────────────── الإعلان ───────────────
+
+async function form(kind) {
+  if (!data) { const r = await call('sn_view'); if (!r.ok) { failBox('شحنلي/صندوقي فاضي', errText(r.error), () => form(kind)); return; } data = r; }
+  const m = me(); const truck = kind === 'truck';
+  const drivers = Object.entries(store.get(DRV) || {});
+  here = null;   // الإعلان يأخذ موقعاً حُدّد فيه وحده
+  box.innerHTML = `${head(KIND[kind])}<form class="card" id="ad">
+    <label>من<select name="from" required>${places(want.from)}</select></label>
+    <label>إلى<select name="to" required>${places(want.to)}</select></label>
+    <label>عنوانك الدقيق (لا يُنشر)<input name="addr" maxlength="120" value="${esc(m.addr || '')}"></label>
+    <div class="acts" style="margin:-4px 0 12px">${geoHtml()}</div>
+    <label data-rad hidden>أقبل من هو<select name="rad">${radOptions(1000)}</select></label>
+    <div class="two"><label>اليوم<select name="day">${dayOptions(data.today)}</select></label><label>من الساعة<input type="time" name="at" required></label></div>
+    <label>التقريب<select name="flex">${flexOptions(false)}</select></label>
+    <label class="opt"><input type="checkbox" name="daily">يتكرر كل يوم (لمدة شهر)</label>
+    <label>${truck ? 'ما تنقله (اختياري)' : 'نوع البضاعة'}<input name="goods" maxlength="60"${truck ? '' : ' required'} placeholder="${truck ? 'أي بضاعة، عفش…' : 'أثاث، مواد بناء، خضار…'}"></label>
+    <div class="two"><label>${truck ? 'الحمولة القصوى كغ' : 'الوزن التقريبي كغ'}<input name="kg" inputmode="numeric" maxlength="7"></label>
+      <label>السيارة<select name="vehicle"><option value="">${truck ? '—' : 'أي سيارة'}</option>${Object.entries(CAR).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label></div>
+    ${truck ? '' : '<label class="opt"><input type="checkbox" name="fragile">قابلة للكسر</label>'}
+    <label class="opt"><input type="checkbox" name="helpers">${truck ? 'معي عتالة' : 'أحتاج عتالة'}</label>
+    <label>الأجرة ل.س (اختياري)<input name="fare" inputmode="numeric" maxlength="11" placeholder="بالاتفاق"></label>
+    <label>ملاحظة (اختياري)<input name="note" maxlength="120"></label>
+    <label>رقم واتساب (يظهر في الإعلان)<input name="phone" type="tel" dir="ltr" maxlength="20" required autocomplete="tel" value="${esc(m.phone || '')}"></label>
+    <label class="opt"><input type="checkbox" name="adult" required>عمري 18 سنة أو أكثر</label>
+    <p class="mut" style="margin-bottom:12px">الدليل يعرّف الطرفين فقط، ولا يضمن الأشخاص ولا البضاعة. تحقق قبل التسليم.</p>
+    <p class="err" role="alert"></p><button class="b main full">انشر</button></form>`;
+  const f = $('#ad');
+  f.onchange = (e) => { if (['from', 'to'].includes(e.target.name)) f.flex.innerHTML = flexOptions(outer(f.from.value, f.to.value), f.flex.value); };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const err = $('.err', f); const b = $('.main', f); const phone = normalizePhone(toLatinDigits(f.phone.value));
+    err.textContent = '';
+    if (!isMobile(phone)) { err.textContent = ERR.mobile; f.phone.focus(); return; }
+    const num = (v) => toLatinDigits(v).replace(/[.,،٬\s]/g, '');
+    const fare = num(f.fare.value); const kg = num(f.kg.value);
+    if (kg && !/^\d{1,6}$/.test(kg)) { err.textContent = 'اكتب الوزن أرقاماً فقط.'; return; }
+    if (fare && !/^\d{1,9}$/.test(fare)) { err.textContent = 'اكتب الأجرة أرقاماً فقط.'; return; }
+    keepMe({ phone, addr: f.addr.value.trim() });
+    const p = { kind, from: f.from.value, to: f.to.value, at: mins(f.elements.at.value), note: f.note.value, phone, adult: true, ...(here ? { ...here, rad: Number(f.rad.value) } : {}),
+      day: f.day.value, flex: Number(f.flex.value), daily: f.daily.checked, goods: f.goods.value, kg, vehicle: f.vehicle.value,
+      fragile: !!(f.fragile && f.fragile.checked), helpers: f.helpers.checked, fare };
+    b.disabled = true;
+    const r = await call('sn_post', { p, p_driver: drivers.length ? drivers[0][1] : null });
+    b.disabled = false;
+    if (!r.ok) { err.textContent = errText(r.error); return; }
+    store.set(ADS, { ...(store.get(ADS) || {}), [r.id]: r.token });
+    say('نُشر إعلانك');
+    // بعد النشر: من يطابقه
+    want = { kind: truck ? 'load' : 'truck', from: here ? '' : p.from, to: p.to, near: here ? p.rad : 0, day: p.daily ? '' : p.day, at: p.flex === 1440 ? '' : f.elements.at.value, flex: String(p.flex) };
+    location.hash = '';
+  };
+}
+
+// ─────────────── السائق من بطاقته ───────────────
+
+const saveDriver = (r, tok) => {
+  store.set(DRV, { ...(store.get(DRV) || {}), [r.card]: tok });
+  store.set(CARDS, [...new Set([...(store.get(CARDS) || []), r.card])]);
+};
+function driverBox(r, tok) {
+  const t = { live: ['سيارتك مسجّلة', 'إعلاناتك من هذا الجهاز تظهر باسم بطاقتك.'], sent: ['وصل طلبك', 'تظهر بطاقتك مع إعلاناتك بعد موافقة الإدارة.'], refused: ['لم تتم الموافقة', 'راسل إدارة الدليل.'] }[r.status];
+  box.innerHTML = `${head('شحنلي/صندوقي فاضي')}<div class="card"><h2>${t[0]}</h2><p><b>${esc(r.name)}</b> <bdi dir="ltr">${esc(formatPhone(r.phone))}</bdi></p><p class="mut">${t[1]}</p>
+    <div class="acts"><a class="b main" href="#new=truck">صندوقي فاضي</a><button class="b sm" type="button" id="cp">رابطي لجهاز آخر</button></div></div>`;
+  $('#cp').onclick = async () => {
+    const u = `${location.origin}/shahn/#a=${tok}`;
+    try { await navigator.clipboard.writeText(u); say('نُسخ الرابط. لا ترسله لأحد'); } catch { open('انسخ الرابط', `<input dir="ltr" readonly value="${esc(u)}"><div class="acts"><button class="b" type="button" data-x>إغلاق</button></div>`, () => {}); }
+  };
+}
+async function openDriver(tok) {
+  const r = await call('sn_me', { p_token: tok });
+  if (!r.ok) { failBox('شحنلي/صندوقي فاضي', errText(r.error), () => openDriver(tok)); return; }
+  saveDriver(r, tok); driverBox(r, tok);
+}
+async function enter(args, fn) {
+  box.innerHTML = '<p class="mut">جارٍ التحميل…</p>';
+  if (fn === 'sn_ask') {
+    const mine = (store.get(DRV) || {})[args.p_card];
+    if (mine) { const r = await call('sn_me', { p_token: mine }); if (r.ok && r.status !== 'refused') { driverBox(r, mine); return; } }
+  }
+  const r = await call(fn, { ...args, p_go: false });
+  if (!r.ok) { failBox('شحنلي/صندوقي فاضي', errText(r.error), ['rate', 'off'].includes(r.error) || !r.error ? () => enter(args, fn) : null); return; }
+  box.innerHTML = `${head('شحنلي/صندوقي فاضي')}<form class="card"><h2>${r.mode === 'take' ? 'التسجيل على جهاز آخر' : 'سجّل سيارتك'}</h2>
+    <p style="margin:6px 0 12px">لبطاقة «${esc(r.name)}»${r.mode === 'take' ? ': فتحه هنا يغلقه هناك.' : ': تعلن صندوقك الفاضي باسمها، ويتصل بك أصحاب البضاعة.'}</p>
+    ${r.mode === 'take' ? '' : `<label>جوال واتساب<input name="phone" type="tel" dir="ltr" maxlength="20" autocomplete="tel" value="${esc(r.phone || '')}"></label>`}
+    <p class="err" role="alert"></p><button class="b main full">${r.mode === 'take' ? 'افتحه هنا' : fn === 'sn_ask' ? 'أرسل الطلب' : 'سجّلني'}</button></form>`;
+  const f = $('form', box);
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const err = $('.err', f); const b = $('button', f); const phone = f.phone ? normalizePhone(toLatinDigits(f.phone.value)) : '';
+    if (f.phone && !isMobile(phone)) { err.textContent = ERR.mobile; return; }
+    b.disabled = true;
+    const x = await call(fn, { ...args, p_phone: phone, p_go: true });
+    b.disabled = false;
+    if (!x.ok) { err.textContent = errText(x.error); return; }
+    saveDriver(x, x.token); history.replaceState(null, '', location.pathname); driverBox(x, x.token);
+  };
+}
+
+function route() {
+  if (dlg.open) dlg.close();
+  const h = location.hash.slice(1); const m = h.match(/^(n|c|a|new)=([\w-]+)$/);
+  card = /^[\w-]{22}$/.test(h) ? h : '';
+  if (m && m[1] === 'new' && KIND[m[2]]) form(m[2]);
+  else if (m && m[1] === 'n' && /^\d+$/.test(m[2])) enter({ p_card: Number(m[2]) }, 'sn_ask');
+  else if (m && m[1] === 'c') enter({ p_owner: m[2] }, 'sn_card');
+  else if (m && m[1] === 'a') { history.replaceState(null, '', location.pathname); openDriver(m[2]); }
+  else home();
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', route);
+route();
