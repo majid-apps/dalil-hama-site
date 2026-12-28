@@ -1,6 +1,6 @@
 // «المسبحة المليارية» داخل الدليل: زر الرئيسية (في index.html بين علامتي «برنامج: tasbih») ونافذة اختيار المسجد (salawat.js).
 // المسبحة نفسها في مستودعها aposamir/ibn-awf-Tasbih، وبياناتها في مخطط tasbih.
-import { esc, store } from '/assets/js/core.js';
+import { store } from '/assets/js/core.js';
 
 export function mount(kit, me) {
 /** «المسبحة المليارية» (الصلاة على النبي ﷺ): واجهة لمسبحة السيرفر الموجودة، تُحمَّل عند أول فتح فقط */
@@ -12,7 +12,7 @@ function salawatPick() {
   const n = (it && it.n) || s.n || '';
   return { mid: s.mid, n, url: s.mid ? `${MASBAHA_URL}?m=${s.mid}${n ? `&n=${encodeURIComponent(n)}` : ''}` : s.skip ? `${MASBAHA_URL}?m=0` : '' };
 }
-/** زر المليارية: يُسأل عن المسجد مرة واحدة فقط، وبعدها يفتح الزر المسبحة مباشرة، وتحته «تغيير» لمن أراد */
+/** زر المليارية: يُسأل عن المسجد مرة واحدة فقط، وبعدها يفتح الزر المسبحة مباشرة، واسم المسجد داخله وعلى زاويته «تغيير» */
 function drawSalawatBtn() {
   const btn = document.querySelector('.btn-sal'); const ch = document.querySelector('#sal-chg');
   if (!btn || !ch) return;
@@ -20,7 +20,10 @@ function drawSalawatBtn() {
   btn.href = url || '#salawat';
   if (url) { btn.target = '_blank'; btn.rel = 'noopener'; } else { btn.removeAttribute('target'); btn.removeAttribute('rel'); }
   ch.hidden = !url;
-  ch.innerHTML = mid ? `📿 المليارية: ${esc(n || 'مسجدك')} · <u>تغيير المسجد</u>` : '📿 المليارية بلا مسجد · <u>اختر مسجدك</u>';
+  let name = btn.querySelector('.sal-in');
+  if (!name) { name = document.createElement('span'); name.className = 'sal-in'; btn.append(name); }
+  name.textContent = url ? (mid ? n || 'مسجدك' : 'بلا مسجد') : '';
+  btn.classList.toggle('named', !!url);
 }
 function openSalawat() {
   const sh = kit.showSheet('salawat', '<span class="sal-title">ﷺ المسبحة المليارية</span>', '<div id="sal-root"><p class="empty">…</p></div>', { label: 'المسبحة المليارية: الصلاة على خير البرية' });

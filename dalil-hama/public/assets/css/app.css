@@ -544,3 +544,4 @@ select.input { appearance: none; -webkit-appearance: none; background-image: url
 .near-chips { margin-top: 0; margin-bottom: 12px; }
 .near-chips .pill { white-space: nowrap; }
 
+body.compact #prog-home { display: none !important; }

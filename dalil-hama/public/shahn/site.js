@@ -3,7 +3,7 @@ export function mount(kit) {
   return {
     home: () => {
       const p = (kit.settings() || {}).prog_shahn;
-      return p && p.on === true ? '<a class="btn btn-gold" style="flex:1;min-width:0;padding-inline:6px;font-size:14px;line-height:1.5" href="/shahn/">📦 شحنلي/صندوقي فاضي</a>' : '';
+      return p && p.on === true ? '<a class="btn" style="background:#c2540a;color:#fff;flex:1;min-width:0;padding-inline:6px;font-size:14px;line-height:1.5" href="/shahn/">📦 شحنلي/صندوقي فاضي</a>' : '';
     },
   };
 }
