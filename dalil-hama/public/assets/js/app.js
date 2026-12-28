@@ -675,6 +675,7 @@ function renderHome() {
   if (emergency.length) h += sosHtml(emergency);
   h += dutyHtml();
   h += nearHtml();
+  h += P.hook('home').join('');   // أزرار البرامج تحت «الأقرب إليك»
   h += specHomeHtml();
   if (state.hasRural) h += ruralCard();
   if (recent.length) h += `<section class="section">${sectionHead('شاهدتها مؤخراً')}<div class="rail">${recent.map((it) => card(it)).join('')}</div></section>`;

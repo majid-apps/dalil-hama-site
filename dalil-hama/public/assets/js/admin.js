@@ -3244,6 +3244,7 @@ const SITE_FILES = [
   'asaar/index.html', 'asaar/asaar.js', 'asaar/site.js', 'asaar/admin.js',
   'lajna/index.html', 'lajna/lajna.js',
   'mawaed/index.html', 'mawaed/mawaed.js',
+  'darb/index.html', 'darb/darb.js', 'darb/site.js', 'darb/admin.js',
   'tahalil/index.html', 'tahalil/tahalil.js', 'tahalil/catalog.js',
   'dawa/index.html', 'dawa/dawa.js',
   'dorak/index.html', 'dorak/dorak.js', 'dorak/catalog.js',
