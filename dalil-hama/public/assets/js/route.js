@@ -15,6 +15,9 @@ const START = /^(?:السلام\s+عليكم|بسم\s*الله|يا\s*جبار|(
 const TAIL = /^(?:و?واتس|و?وتس|و?وتساب|[إا]تصال|و?[أا]و\s|للتواصل|التواصل|تواصل|فقط|حصرا|مع العلم|العنوان|عنوان|الموقع|نقط[ةه]|بالتعليقات|ملاحظ[ةه]|@|#)/;
 // بداية إعلان ثانٍ داخل قطعة لا رقم في أولها: تحية أو «للبيع» أول السطر بعد كلام كافٍ
 const AGAIN = /^(?:السلام\s+عليكم|بسم\s*الله|يا\s*جبار|لل(?:بيع|بييع|إيجار|ايجار|آجار|اجار|أجار)|هنالك|من\s+مكتب|تعلن)/;
+// «للبيع مستعمل بـ…» سطر سعر، و«موجود بحماة الحاضر» سطر مكان: كلاهما تتمة للإعلان لا إعلان جديد
+const PRICE = /^لل(?:بيع|بييع)\s+(?:(?:ال)?مستعمل|ب\s|بسعر|فقط|\d)/;
+const PLACE = /^(?:موجود|متواجد)[ةه]?\s+[^\n]{0,8}(?:حما|حي\s|شارع|الحاضر|طريق)/;
 const SKIP = /^(?:رقم المنشور|(?:ال)?عرض رقم|و?ترقبوا|و?نستقبل|https?(?:\s|$)|مرخص|متواجد|موجود صور|موجودة بحما|[إا]ذا\s|وانت|عم تدور|[أا]عتذر|التجمع|العنوان|الموقع|يوجد شحن|لو سمحت$)/;
 const bare = (l) => l.replace(/[^\p{L}\p{N}#@\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 
@@ -36,6 +39,7 @@ export function splitAds(raw) {
         const b = bare(l); const greet = b.replace(HELLO, '');
         const glued = b.length > 40 ? l.search(/(?<=\S)(?<!\s)لل(?:بيع|إيجار|ايجار|اجار|آجار)|(?<=\S\s.*)لل(?:بيع|إيجار|ايجار|اجار|آجار)/) : -1;
         if (glued > 0 && TAIL.test(b)) { if (b.startsWith('#')) at += glued; stop = true; break; }
+        if (PLACE.test(b)) { at += l.length; continue; }
         if (START.test(b) || (b && greet !== b)) { stop = true; break; }
         if (!b || TAIL.test(b) || (n === 0 && b.length < 14) || !next && b.length) { at += l.length; continue; }
         stop = true; break;
@@ -49,7 +53,7 @@ export function splitAds(raw) {
   const more = out.flatMap((t) => {
     const parts = ['']; let size = 0;
     for (const l of t.split(/(?<=\n)/)) {
-      if (size > 60 && AGAIN.test(bare(l))) { parts.push(''); size = 0; }
+      if (size > 60 && AGAIN.test(bare(l)) && !PRICE.test(bare(l))) { parts.push(''); size = 0; }
       parts[parts.length - 1] += l; size += bare(l).length;
     }
     return parts;

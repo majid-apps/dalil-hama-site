@@ -1229,7 +1229,7 @@ async function viewInbox(el) {
 // ─────────────── أضف: إعلان أو دفعة إعلانات، كل واحد إلى كل بوابة تناسبه (route.js) ───────────────
 // الوجهات: «بطاقة في الدليل» وكل ما تعرضه البرامج في dest() = { prog, kind, short, match, fields, ads(), add(v) ← {ok,id}, pics؟(id, ملفات، kind) }.
 const ADD_KEY = 'dh:add';
-const routeLib = () => import('./route.js?v=5');
+const routeLib = () => import('./route.js?v=6');
 A.add = store.get(ADD_KEY) || { text: '', items: [], live: true };
 const addSave = () => store.set(ADD_KEY, { ...A.add, items: A.add.items.map(({ files, ...x }) => x) });
 const addDests = () => P.hook('dest').flat().map((d) => ({ ...d, key: `${d.prog}:${d.kind}` }));
