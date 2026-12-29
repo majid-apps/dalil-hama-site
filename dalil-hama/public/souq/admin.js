@@ -74,5 +74,16 @@ export function mount(kit) {
     label, match: WHEN[kind], fields: ['title', 'area'], add: async (v) => (await add(kind, v)).ok,
   }));
   const task = () => [{ href: '#progs?souq', n: 0, rank: 1, label: 'إعلانات السوق', hint: 'تنتظر موافقتك أو عليها بلاغ', icon: 'tag', load: () => call('ads').then((r) => r.ads.filter((a) => a.status === 'wait' || a.status === 'hidden' || a.reports).length) }];
-  return { dest, progs: (el) => { panel(el); }, task };
+  // بنود «الوارد»: ما ينتظر الموافقة أو عليه بلاغ
+  const inbox = () => call('ads').then((r) => r.ads.filter((a) => a.status === 'wait' || a.status === 'hidden' || a.reports).map((a) => ({
+    at: a.at, tag: 'السوق', phone: a.phone, title: `${KIND[a.kind]} (${DEAL[a.deal]}): ${a.title}`,
+    text: [[a.area, a.note].filter(Boolean).join('، '), a.reports ? `بلاغات: ${a.reports}` : ''].filter(Boolean).join(' · '),
+    acts: [a.status === 'wait' ? ['ok', 'موافقة ونشر', true] : ['show', a.status === 'hidden' ? 'أعد إظهاره' : 'تجاهل البلاغ', true], ['drop', a.status === 'wait' ? 'رفض' : 'حذف'], ['ban', 'حظر الرقم']],
+    run: async (k) => {
+      if (k === 'ban' && !(await kit.confirmBox('حظر الرقم؟ تُحذف كل إعلاناته ولا يعلن بعدها.', { ok: 'احظر', danger: true }))) return false;
+      await call(k, { id: a.id });
+      return true;
+    },
+  })));
+  return { inbox, dest, progs: (el) => { panel(el); }, task };
 }

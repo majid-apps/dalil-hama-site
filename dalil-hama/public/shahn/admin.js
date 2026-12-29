@@ -77,5 +77,16 @@ export function mount(kit) {
       { href: '#progs?shahn', n: 0, rank: 0, label: 'إعلانات شحنلي', hint: '', icon: 'grid', load: () => ads().then((l) => l.length) },
     ];
   };
-  return { dest, progs: (el) => { panel(el); }, task };
+  // بنود «الوارد»: ما ينتظر الموافقة أو عليه بلاغ
+  const inbox = () => call('ads').then((r) => r.ads.filter((a) => a.status === 'hidden' || a.reports).map((a) => ({
+    at: '', tag: 'شحنلي', phone: a.phone, title: `من ${a.from} إلى ${a.to}`,
+    text: [a.note || '', a.reports ? `بلاغات: ${a.reports}` : ''].filter(Boolean).join(' · '),
+    acts: [a.status === 'wait' ? ['ok', 'موافقة ونشر', true] : ['show', a.status === 'hidden' ? 'أعد إظهاره' : 'تجاهل البلاغ', true], ['drop', a.status === 'wait' ? 'رفض' : 'حذف'], ['ban', 'حظر الرقم']],
+    run: async (k) => {
+      if (k === 'ban' && !(await kit.confirmBox('حظر الرقم؟ تُحذف كل إعلاناته ولا يعلن بعدها.', { ok: 'احظر', danger: true }))) return false;
+      await call(k, { id: a.id });
+      return true;
+    },
+  })));
+  return { inbox, dest, progs: (el) => { panel(el); }, task };
 }

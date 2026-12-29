@@ -515,10 +515,11 @@ function renderLogin(msg = '') {
 /** شاشة برنامج مستقل (programs.js) في مكانها من القائمة؛ لا مكان لها إن حُذف سطره */
 const pv = (id) => (PROGRAMS[id] ? [PROGRAMS[id].view] : []);
 const VIEWS = [
+  ['wared', 'الوارد', 'inbox'],
   ...pv('fajr'),
   ['cands', 'الأرقام الواردة', 'inbox'],
   ['listings', 'البرنامج العام', 'list'],
-  ['dash', 'الإدارة', 'chart'],
+  ['dash', 'المزيد', 'chart'],
   ...pv('asaar'),
   ['progs', 'البرامج', 'grid'],
   ['quality', 'جودة البيانات', 'check'],
@@ -533,16 +534,15 @@ const VIEWS = [
 ];
 
 // الشريط السفلي: ست شاشات (المسبحة بوابة مستقلة منذ v1.24.1). الصفحات الثانوية (جودة، تصنيفات، أحياء…) تتبع «الإدارة».
+// الشريط السفلي أربعة (طلب مجيد 29/12): الوارد، أضف (صندوق واحد)، الدليل، المزيد
 const TABS = [
-  ...pv('fajr'),
-  ['cands', 'الأرقام', 'inbox'],
-  ['listings', 'البرنامج', 'list'],
-  ['dash', 'الإدارة', 'chart'],
-  ...pv('tasbih'),
-  ['preview', 'المعاينة', 'eye'],
+  ['wared', 'الوارد', 'inbox'],
+  ['add', 'أضف', 'plus'],
+  ['listings', 'الدليل', 'list'],
+  ['dash', 'المزيد', 'grid'],
 ];
-const TAB_OF = { goods: 'dash', progs: 'dash', quality: 'dash', cats: 'dash', areas: 'dash', io: 'dash', excl: 'dash', log: 'dash', settings: 'dash' };
-const HOME = 'dash';   // يفتح البرنامج على «مهام اليوم» (طلب مجيد 29/12)
+const TAB_OF = { cands: 'listings', goods: 'dash', progs: 'dash', quality: 'dash', cats: 'dash', areas: 'dash', io: 'dash', excl: 'dash', log: 'dash', settings: 'dash', fajr: 'dash', tasbih: 'dash' };
+const HOME = 'wared';   // يفتح البرنامج على ما ينتظرك
 const ALIAS = { inbox: ['cands', null], pending: ['cands', 'cand'], reports: ['cands', 'rep'] };
 
 function renderShell() {
@@ -560,8 +560,8 @@ function renderShell() {
       </div>
     </aside>
     <div class="scrim" id="scrim" hidden></div>
-    <nav class="tabbar" id="tabbar" aria-label="الشاشات">${TABS.map(([k, l, ic]) => (k === 'preview'
-    ? `<a href="/?preview=visitor" data-tab="${k}">${I(ic)}<span>${l}</span></a>`
+    <nav class="tabbar" id="tabbar" aria-label="الشاشات">${TABS.map(([k, l, ic]) => (k === 'add'
+    ? `<button type="button" data-send="" data-tab="${k}">${I(ic)}<span>${l}</span></button>`
     : `<a href="#${k}" data-tab="${k}">${I(ic)}<span>${l}</span><b class="n" data-count="${k}" hidden></b></a>`)).join('')}</nav>
     <div class="main">
       <header class="bar"><button class="icon-btn menu" type="button" id="menu" aria-label="القائمة">${I('menu')}</button><h1 id="title"></h1><div id="bar-actions" style="display:flex;gap:8px"></div></header>
@@ -590,11 +590,11 @@ function renderShell() {
 function renderNavCounts() {
   const s = A.stats || {};
   // الشارة الحمراء = عدد المرشحين (كل بطاقة قيد المراجعة)؛ البلاغات تظهر داخل «الأرقام»
-  const { cand, req, rep: reps } = hubCounts();
+  const { cand } = hubCounts();
   $$('[data-count="cands"]').forEach((el) => { el.hidden = !cand; el.textContent = fmtNum(cand); });
-  $$('#tabbar a[data-tab="cands"]').forEach((a) => a.setAttribute('href', req ? '#cands?tab=todo' : reps ? '#cands?tab=rep' : '#cands'));
   try { if (navigator.setAppBadge) { if (cand) navigator.setAppBadge(cand); else navigator.clearAppBadge(); } } catch { /* غير مدعوم */ }
   P.hook('counts');
+  inboxBadge();
   $$('[data-count="listings"]').forEach((el) => { el.hidden = !s.approved; el.textContent = fmtNum(s.approved || 0); el.classList.add('soft'); });
 }
 
@@ -651,14 +651,14 @@ function route() {
   if (dl && (dl.v === 'rm' || dl.v === 'sig')) A.inboxTab = 'rep';
   if (ALIAS[v]) { if (ALIAS[v][1]) A.inboxTab = ALIAS[v][1]; v = ALIAS[v][0]; }
   if (v === 'diag') { P.hook('shown', v); return viewDiag($('#content')); }
-  const def = VIEWS.find((x) => x[0] === v) || VIEWS[1];
+  const def = VIEWS.find((x) => x[0] === v) || VIEWS[0];
   $$('#nav a').forEach((a) => (a.dataset.view === def[0] ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   const tab = TAB_OF[def[0]] || def[0];
   $$('#tabbar a').forEach((a) => (a.dataset.tab === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   $('#title').textContent = def[1];
   $('#bar-actions').innerHTML = '';
   P.hook('shown', def[0]);
-  const fn = { dash: viewDash, progs: viewProgs, cands: viewCands, listings: viewListings, quality: viewQuality, cats: viewCats, areas: viewAreas, io: viewIO, excl: viewExcluded, log: viewLog, settings: viewSettings }[def[0]] || ((el) => viewProgram(def[0], el));
+  const fn = { wared: viewInbox, dash: viewDash, progs: viewProgs, cands: viewCands, listings: viewListings, quality: viewQuality, cats: viewCats, areas: viewAreas, io: viewIO, excl: viewExcluded, log: viewLog, settings: viewSettings }[def[0]] || ((el) => viewProgram(def[0], el));
   window.scrollTo(0, 0);
   typed = false;
   Object.assign($('#content'), { onclick: null, onchange: null, oninput: null }); // مستمعات الشاشة السابقة لا تبقى تعمل في التالية
@@ -1075,7 +1075,7 @@ function viewDash(el) {
     </div>
     <div class="more-links">
       <a href="#quality">${I('check')}جودة البيانات</a><a href="#cats">${I('grid')}التصنيفات</a><a href="#areas">${I('pin')}الأحياء</a>
-      <a href="#io">${I('download')}استيراد وتصدير</a><a href="#excl">${I('x')}الأرقام المستبعدة</a><a href="#log">${I('history')}سجل التعديلات</a>${pv('tasbih').map(([k, l, ic]) => `<a href="#${k}">${I(ic)}${l}</a>`).join('')}<a href="#settings">${I('settings')}الإعدادات</a>
+      <a href="#cands">${I('inbox')}الأرقام الواردة</a><a href="#progs">${I('grid')}البرامج</a>${pv('fajr').map(([k, l, ic]) => `<a href="#${k}">${I(ic)}${l}</a>`).join('')}<a href="#settings">${I('settings')}الإعدادات</a><a href="#io">${I('download')}استيراد وتصدير</a><a href="#excl">${I('x')}الأرقام المستبعدة</a><a href="#log">${I('history')}سجل التعديلات</a>${pv('tasbih').map(([k, l, ic]) => `<a href="#${k}">${I(ic)}${l}</a>`).join('')}<a href="#settings">${I('settings')}الإعدادات</a>
     </div>
     <div class="kpis">
       <a class="kpi ${s.pending ? 'warn' : ''}" href="#pending"><small>طلبات بانتظار المراجعة</small><b>${fmtNum(s.pending)}</b></a>
@@ -1109,6 +1109,66 @@ function viewDash(el) {
   for (const x of progTasks) x.load().then((n) => setTask(x.href, n)).catch(() => {});
   el.querySelectorAll('[data-only]').forEach((a) => a.addEventListener('click', () => { A.f = { q: '', cat: '', status: 'approved', flag: a.dataset.only, area: '', sort: 'new' }; A.page = 0; }));
   el.querySelectorAll('[data-term]').forEach((b) => b.addEventListener('click', () => { A.f = { q: b.dataset.term, cat: '', status: 'all', flag: '', area: '', sort: 'new' }; A.page = 0; location.hash = 'listings'; }));
+}
+
+// ─────────────── الوارد: كل ما ينتظرك في قائمة واحدة، وأزراره في مكانها ───────────────
+// البرامج تعطي بنودها بدالة inbox() = [{ at, tag, title, text, phone, acts: [[مفتاح، نص، أساسي]], run(مفتاح) }] ولا يعرفها هذا الملف.
+/** طلبات الزوار كلها، وما أُضيف خلال 3 أيام ولم يُنشر */
+const inboxCards = () => A.listings.filter((r) => isCand(r) && !isSent(r) && (r.source === 'public' || Date.now() - Date.parse(r.created_at) < 3 * 86400000))
+  .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+let inboxProg = 0;   // آخر عدد معروف لبنود البرامج
+const loadInbox = async () => {
+  const lists = await Promise.all(P.hook('inbox').map((p) => p.catch(() => null)));
+  const items = lists.filter(Boolean).flat().sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0));
+  inboxProg = items.length;
+  return { items, failed: lists.some((x) => !x) };
+};
+function inboxBadge() {
+  const n = inboxProg + inboxCards().length + A.reports.filter((r) => r.status === 'open').length;
+  $$('[data-count="wared"]').forEach((el) => { el.hidden = !n; el.textContent = fmtNum(n); });
+}
+async function viewInbox(el) {
+  el.innerHTML = '<p class="muted">جارٍ التحميل…</p>';
+  const [{ items, failed }] = await Promise.all([loadInbox(), loadProgs().catch(() => {})]);
+  if (!el.isConnected || !onView('wared')) return;
+  inboxBadge();
+  const reports = A.reports.filter((r) => r.status === 'open').length;
+  const cards = inboxCards();
+  const catName = (id) => (A.cats.find((c) => c.id === id) || {}).name;
+  const box = (head, body) => `<div class="panel" style="margin:0 0 10px">${head}${body}</div>`;
+  const acts = (x) => `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${x}</div>`;
+  const tel = (p) => (p ? `<bdi dir="ltr">${esc(formatPhone(p))}</bdi>` : '');
+  const wa = (p) => (p && isMobile(p) ? `<a class="btn btn-soft" target="_blank" rel="noopener" href="${esc(waHref(p))}">${I('wa', 'sm')}واتساب</a>` : '');
+  const links = [A.progAsks ? `<a class="btn btn-primary btn-block" href="#progs?asks">طلبات تفعيل البرامج (${fmtNum(A.progAsks)})</a>` : '',
+    reports ? `<a class="btn btn-primary btn-block" href="#cands?tab=rep">${I('flag', 'sm')}بلاغات مفتوحة (${fmtNum(reports)})</a>` : ''].filter(Boolean).join('');
+  const itemBox = (x, i) => box(`<p style="margin:0"><span class="pill">${esc(x.tag)}</span> <b>${esc(x.title)}</b></p>`,
+    `<p style="margin:4px 0 0">${x.text ? `${esc(x.text)}<br>` : ''}${tel(x.phone)}</p>${acts(x.acts.map(([k, l, main]) => `<button type="button" class="btn ${main ? 'btn-primary' : 'btn-soft'}" data-in="${i}" data-k="${k}">${esc(l)}</button>`).join('') + wa(x.phone))}`);
+  const cardBox = (r) => box(`<p style="margin:0"><span class="pill">${r.source === 'public' ? 'طلب إضافة' : 'بطاقة مرشحة'}</span> <b>${esc(r.name)}</b></p>`,
+    `<p style="margin:4px 0 0">${[catName(r.category_id), r.area, r.address].filter(Boolean).map(esc).join('، ')}${(r.phones || []).length ? `<br>${r.phones.map(tel).join(' · ')}` : ''}</p>${acts(`<button type="button" class="btn btn-primary" data-pub="${r.id}">نشر</button><button type="button" class="btn btn-soft" data-edit="${r.id}">${I('edit', 'sm')}تعديل</button><button type="button" class="btn btn-soft" data-no="${r.id}">استبعاد</button>${wa((r.phones || []).find(isMobile))}`)}`);
+  el.innerHTML = `${failed ? '<div class="warnbox" style="margin-bottom:10px">تعذّر تحميل بعض البوابات. حدّث الصفحة.</div>' : ''}
+    ${links ? `<div style="display:grid;gap:8px;margin-bottom:10px">${links}</div>` : ''}
+    ${items.map(itemBox).join('')}
+    ${cards.slice(0, 30).map(cardBox).join('')}
+    ${cards.length > 30 ? '<a class="btn btn-soft btn-block" href="#cands">كل المرشحين</a>' : ''}
+    ${!items.length && !cards.length && !links && !failed ? '<div class="empty"><h3>لا شيء ينتظرك 🎉</h3></div>' : ''}`;
+  const again = () => { renderNavCounts(); if (onView('wared')) reroute(); };
+  el.onclick = async (e) => {
+    const b = e.target.closest('[data-in], [data-pub], [data-no]');
+    if (!b) return;
+    const d = b.dataset;
+    b.disabled = true;
+    try {
+      if (d.in !== undefined) {
+        if (await items[Number(d.in)].run(d.k) === false) { b.disabled = false; return; }
+        toast('تم ✓'); again(); return;
+      }
+      const r = A.byId.get(Number(d.pub || d.no));
+      if (!r) return;
+      if (d.no && (r.phones || []).length) { b.disabled = false; excludeListing(r, again); return; }
+      const [row] = await rest(`listings?id=eq.${r.id}`, { method: 'PATCH', body: { status: d.pub ? 'approved' : 'rejected' }, headers: rep });
+      upsertLocal(row); toast(d.pub ? 'تم النشر ✓' : 'تم الاستبعاد'); refreshStats(); again();
+    } catch (er) { toast(errMsg(er), true); b.disabled = false; }
+  };
 }
 
 // ─────────────── المرشحون ───────────────

@@ -68,5 +68,16 @@ export function mount(kit) {
     add: async (v) => (await api('/rest/v1/rpc/amal_add', { method: 'POST', body: { p: { kind, note: v.note, phone: v.phone, title: v.title, area: v.area } } })).ok,
   }));
   const task = () => [{ href: '#progs?amal', n: 0, rank: 1, label: 'إعلانات عمل', hint: 'تنتظر موافقتك أو عليها بلاغ', icon: 'tag', load: () => call('ads').then((r) => r.ads.filter((a) => a.status === 'wait' || a.status === 'hidden' || a.reports).length) }];
-  return { dest, progs: (el) => { panel(el); }, task };
+  // بنود «الوارد»: ما ينتظر الموافقة أو عليه بلاغ
+  const inbox = () => call('ads').then((r) => r.ads.filter((a) => a.status === 'wait' || a.status === 'hidden' || a.reports).map((a) => ({
+    at: a.at, tag: 'العمل', phone: a.phone, title: `${KIND[a.kind]}: ${a.title}`,
+    text: [[a.area, a.note].filter(Boolean).join('، '), a.reports ? `بلاغات: ${a.reports}` : ''].filter(Boolean).join(' · '),
+    acts: [a.status === 'wait' ? ['ok', 'موافقة ونشر', true] : ['show', a.status === 'hidden' ? 'أعد إظهاره' : 'تجاهل البلاغ', true], ['drop', a.status === 'wait' ? 'رفض' : 'حذف'], ['ban', 'حظر الرقم']],
+    run: async (k) => {
+      if (k === 'ban' && !(await kit.confirmBox('حظر الرقم؟ تُحذف كل إعلاناته ولا يعلن بعدها.', { ok: 'احظر', danger: true }))) return false;
+      await call(k, { id: a.id });
+      return true;
+    },
+  })));
+  return { inbox, dest, progs: (el) => { panel(el); }, task };
 }
