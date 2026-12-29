@@ -107,7 +107,20 @@ const P = loadPrograms('site', {
   hasApp: (it) => !!appLabel(it), trade: (it) => trade(it), showSheet: (...a) => showSheet(...a), closeSheet: () => closeSheet(),
 }, () => { P.hook('data'); progHome(); if (state.loaded) { state.viewKey = ''; sync(); refreshItem(); } });
 // أزرار البرامج تحت البحث مباشرة
-function progHome() { const n = document.getElementById('prog-home'); if (n) n.innerHTML = P.hook('home').join(''); }
+function progHome() { const n = document.getElementById('prog-home'); if (n) { n.innerHTML = P.hook('home').join(''); fitHome(); } }
+/** كل زر برنامج سطر واحد بأكبر خط يتسع له */
+function fitHome() {
+  const range = document.createRange();
+  document.querySelectorAll('#prog-home a.btn').forEach((a) => {
+    for (let size = 17; size >= 10; size -= 0.5) {
+      a.style.setProperty('font-size', `${size}px`, 'important');
+      range.selectNodeContents(a);
+      if (range.getBoundingClientRect().width <= a.clientWidth - 8) break;
+    }
+  });
+}
+addEventListener('resize', fitHome);
+if (document.fonts) document.fonts.ready.then(fitHome);
 const progSheet = (v) => Object.assign({}, ...P.hook('sheets'))[v];
 
 // المدير المسجّل دخوله (من هذا المتصفح) يرى أزرار تعديل سريعة تفتح لوحة الإدارة مباشرة؛ الزائر العادي لا يرى شيئاً

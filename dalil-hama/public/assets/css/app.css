@@ -555,4 +555,5 @@ body.compact #prog-home { display: none !important; }
 .quick.in-page { margin-top: 12px; }
 .quick.in-page .chip-hero { background: var(--surface); border-color: var(--line); color: var(--ink); }
 /* أزرار البرامج في الرئيسية (طلب مجيد 29/12): خط يملأ الزر، ولون كل زر في site.js برنامجه */
-#prog-home a.btn { display: flex; flex-direction: column; gap: 0; align-items: center; justify-content: center; text-align: center; min-height: 56px; border: 1px solid rgba(255, 255, 255, .35); box-shadow: 0 4px 12px -6px rgba(0, 0, 0, .5); font-weight: 700; white-space: normal; padding: 4px 3px !important; font-size: clamp(13.5px, 4.1vw, 17px) !important; line-height: 1.4 !important; }
+#prog-home a.btn { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 50px; border: 1px solid rgba(255, 255, 255, .35); box-shadow: 0 4px 12px -6px rgba(0, 0, 0, .5); font-weight: 700; white-space: nowrap; padding: 4px 3px !important; font-size: clamp(13.5px, 4.1vw, 17px) !important; line-height: 1.4 !important; }
+#prog-home > div { min-width: 0; max-width: 100%; }  #prog-home a.btn { min-width: 0; overflow: hidden; }
