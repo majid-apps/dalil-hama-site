@@ -24,10 +24,11 @@ const errText = (e) => ERR[e] || 'تعذّر الاتصال. تحقق من ال�
 const call = (fn, args = {}) => rpc(fn, args).catch(() => ({ ok: false }));
 const whole = (s) => { const t = toLatinDigits(s).replace(/[\s٬\u200e\u200f]/g, ''); return /^\d{1,3}([.,،٫]\d{3})+$/.test(t) ? t.replace(/[.,،٫]/g, '') : t; };
 
-const KIND = { offer: '🏷️ معروض', want: '🛒 مطلوب' };
+const KIND = { offer: '🏷️ معروض', want: '🛒 مطلوب', lost: '🔍 مفقودات' };
 const DEAL = {
   offer: { sale: 'للبيع', rent: 'للإيجار', free: 'مجاناً / تبرع', swap: 'للتبديل', loan: 'للإعارة' },
   want: { sale: 'للشراء', rent: 'للاستئجار', free: 'أحتاج تبرعاً', swap: 'للتبديل', loan: 'للاستعارة' },
+  lost: { lost: 'مفقود', found: 'موجود' },
 };
 const CAT = { estate: 'عقارات', car: 'سيارات ودراجات', device: 'موبايلات وإلكترونيات', home: 'أثاث وأدوات منزلية', work: 'معدات محلات ومهن', medical: 'أدوات طبية', other: 'متفرقات' };
 const STATE = { wait: 'ينتظر موافقة الإدارة', live: 'منشور', done: 'تم', hidden: 'مخفي للمراجعة' };
@@ -73,6 +74,7 @@ function card(a, mine) {
     <p class="mut">${CAT[a.cat]} · ${esc(a.area)}${a.name ? ` · ${esc(a.name)}` : ''} · <bdi dir="ltr">${esc(formatPhone(a.phone))}</bdi></p>
     ${a.note ? `<p>${esc(a.note)}</p>` : ''}${until}<div class="acts">${acts}</div></div>`;
 }
+const LOST = '<div class="note">من وجد غرضاً فليتأكد من صاحبه بعلامة فيه قبل تسليمه. لا تدفع شيئاً قبل استلام غرضك.</div>';
 const SAFE = '<div class="note">لا تدفع عربوناً قبل المعاينة. الدليل يعرّف الطرفين فقط ولا يضمن أحداً.</div>';
 
 let mine = [];
@@ -106,10 +108,10 @@ async function home() {
   if (!data) box.innerHTML = '<p class="mut">جارٍ التحميل…</p>';
   if (!(await load())) return;
   box.innerHTML = `${head('سوق حماة', false)}
-    <div class="two" style="margin-bottom:12px">${Object.entries(KIND).map(([k, t]) => `<a class="b${want.kind === k ? ' main' : ''}" href="#${k}">${t}</a>`).join('')}</div>
+    <div class="two" style="margin-bottom:12px;grid-template-columns:repeat(3,1fr)">${Object.entries(KIND).map(([k, t]) => `<a class="b${want.kind === k ? ' main' : ''}" href="#${k}" style="padding-inline:4px;font-size:14px">${t}</a>`).join('')}</div>
     <a class="b full" href="#new=${want.kind}" style="margin-bottom:12px">➕ أضف إعلانك</a>
     <a class="b full" href="#dir" style="margin-bottom:12px">📒 المكاتب العقارية ومعارض السيارات</a>
-    ${SAFE}<div id="mine"></div>
+    ${want.kind === 'lost' ? LOST : SAFE}<div id="mine"></div>
     <button class="b full${here ? ' main' : ''}" type="button" id="near" style="margin-bottom:12px">${here ? '📍 مرتبة من الأقرب إليك' : '📍 الأقرب إليّ'}</button>
     <form class="card" id="find">${chips('deal', [['', 'الكل'], ...Object.entries(DEAL[want.kind])], want.deal)}
       <label>القسم<select name="cat">${opts(CAT, want.cat, 'الكل')}</select></label>
@@ -130,7 +132,7 @@ async function one(id) {
   if (!(await load())) return;
   const a = data.ads.find((x) => x.id === id);
   if (a) want.kind = a.kind;
-  box.innerHTML = `${head('سوق حماة', false)}${a ? `${SAFE}<div id="list">${card(a)}</div>` : '<div class="card"><p>انتهى هذا الإعلان أو أُخفي.</p></div>'}
+  box.innerHTML = `${head('سوق حماة', false)}${a ? `${a.kind === 'lost' ? LOST : SAFE}<div id="list">${card(a)}</div>` : '<div class="card"><p>انتهى هذا الإعلان أو أُخفي.</p></div>'}
     <a class="b main full" href="#${want.kind}">كل الإعلانات</a>`;
 }
 
@@ -145,13 +147,13 @@ async function share(a) {
 
 async function form(kind) {
   if (!data && !(await load())) return;
-  const m = store.get(ME) || {}; const offer = kind === 'offer';
-  box.innerHTML = `${head(offer ? 'إعلان معروض' : 'إعلان مطلوب')}<form class="card" id="ad">
-    ${chips('deal', Object.entries(DEAL[kind]), 'sale')}
-    <label>القسم<select name="cat" required>${opts(CAT, '', 'اختر')}</select></label>
-    <label>${offer ? 'ماذا تعرض؟' : 'ماذا تطلب؟'}<input name="title" minlength="2" maxlength="60" required placeholder="براد، بيت غرفتين، كرسي متحرك…"></label>
+  const m = store.get(ME) || {}; const offer = kind === 'offer'; const lost = kind === 'lost';
+  box.innerHTML = `${head(lost ? 'مفقود أو موجود' : offer ? 'إعلان معروض' : 'إعلان مطلوب')}<form class="card" id="ad">
+    ${chips('deal', Object.entries(DEAL[kind]), Object.keys(DEAL[kind])[0])}
+    <label${lost ? ' hidden' : ''}>القسم<select name="cat"${lost ? '' : ' required'}>${opts(CAT, lost ? 'other' : '', 'اختر')}</select></label>
+    <label>${lost ? 'ما الغرض؟' : offer ? 'ماذا تعرض؟' : 'ماذا تطلب؟'}<input name="title" minlength="2" maxlength="60" required placeholder="${lost ? 'هوية، مفاتيح، طوق ذهب…' : 'براد، بيت غرفتين، كرسي متحرك…'}"></label>
     <label>الحي أو القرية<select name="area" required>${areas('', 'اختر')}</select></label>
-    <label>تفاصيل (اختياري)<textarea name="note" maxlength="300" placeholder="${offer ? 'الحالة، القياس، المواصفات…' : 'المواصفات المطلوبة…'}"></textarea></label>
+    <label>تفاصيل (اختياري)<textarea name="note" maxlength="300" placeholder="${lost ? 'أين ومتى، وعلامة تعرفه بها…' : offer ? 'الحالة، القياس، المواصفات…' : 'المواصفات المطلوبة…'}"></textarea></label>
     <label id="price">السعر بالليرة (اختياري)<input name="price" inputmode="numeric" dir="ltr" maxlength="18"></label>
     <label>الاسم (اختياري)<input name="name" maxlength="40" value="${esc(m.name || '')}"></label>
     <label>رقم واتساب (يظهر في الإعلان)<input name="phone" type="tel" dir="ltr" maxlength="20" required autocomplete="tel" value="${esc(m.phone || '')}"></label>
@@ -161,6 +163,7 @@ async function form(kind) {
   const f = $('#ad');
   const priced = () => ['sale', 'rent'].includes(f.elements.deal.value);
   f.oninput = () => { $('#price').hidden = !priced(); };
+  f.oninput();
   f.onsubmit = async (e) => {
     e.preventDefault();
     const err = $('.err', f); const b = $('.main', f); const phone = normalizePhone(toLatinDigits(f.elements.phone.value));
@@ -195,11 +198,11 @@ function route() {
   if (dlg.open) dlg.close();
   const h = location.hash.slice(1);
   if (h === 'dir') { import('./places.js?v=1').then((x) => x.show(box)); return; }
-  const n = /^new=(offer|want)$/.exec(h);
+  const n = /^new=(offer|want|lost)$/.exec(h);
   if (n) { want.kind = n[1]; form(n[1]); return; }
   const s = /^ad=(\d+)$/.exec(h);
   if (s) { one(Number(s[1])); return; }
-  if ((h === 'offer' || h === 'want') && h !== want.kind) want = { ...want, kind: h, deal: '' };
+  if (KIND[h] && h !== want.kind) want = { ...want, kind: h, deal: '' };
   home();
 }
 addEventListener('hashchange', () => { route(); scrollTo(0, 0); });

@@ -43,6 +43,8 @@ begin
   for i in 1..4 loop perform public.sq_post(base); end loop;
   perform tt.err(public.sq_post(base), 'many', 'خمسة إعلانات لكل رقم');
   perform tt.ok(public.souq_add('{"kind":"want","title":"بيت","phone":"0944222222"}')->>'ok' = 'true' and jsonb_array_length(public.sq_view()->'ads') = 1, 'إضافة الإدارة تُنشر فوراً');
+  perform tt.ok(public.souq_add('{"kind":"lost","deal":"lost","title":"طوق ذهب","phone":"0944333333"}')->>'ok' = 'true', 'مفقود');
+  perform tt.err(public.souq_add('{"kind":"offer","deal":"found","title":"خطأ","phone":"0944333333"}'), 'bad', 'موجود ليس من المعروض');
   select id into v_id from souq.ads where status = 'wait' limit 1;
   perform public.souq_admin('ban', jsonb_build_object('id', v_id));
   perform tt.err(public.sq_post(base), 'banned', 'المحظور لا يعلن');

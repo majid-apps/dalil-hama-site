@@ -4,16 +4,16 @@ import { esc, formatPhone, normalizePhone, toLatinDigits } from '/assets/js/core
 export function mount(kit) {
   const { api, toast, errMsg, confirmBox } = kit;
   const call = (p_act, p_arg = {}) => api('/rest/v1/rpc/souq_admin', { method: 'POST', body: { p_act, p_arg } });
-  const KIND = { offer: 'معروض', want: 'مطلوب' };
-  const DEAL = { sale: 'بيع وشراء', rent: 'إيجار', free: 'تبرع', swap: 'تبديل', loan: 'إعارة' };
+  const KIND = { offer: 'معروض', want: 'مطلوب', lost: 'مفقودات' };
+  const DEAL = { sale: 'بيع وشراء', rent: 'إيجار', free: 'تبرع', swap: 'تبديل', loan: 'إعارة', lost: 'مفقود', found: 'موجود' };
   const STATE = { wait: '<b>ينتظر موافقتك</b>', live: 'منشور', done: 'تم', hidden: '<b>مخفي ببلاغات</b>' };
-  const KINDS = [['offer', 'معروض (للبيع، للإيجار…)'], ['want', 'مطلوب (للشراء، للاستئجار…)']];
+  const KINDS = [['offer', 'معروض (للبيع، للإيجار…)'], ['want', 'مطلوب (للشراء، للاستئجار…)'], ['lost', 'مفقود أو موجود']];
   // النوع والقسم من نص الرسالة
   const DEALS = [['rent', /إيجار|ايجار|آجار|اجار|استئجار|للأجرة/], ['free', /مجان|تبرع|لوجه الله/], ['swap', /تبديل|للبدل|مبادلة/], ['loan', /إعارة|اعارة|استعارة/]];
   const CATS = [['estate', /بيت|شقة|منزل|محل|أرض|ارض|عقار|مزرعة|مستودع/], ['car', /سيارة|دراجة|موتور|بسكليت/], ['device', /موبايل|جوال|لابتوب|كمبيوتر|شاشة|تلفزيون|راوتر/],
     ['medical', /كرسي متحرك|سرير مشفى|عكاز|طبي|أكسجين|اكسجين/], ['home', /براد|غسالة|غرفة|كنباي|طقم|فرن|مروحة|مكيف|سجاد/], ['work', /مكنة|ماكينة|معدات|فترينة|رفوف|مولدة/]];
   const pick = (list, text, other) => (list.find(([, re]) => re.test(text)) || [other])[0];
-  const add = (kind, v) => api('/rest/v1/rpc/souq_add', { method: 'POST', body: { p: { kind, deal: pick(DEALS, `${v.note} ${v.title}`, 'sale'), cat: pick(CATS, `${v.title} ${v.note}`, 'other'), note: v.note, phone: v.phone, title: v.title, area: v.area } } });
+  const add = (kind, v) => api('/rest/v1/rpc/souq_add', { method: 'POST', body: { p: { kind, deal: kind === 'lost' ? (/لقيت|وجدت|وجدنا|عثر|موجود/.test(v.note) && !/مفقود|ضاع|فقد/.test(v.note) ? 'found' : 'lost') : pick(DEALS, `${v.note} ${v.title}`, 'sale'), cat: pick(CATS, `${v.title} ${v.note}`, 'other'), note: v.note, phone: v.phone, title: v.title, area: v.area } } });
   // إضافة ما يصل على واتساب بلا شروط (0094): لصق الرسالة يملأ الرقم والملاحظة
   function quick(el, box) {
     const d = document.createElement('details');
@@ -69,8 +69,8 @@ export function mount(kit) {
     };
   }
   // وجهات «أضف من رسالة» في الإدارة (الخانات المطلوبة ودالة الإضافة)
-  const WHEN = { want: /(مطلوب|بدي|بحاجة)[^\n]{0,40}(للشراء|شراء|اشتري|أشتري|استئجار|للإيجار|للايجار|للآجار|تبرع)/, offer: /للبيع|للإيجار|للايجار|للآجار|للاجار|للتبديل|معروض|مجاناً|مجانا/ };
-  const dest = () => [['want', KINDS[1][1]], ['offer', KINDS[0][1]]].map(([kind, label]) => ({
+  const WHEN = { lost: /مفقود|ضاع|ضايع|فقدت|فقدنا|عثرت|عثرنا|لقيت|لقينا/, want: /(مطلوب|بدي|بحاجة)[^\n]{0,40}(للشراء|شراء|اشتري|أشتري|استئجار|للإيجار|للايجار|للآجار|تبرع)/, offer: /للبيع|للإيجار|للايجار|للآجار|للاجار|للتبديل|معروض|مجاناً|مجانا/ };
+  const dest = () => [['lost', KINDS[2][1]], ['want', KINDS[1][1]], ['offer', KINDS[0][1]]].map(([kind, label]) => ({
     label, match: WHEN[kind], fields: ['title', 'area'], add: async (v) => (await add(kind, v)).ok,
   }));
   const task = () => [{ href: '#progs?souq', n: 0, rank: 1, label: 'إعلانات السوق', hint: 'تنتظر موافقتك أو عليها بلاغ', icon: 'tag', load: () => call('ads').then((r) => r.ads.filter((a) => a.status === 'wait' || a.status === 'hidden' || a.reports).length) }];
