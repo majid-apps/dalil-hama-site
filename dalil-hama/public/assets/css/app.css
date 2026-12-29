@@ -549,7 +549,7 @@ body.compact #prog-home { display: none !important; }
 /* الواجهة المختصرة (طلب مجيد 29/12): الشعار والتعريف سطر لكل منهما، والتصنيفات السريعة تحت الطوارئ */
 .hero .tagline, .hero .lead { white-space: nowrap; }
 .hero .tagline { font-size: clamp(12px, 3.75vw, 22px); }
-.hero .lead { font-size: clamp(11px, 3.4vw, 16px); }
+.hero .lead { font-size: clamp(11px, 3.2vw, 16px); }
 #prog-home { display: flex; flex-wrap: wrap; gap: 8px; max-width: 460px; margin: 12px auto 0; }
 @media (max-width: 389px) { #prog-home a.btn { font-size: 12.5px !important; padding-inline: 2px !important; } }
 .quick.in-page { margin-top: 12px; }
