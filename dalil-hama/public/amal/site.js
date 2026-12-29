@@ -4,7 +4,7 @@ export function mount(kit) {
   return {
     home: () => {
       const p = (kit.settings() || {}).prog_amal;
-      return p && p.on === true ? `<div style="display:flex;gap:8px;flex-basis:100%">${b('need', '#0f5e9c', '🔍 مطلوب:إصلاح/عامل/موظف')}${b('seek', '#5b3f8c', '🧰 معروض:صنعة/خبرة/ورشة')}</div>` : '';
+      return p && p.on === true ? `<div style="display:flex;gap:8px;flex-basis:100%">${b('need', '#2471a8', '🔍 مطلوب:<br>إصلاح/عامل/موظف')}${b('seek', '#546e86', '🧰 معروض:<br>صنعة/خبرة/ورشة')}</div>` : '';
     },
   };
 }
