@@ -1049,7 +1049,7 @@ function viewDash(el) {
   const chartV = list.map(([day, v]) => `<div class="col" data-tip="${day.slice(5)}: ${v.visit || 0} زيارة · ${v.search || 0} بحث"><div class="seg" style="height:${((v.visit || 0) / maxV) * 100}%;background:var(--brand)"></div></div>`).join('');
   const t = { ...hubCounts(), sender: senderReports().length, edit: A.listings.filter(isEdit).length,
     stale: A.listings.filter((r) => isCand(r) && isSent(r) && (sentDays(r) ?? 0) >= STALE_DAYS).length };
-  const progTasks = P.hook('task');
+  const progTasks = P.hook('task').flat();
   // rank: ترتيب المهمة بين ما ينتظرك؛ 0 عدّاد للعلم (لا يُلوَّن ويبقى آخراً)
   const task = (href, n, label, hint, ic, rank) => `<a class="task${rank && n ? ' on' : ''}" data-rank="${rank}" href="${href}">${I(ic)}<b>${fmtNum(n)}</b><span>${label}<small>${hint}</small></span></a>`;
   el.innerHTML = `
@@ -1061,7 +1061,7 @@ function viewDash(el) {
         ${task('#cands?tab=sent', t.sent, 'بانتظار ردّهم', t.stale ? `منهم ${fmtNum(t.stale)} منذ أكثر من أسبوع: أعد مراسلتهم` : 'انشر من وافق منهم', 'clock', 6)}
         ${task('#cands?tab=rep', t.rep, 'بلاغات', t.sender ? `منها ${fmtNum(t.sender)} من جهاز المرسل لا صاحب الرقم` : 'صحّح أو أخفِ', 'flag', 3)}
         ${t.edit ? task('#cands?tab=edit', t.edit, 'بطاقات عُدّلت', 'أشعر أصحابها بالتعديل', 'edit', 4) : ''}
-        ${progTasks.map((x) => task(x.href, x.n, x.label, x.hint, x.icon, 2)).join('')}
+        ${progTasks.map((x) => task(x.href, x.n, x.label, x.hint, x.icon, x.rank ?? 2)).join('')}
         ${progList().length ? task('#progs', A.progAsks || 0, 'طلبات البرامج', 'طلبات تفعيل تنتظر موافقتك', 'grid', 1) : ''}
         ${task('#listings', s.approved, 'منشور في الدليل', 'عدد الأنشطة الظاهرة للزوار', 'list', 0)}
       </div></div>
@@ -1101,7 +1101,7 @@ function viewDash(el) {
     $('.tasks-none', el).hidden = !!$('.task.on', box);
   };
   sortTasks();
-  const setTask = (href, n) => { const a = $(`.task[href="${href}"]`, el); if (a) { a.classList.toggle('on', n > 0); $('b', a).textContent = fmtNum(n); sortTasks(); } };
+  const setTask = (href, n) => { const a = $(`.task[href="${href}"]`, el); if (a) { a.classList.toggle('on', n > 0 && a.dataset.rank !== '0'); $('b', a).textContent = fmtNum(n); sortTasks(); } };
   loadProgs().then(() => setTask('#progs', A.progAsks)).catch(() => {});
   for (const x of progTasks) x.load().then((n) => setTask(x.href, n)).catch(() => {});
   el.querySelectorAll('[data-only]').forEach((a) => a.addEventListener('click', () => { A.f = { q: '', cat: '', status: 'approved', flag: a.dataset.only, area: '', sort: 'new' }; A.page = 0; }));

@@ -29,5 +29,15 @@ export function mount(kit) {
       panel(el);
     };
   }
-  return { progs: (el) => { panel(el); } };
+  // عدّادان في «مهام اليوم»: البلاغات تُلوَّن حين توجد، والإعلانات للعلم
+  let got;
+  const ads = () => { got = got || call('ads').then((r) => r.ads); return got; };
+  const task = () => {
+    got = null;
+    return [
+      { href: '#progs?shahn=r', n: 0, label: 'بلاغات شحنلي', hint: '', icon: 'flag', load: () => ads().then((l) => l.filter((a) => a.reports || a.status === 'hidden').length) },
+      { href: '#progs?shahn', n: 0, rank: 0, label: 'إعلانات شحنلي', hint: '', icon: 'grid', load: () => ads().then((l) => l.length) },
+    ];
+  };
+  return { progs: (el) => { panel(el); }, task };
 }
