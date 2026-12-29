@@ -13,7 +13,7 @@ export function mount(kit) {
     d.style.cssText = 'border-top:1px solid var(--line);padding:10px 0';
     d.innerHTML = `<summary><b>➕ إضافة إعلان من رسالة</b></summary><form style="display:grid;gap:8px;margin-top:8px">
       <textarea name="note" class="input" rows="3" placeholder="الصق رسالة واتساب"></textarea>
-      <select name="kind" class="input">${[['need','مطلوب: إصلاح /عامل/موظف'],['seek','معروض: صنعة/ورشة']].map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
+      <select name="kind" class="input">${[['need','مطلوب: عامل/إصلاح'],['seek','معروض: صنعة/ورشة']].map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
       <input name="title" class="input" required minlength="2" maxlength="60" placeholder="العمل: محاسب، ناطور…"><input name="area" class="input" maxlength="60" placeholder="الحي أو القرية (اختياري)">
       <input name="phone" class="input" dir="ltr" required placeholder="09xxxxxxxx">
       <button class="btn btn-primary">انشر</button></form>`;
@@ -63,7 +63,7 @@ export function mount(kit) {
   }
   // وجهات «أضف من رسالة» في الإدارة (الخانات المطلوبة ودالة الإضافة)
   const WHEN = { seek: /(أبحث|ابحث|بدور|عم دور|بدي)\s*(عن|على)?\s*(عمل|شغل|وظيفة)/, need: /(مطلوب|بحاجة)[^\n]{0,40}(عامل|موظف|شب|شاب|صبية|آنسة|انسة|معلم|سائق|محاسب|كاشير|أجير|اجير|للعمل|للشغل|وظيفة)/ };
-  const dest = () => [['need','مطلوب: إصلاح /عامل/موظف'],['seek','معروض: صنعة/ورشة']].map(([kind, label]) => ({
+  const dest = () => [['need','مطلوب: عامل/إصلاح'],['seek','معروض: صنعة/ورشة']].map(([kind, label]) => ({
     label, match: WHEN[kind], fields: ['title', 'area'],
     add: async (v) => (await api('/rest/v1/rpc/amal_add', { method: 'POST', body: { p: { kind, note: v.note, phone: v.phone, title: v.title, area: v.area } } })).ok,
   }));
