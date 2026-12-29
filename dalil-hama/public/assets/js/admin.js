@@ -542,7 +542,7 @@ const TABS = [
   ['preview', 'المعاينة', 'eye'],
 ];
 const TAB_OF = { goods: 'dash', progs: 'dash', quality: 'dash', cats: 'dash', areas: 'dash', io: 'dash', excl: 'dash', log: 'dash', settings: 'dash' };
-const HOME = VIEWS[0][0];   // الافتراضية: لوحة الحملة (قرار مجيد 11/12)
+const HOME = 'dash';   // يفتح البرنامج على «مهام اليوم» (طلب مجيد 29/12)
 const ALIAS = { inbox: ['cands', null], pending: ['cands', 'cand'], reports: ['cands', 'rep'] };
 
 function renderShell() {
@@ -851,7 +851,8 @@ async function viewProgs(el) {
   // ما ينتظر موافقتك أولاً (الأقدم قبل الأحدث)، ثم ما تعذّر تحميله، ثم المتوقف، ثم البقية
   const rank = (p) => (p.r && p.r.asks.length ? 0 : p.err ? 1 : p.r.on ? 3 : 2);
   const oldest = (p) => (rank(p) ? 0 : Math.min(...p.r.asks.map((g) => Date.parse(g.at) || 0)));
-  const shown = [...A.progs].sort((a, b) => rank(a) - rank(b) || oldest(a) - oldest(b));
+  const asked = hashParam('asks') !== null && A.progs.some((p) => rank(p) === 0);   // من مربع «طلبات البرامج»: أصحاب الطلبات وحدهم
+  const shown = A.progs.filter((p) => !asked || rank(p) === 0).sort((a, b) => rank(a) - rank(b) || oldest(a) - oldest(b));
   el.innerHTML = shown.length ? shown.map((p) => `<div class="panel" data-p="${p.id}" style="margin-top:0"><h2>${I(p.icon)}${esc(p.title)}</h2>
       ${p.err ? `<p>${esc(p.err)}</p>` : `${p.r.asks.map((g) => askHtml(p, g)).join('')}
       <p${p.r.asks.length ? ' style="border-top:1px solid var(--line);padding-top:12px;margin-top:12px"' : ''}>${p.r.on ? `يعمل. مفعّل على ${fmtNum(p.r.live)} بطاقة.` : '<b>متوقف.</b> أزراره مخفية، وبياناته محفوظة.'}</p>
@@ -1062,7 +1063,7 @@ function viewDash(el) {
         ${task('#cands?tab=rep', t.rep, 'بلاغات', t.sender ? `منها ${fmtNum(t.sender)} من جهاز المرسل لا صاحب الرقم` : 'صحّح أو أخفِ', 'flag', 3)}
         ${t.edit ? task('#cands?tab=edit', t.edit, 'بطاقات عُدّلت', 'أشعر أصحابها بالتعديل', 'edit', 4) : ''}
         ${progTasks.map((x) => task(x.href, x.n, x.label, x.hint, x.icon, x.rank ?? 2)).join('')}
-        ${progList().length ? task('#progs', A.progAsks || 0, 'طلبات البرامج', 'طلبات تفعيل تنتظر موافقتك', 'grid', 1) : ''}
+        ${progList().length ? task('#progs?asks', A.progAsks || 0, 'طلبات البرامج', 'طلبات تفعيل تنتظر موافقتك', 'grid', 1) : ''}
         ${task('#listings', s.approved, 'منشور في الدليل', 'عدد الأنشطة الظاهرة للزوار', 'list', 0)}
       </div></div>
     <div class="quick-links">
@@ -1102,7 +1103,7 @@ function viewDash(el) {
   };
   sortTasks();
   const setTask = (href, n) => { const a = $(`.task[href="${href}"]`, el); if (a) { a.classList.toggle('on', n > 0 && a.dataset.rank !== '0'); $('b', a).textContent = fmtNum(n); sortTasks(); } };
-  loadProgs().then(() => setTask('#progs', A.progAsks)).catch(() => {});
+  loadProgs().then(() => setTask('#progs?asks', A.progAsks)).catch(() => {});
   for (const x of progTasks) x.load().then((n) => setTask(x.href, n)).catch(() => {});
   el.querySelectorAll('[data-only]').forEach((a) => a.addEventListener('click', () => { A.f = { q: '', cat: '', status: 'approved', flag: a.dataset.only, area: '', sort: 'new' }; A.page = 0; }));
   el.querySelectorAll('[data-term]').forEach((b) => b.addEventListener('click', () => { A.f = { q: b.dataset.term, cat: '', status: 'all', flag: '', area: '', sort: 'new' }; A.page = 0; location.hash = 'listings'; }));
@@ -2048,6 +2049,8 @@ function viewCands(el) {
   el.innerHTML = `<div class="hub-tiles">${tiles.join('')}</div><div id="hub-box"></div>`;
   el.querySelectorAll('[data-itab]').forEach((b) => b.addEventListener('click', () => { A.inboxTab = b.dataset.itab; A.candQ = ''; viewCands(el); }));
   const box = $('#hub-box', el);
+  // من مربع أو رابط يقصد قائمة بعينها: تظهر مباشرة دون تمرير فوق مربعات البوابة
+  if (tp) requestAnimationFrame(() => box.scrollIntoView());
   if (tab === 'rep') viewReports(box);
   else if (tab === 'imp') {
     box.innerHTML = '<div class="warnbox" style="margin-bottom:12px">كل ما يُستورد هنا يُضاف «مرشحاً» للمراجعة، ولا يُنشر حتى توافق عليه.</div><div class="panel" style="margin:0"><div id="imp-c"></div></div>';

@@ -7,7 +7,7 @@ export function mount(kit) {
   const KIND = { truck: 'سيارة فاضية', load: 'بضاعة' };
   async function panel(el) {
     const q = location.hash.split('?')[1] || '';   // من «مهام اليوم»: shahn أو shahn=r (البلاغات وحدها)
-    if (q.startsWith('darb')) return;
+    if (q && !q.startsWith('shahn')) return;
     const solo = q.startsWith('shahn'); const flagged = q === 'shahn=r';
     let ads; let banned;
     try { [{ ads }, { banned }] = await Promise.all([call('ads'), call('list')]); } catch (e) { toast(errMsg(e), true); return; }
