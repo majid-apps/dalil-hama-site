@@ -626,9 +626,6 @@ function renderChrome() {
   const total = state.items.length;
   const nCats = state.cats.filter((c) => state.allCounts.get(c.i)).length;
   $('#hero-stats').innerHTML = `<span><b>${fmtNum(total)}</b> رقماً وعنواناً</span><span><b>${fmtNum(nCats)}</b> تصنيفاً</span><span>${state.hasRural ? 'حماة ونواحيها' : 'حماة حصراً'}</span>`;
-  $('#quick').innerHTML = QUICK.filter(([id]) => state.catById.has(id) && state.allCounts.get(id))
-    .map(([id, label]) => { const c = state.catById.get(id); return `<a class="chip-hero" href="/?c=${c.i}" data-cat="${c.i}"><span aria-hidden="true">${c.ic}</span>${esc(label)}</a>`; }).join('')
-    + (state.hasRural ? `<a class="chip-hero" href="/?v=rural" data-nav="rural"><span aria-hidden="true">🌾</span>نواحي حماة</a>` : '');
   $('#nav-rural').hidden = !state.hasRural;
   $('#foot-rural').hidden = !state.hasRural;
   const an = state.settings.announcement;
@@ -666,6 +663,13 @@ function catTile(c) {
   return `<a class="cat" href="/?c=${c.i}" data-cat="${c.i}" style="--hue:${catHue(c)}"><span class="em" aria-hidden="true">${c.ic}</span><b>${esc(c.n)}</b><small>${nItems(state.counts.get(c.i) || 0)}</small></a>`;
 }
 
+// أزرار التصنيفات السريعة: تحت أرقام الطوارئ (طلب مجيد 29/12)
+function quickHtml() {
+  return `<div class="quick in-page" id="quick" aria-label="بحث سريع">${QUICK.filter(([id]) => state.catById.has(id) && state.allCounts.get(id))
+    .map(([id, label]) => { const c = state.catById.get(id); return `<a class="chip-hero" href="/?c=${c.i}" data-cat="${c.i}"><span aria-hidden="true">${c.ic}</span>${esc(label)}</a>`; }).join('')
+    + (state.hasRural ? `<a class="chip-hero" href="/?v=rural" data-nav="rural"><span aria-hidden="true">🌾</span>نواحي حماة</a>` : '')}</div>`;
+}
+
 function renderHome() {
   const emergency = state.settings.emergency || [];
   const cats = [...state.cats].filter((c) => state.counts.get(c.i)).sort((a, b) => (state.counts.get(b.i) || 0) - (state.counts.get(a.i) || 0));
@@ -676,6 +680,7 @@ function renderHome() {
   const areas = state.areas.filter((a) => state.areaCounts.get(a.n)).sort((a, b) => state.areaCounts.get(b.n) - state.areaCounts.get(a.n));
   let h = '';
   if (emergency.length) h += sosHtml(emergency);
+  h += quickHtml();
   h += dutyHtml();
   h += nearHtml();
   h += specHomeHtml();

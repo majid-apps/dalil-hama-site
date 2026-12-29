@@ -31,12 +31,12 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="/assets/fonts/plex-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/plex-arabic-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/css/app.css?v=40">
+<link rel="stylesheet" href="/assets/css/app.css?v=41">
 <link rel="stylesheet" href="/fajr/site.css?v=3"><!-- برنامج: fajr -->
 <link rel="stylesheet" href="/tasbih/site.css?v=4"><!-- برنامج: tasbih -->
 <script src="/assets/js/theme.js?v=3"></script>
 <script src="/assets/js/resume.js?v=2"></script>
-<script type="module" src="/assets/js/app.js?v=123"></script>
+<script type="module" src="/assets/js/app.js?v=124"></script>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"WebSite","name":"دليل حماة","url":"https://dalil-hama.majid.cfd/","inLanguage":"ar","potentialAction":{"@type":"SearchAction","target":"https://dalil-hama.majid.cfd/?q={q}","query-input":"required name=q"}}
 </script>
@@ -67,8 +67,7 @@
     <div class="wrap hero-inner">
       <h1 style="font-size:clamp(34px,10.4vw,64px);white-space:nowrap">دليل حماة <span style="display:inline">«بين يديك»</span></h1>
       <p class="tagline">خدماتك الطبية واحتياجاتك الخدمية اليومية بلمسة</p>
-      <p class="lead">أكثر من 16 ألف رقم وعنوان في المدينة وريفها، مع برامج طلبات وحسابات ومواعيد في خدمتك</p>
-      <div class="quick" id="quick" aria-label="بحث سريع"></div>
+      <p class="lead">أكثر من 16 ألف رقم مع برامج خدمية وحسابات</p>
       <form class="search" id="search-form" role="search" action="/" autocomplete="off">
         <svg class="ico" aria-hidden="true"><use href="/assets/img/icons.svg#search"/></svg>
         <label class="sr" for="q">ابحث في دليل حماة</label>
@@ -81,7 +80,7 @@
         <div class="btns"><a class="btn btn-fajr" href="https://majid.cfd/fajr/?c=boys&amp;src=dalil" target="_blank" rel="noopener" data-act="fajr">💪 فرسان الفجر</a><!-- برنامج: tasbih --><span class="sal-wrap"><a class="btn btn-sal" href="#salawat" data-act="salawat" aria-label="المسبحة المليارية بالصلاة على خير البرية ﷺ"><small>المليارية</small><i>ﷺ</i></a><a class="sal-chg" id="sal-chg" href="#salawat" aria-label="تغيير المسجد" hidden>✎</a></span><!-- /برنامج: tasbih --><a class="btn btn-sahar" href="https://majid.cfd/fajr/?c=girls&amp;src=dalil" target="_blank" rel="noopener" data-act="sahar">حُورُ السَّحَر 🌙</a></div>
       </div>
       <!-- /برنامج: fajr -->
-      <div id="prog-home" style="display:flex;flex-wrap:wrap;gap:8px;max-width:460px;margin:12px auto 0"></div>
+      <div id="prog-home"></div>
       <div class="hero-stats" id="hero-stats" hidden></div>
     </div>
     <div class="wave" aria-hidden="true"><svg viewBox="0 0 1440 46" preserveAspectRatio="none"><path fill="currentColor" d="M0 30c120-14 240-22 360-18s240 20 360 22 240-12 360-20 240-6 360 6v26H0Z"/></svg></div>
