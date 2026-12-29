@@ -245,8 +245,8 @@ function renderTasbih(el) {
         : `<div class="seg-tabs" role="tablist">${mosques.map((m) => `<button type="button" data-ms="${esc(m.id)}" aria-pressed="${m.id === d.mosque}">${esc(m.name.replace(/^جامع /, ''))} (${fmtNum(m.names)})</button>`).join('')}</div>`}
       <p class="muted" style="margin:10px 0 0;font-size:13px">لكل مسجد أسماؤه وتنافسه الأسبوعي (مساجد حملة الفجر تظهر هنا حين يسبّح فيها أحد). العدّاد العام واحد يجمع المساجد كلها${mosques.length <= 3 ? ` (${mosques.map((m) => `${esc(m.name.replace(/^جامع /, ''))}: ${fmtNum(m.all)}`).join(' · ')})` : ''}.</p></div>` : ''}
     ${sus.length ? `<div class="panel" style="border-color:var(--danger,#b3261e)"><h2 style="color:var(--danger,#b3261e)">🚨 أسماء مشكوك بها (${fmtNum(sus.length)})</h2>
-      <p class="muted" style="margin:-6px 0 10px;font-size:13px">قد تكون عشوائية أو غير مناسبة. راجعها ثم حدّدها واحذفها أو انقلها.</p>
-      <div style="display:flex;flex-wrap:wrap;gap:6px">${sus.slice(0, 40).map((x) => `<span class="pill">${esc(x.name)} <small style="opacity:.7">${esc(tsSuspect(x.name))}</small></span>`).join('')}${sus.length > 40 ? `<span class="muted">و${fmtNum(sus.length - 40)} أخرى</span>` : ''}</div>
+      <p class="muted" style="margin:-6px 0 10px;font-size:13px">اضغط الاسم لتعديله أو حذفه، أو حدّدها كلها معاً.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">${sus.slice(0, 40).map((x) => `<button type="button" class="pill" data-tn="${esc(x.name)}">${esc(x.name)} <small style="opacity:.7">${esc(tsSuspect(x.name))}</small></button>`).join('')}${sus.length > 40 ? `<span class="muted">و${fmtNum(sus.length - 40)} أخرى</span>` : ''}</div>
       <div class="ops mt"><button class="btn btn-danger" type="button" id="ts-selsus">${I('trash', 'sm')}تحديد المشكوك بها للحذف</button></div></div>` : ''}
     ${sim.length ? `<div class="panel"><h2>⚠️ أسماء متشابهة (${fmtNum(sim.length)})</h2>
       <p class="muted" style="margin:-6px 0 10px;font-size:13px">قد تكون لشخص واحد كتب اسمه بصيغتين. اختر الاسم الصحيح فيُضمّ إليه الباقي بأرصدتهم، أو «أشخاص مختلفون».</p>
