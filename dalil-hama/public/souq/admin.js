@@ -40,6 +40,40 @@ export function mount(kit) {
     };
     box.querySelector('summary').after(d);
   }
+  const picLib = () => import('./pics.js?v=1');
+  const pic = (id, n) => api('/rest/v1/rpc/sq_pic', { method: 'POST', body: { p_id: id, p_n: n } });
+  async function viewPics(a) {
+    const { showPics } = await picLib();
+    const d = document.createElement('dialog');
+    d.style.cssText = 'width:min(94vw,460px);border:0;border-radius:14px;padding:14px';
+    d.innerHTML = `<div style="display:flex;gap:8px"><button class="btn btn-primary" type="button" data-x>إغلاق</button><button class="btn btn-soft" type="button" data-del>احذف الصور</button></div><div></div>`;
+    d.addEventListener('close', () => d.remove());
+    d.querySelector('[data-x]').onclick = () => d.close();
+    d.querySelector('[data-del]').onclick = async () => {
+      try { for (const n of a.pics) await api('/rest/v1/rpc/sq_pic_put', { method: 'POST', body: { p: { id: a.id, n, pic: '' } } }); toast('حُذفت الصور'); d.close(); } catch (er) { toast(errMsg(er), true); }
+    };
+    document.body.append(d); d.showModal();
+    showPics(d.lastElementChild, a.pics, (n) => pic(a.id, n));
+  }
+  function pickPics(a, done) {
+    const free = (a.kind === 'want' ? [0] : [0, 1, 2]).filter((n) => !(a.pics || []).includes(n));
+    if (!free.length) { toast('صوره مكتملة. احذفها أولاً', true); return; }
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = free.length > 1;
+    inp.onchange = async () => {
+      const { shrink } = await picLib();
+      let n = 0;
+      try {
+        for (const file of [...inp.files].slice(0, free.length)) {
+          const d = await shrink(file);
+          if (d && (await api('/rest/v1/rpc/sq_pic_put', { method: 'POST', body: { p: { id: a.id, n: free[n], pic: d } } })).ok) n += 1;
+        }
+        toast(n ? `أضيفت ${n} صور` : 'لم تُرفع أي صورة', !n);
+      } catch (er) { toast(errMsg(er), true); }
+      done();
+    };
+    inp.click();
+  }
   async function panel(el) {
     const q = location.hash.split('?')[1] || '';   // من «مهام اليوم»: souq
     if (q && !q.startsWith('souq')) return;
@@ -53,7 +87,7 @@ export function mount(kit) {
     box.open = !!q || wait > 0;
     box.innerHTML = `<summary><b>إعلانات سوق حماة (${ads.length})${wait ? ` · ${wait} تنتظر` : ''}</b></summary>${ads.map((a) => `<div data-id="${a.id}" style="border-top:1px solid var(--line);padding:10px 0">
         <p>${KIND[a.kind]} (${DEAL[a.deal]}): <b>${esc(a.title)}</b>، ${esc(a.area)}<br>${a.name ? `${esc(a.name)}، ` : ''}<bdi dir="ltr">${esc(formatPhone(a.phone))}</bdi> · ${STATE[a.status]}${a.reports ? ` · بلاغات ${a.reports}` : ''}${a.price ? `<br>السعر ${Number(a.price).toLocaleString('en-US')} ل.س` : ''}${a.note ? `<br>${esc(a.note)}` : ''}</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">${a.status === 'wait' ? '<button class="btn btn-primary" type="button" data-sq="ok">موافقة ونشر</button>' : ''}${a.status === 'hidden' || a.reports ? `<button class="btn btn-soft" type="button" data-sq="show">${a.status === 'hidden' ? 'أعد إظهاره' : 'تجاهل البلاغ'}</button>` : ''}<button class="btn btn-soft" type="button" data-sq="drop">${a.status === 'wait' ? 'رفض' : 'حذف'}</button><button class="btn btn-soft" type="button" data-sq="ban">حظر الرقم</button></div></div>`).join('')}
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-soft" type="button" data-sq="addpic">📷 أضف صور</button>${a.pics && a.pics.length ? `<button class="btn btn-soft" type="button" data-sq="pics">الصور (${a.pics.length})</button>` : ''}${a.status === 'wait' ? '<button class="btn btn-primary" type="button" data-sq="ok">موافقة ونشر</button>' : ''}${a.status === 'hidden' || a.reports ? `<button class="btn btn-soft" type="button" data-sq="show">${a.status === 'hidden' ? 'أعد إظهاره' : 'تجاهل البلاغ'}</button>` : ''}<button class="btn btn-soft" type="button" data-sq="drop">${a.status === 'wait' ? 'رفض' : 'حذف'}</button><button class="btn btn-soft" type="button" data-sq="ban">حظر الرقم</button></div></div>`).join('')}
       ${q ? `<p style="margin-top:12px"><a class="btn btn-soft" href="#progs">كل البرامج</a></p><style>:has(> #souq-ads) > :not(#souq-ads) { display: none; }</style>` : ''}
       ${banned.map((p) => `<p data-phone="${esc(p)}" style="border-top:1px solid var(--line);padding-top:10px">محظور <bdi dir="ltr">${esc(formatPhone(p))}</bdi> <button class="btn btn-soft" type="button" data-sq="unban">رفع الحظر</button></p>`).join('')}`;
     el.append(box);
@@ -61,7 +95,13 @@ export function mount(kit) {
     box.onclick = async (e) => {
       const b = e.target.closest('[data-sq]'); if (!b) return;
       e.stopPropagation();
-      const what = b.dataset.sq; const row = b.closest('[data-id], [data-phone]');
+      const what = b.dataset.sq;
+      if (what === 'addpic' || what === 'pics') {
+        const ad = ads.find((x) => x.id === Number(b.closest('[data-id]').dataset.id));
+        if (what === 'pics') viewPics(ad); else pickPics(ad, () => panel(el));
+        return;
+      }
+      const row = b.closest('[data-id], [data-phone]');
       if (what === 'ban' && !(await confirmBox('حظر الرقم؟ تُحذف كل إعلاناته ولا يعلن بعدها.', { ok: 'احظر', danger: true }))) return;
       b.disabled = true;
       try { await call(what, row.dataset.id ? { id: Number(row.dataset.id) } : { phone: row.dataset.phone }); toast('تم'); } catch (er) { toast(errMsg(er), true); }
@@ -78,8 +118,9 @@ export function mount(kit) {
   const inbox = () => call('ads').then((r) => r.ads.filter((a) => a.status === 'wait' || a.status === 'hidden' || a.reports).map((a) => ({
     at: a.at, tag: 'السوق', phone: a.phone, title: `${KIND[a.kind]} (${DEAL[a.deal]}): ${a.title}`,
     text: [[a.area, a.note].filter(Boolean).join('، '), a.reports ? `بلاغات: ${a.reports}` : ''].filter(Boolean).join(' · '),
-    acts: [a.status === 'wait' ? ['ok', 'موافقة ونشر', true] : ['show', a.status === 'hidden' ? 'أعد إظهاره' : 'تجاهل البلاغ', true], ['drop', a.status === 'wait' ? 'رفض' : 'حذف'], ['ban', 'حظر الرقم']],
+    acts: [a.status === 'wait' ? ['ok', 'موافقة ونشر', true] : ['show', a.status === 'hidden' ? 'أعد إظهاره' : 'تجاهل البلاغ', true], ['drop', a.status === 'wait' ? 'رفض' : 'حذف'], ['ban', 'حظر الرقم'], ...(a.pics && a.pics.length ? [['pics', `الصور (${a.pics.length})`]] : [])],
     run: async (k) => {
+      if (k === 'pics') { viewPics(a); return false; }
       if (k === 'ban' && !(await kit.confirmBox('حظر الرقم؟ تُحذف كل إعلاناته ولا يعلن بعدها.', { ok: 'احظر', danger: true }))) return false;
       await call(k, { id: a.id });
       return true;

@@ -45,6 +45,12 @@ begin
   perform tt.ok(public.souq_add('{"kind":"want","title":"بيت","phone":"0944222222"}')->>'ok' = 'true' and jsonb_array_length(public.sq_view()->'ads') = 1, 'إضافة الإدارة تُنشر فوراً');
   perform tt.ok(public.souq_add('{"kind":"lost","deal":"lost","title":"طوق ذهب","phone":"0944333333"}')->>'ok' = 'true', 'مفقود');
   perform tt.err(public.souq_add('{"kind":"offer","deal":"found","title":"خطأ","phone":"0944333333"}'), 'bad', 'موجود ليس من المعروض');
+  select id into v_id from souq.ads where status = 'live' limit 1;
+  perform tt.ok(public.sq_pic_put(jsonb_build_object('id', v_id, 'n', 0, 'pic', 'data:image/jpeg;base64,AAAA'))->>'ok' = 'true', 'صورة من الإدارة');
+  perform tt.ok(public.sq_pic(v_id, 0)->>'pic' = 'data:image/jpeg;base64,AAAA', 'قراءة الصورة');
+  perform tt.err(public.sq_pic_put(jsonb_build_object('id', v_id, 'n', 1, 'pic', 'javascript:x')), 'bad', 'ليست صورة');
+  select id into v_id from souq.ads where kind = 'want' limit 1;
+  perform tt.err(public.sq_pic_put(jsonb_build_object('id', v_id, 'n', 1, 'pic', 'data:image/jpeg;base64,AAAA')), 'bad', 'المطلوب صورة واحدة');
   select id into v_id from souq.ads where status = 'wait' limit 1;
   perform public.souq_admin('ban', jsonb_build_object('id', v_id));
   perform tt.err(public.sq_post(base), 'banned', 'المحظور لا يعلن');

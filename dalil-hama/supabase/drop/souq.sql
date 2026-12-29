@@ -10,6 +10,6 @@ begin
   end loop;
 end $$;
 drop schema if exists souq cascade;
-delete from private.rate_limits where kind in ('souq', 'souq_post', 'souq_report');
+delete from private.rate_limits where kind in ('souq', 'souq_post', 'souq_report', 'souq_pic');
 commit;
 notify pgrst, 'reload schema';

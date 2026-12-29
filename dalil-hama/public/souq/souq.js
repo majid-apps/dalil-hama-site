@@ -1,6 +1,7 @@
 // «سوق حماة: معروض ومطلوب» (migration 0095): برنامج مستقل، قواعد فصله في docs/PROGRAMS.md. لا يستورد من الدليل إلا core.js.
 //   /souq/#offer المعروض، /souq/#want المطلوب، #new=offer أو want إعلان جديد، و#ad=رقم إعلان واحد (رابط المشاركة).
 import { rpc, esc, toLatinDigits, store, telHref, isMobile, normalizePhone, waHref, formatPhone } from '/assets/js/core.js';
+import { shrink, showPics } from './pics.js?v=1';
 
 const $ = (s, r = document) => r.querySelector(s);
 const box = $('#box');
@@ -72,7 +73,7 @@ function card(a, mine) {
   return `<div class="card" data-id="${a.id}"><span class="tag${a.kind === 'want' ? ' want' : ''}">${mine ? `${KIND[a.kind]} ` : ''}${DEAL[a.kind][a.deal]}</span>
     <p class="way">${esc(a.title)}</p>${a.price ? `<p class="price">${Number(a.price).toLocaleString('en-US')} ل.س</p>` : ''}
     <p class="mut">${CAT[a.cat]} · ${esc(a.area)}${a.name ? ` · ${esc(a.name)}` : ''} · <bdi dir="ltr">${esc(formatPhone(a.phone))}</bdi></p>
-    ${a.note ? `<p>${esc(a.note)}</p>` : ''}${until}<div class="acts">${acts}</div></div>`;
+    ${a.note ? `<p>${esc(a.note)}</p>` : ''}${a.pics && a.pics.length && !mine ? `<button class="b sm" type="button" data-do="pics">📷 الصور (${a.pics.length})</button><div data-pics></div>` : ''}${until}<div class="acts">${acts}</div></div>`;
 }
 const LOST = '<div class="note">من وجد غرضاً فليتأكد من صاحبه بعلامة فيه قبل تسليمه. لا تدفع شيئاً قبل استلام غرضك.</div>';
 const SAFE = '<div class="note">لا تدفع عربوناً قبل المعاينة. الدليل يعرّف الطرفين فقط ولا يضمن أحداً.</div>';
@@ -155,10 +156,11 @@ async function form(kind) {
     <label>الحي أو القرية<select name="area" required>${areas('', 'اختر')}</select></label>
     <label>تفاصيل (اختياري)<textarea name="note" maxlength="300" placeholder="${lost ? 'أين ومتى، وعلامة تعرفه بها…' : offer ? 'الحالة، القياس، المواصفات…' : 'المواصفات المطلوبة…'}"></textarea></label>
     <label id="price">السعر بالليرة (اختياري)<input name="price" inputmode="numeric" dir="ltr" maxlength="18"></label>
+    <label>${kind === 'want' ? 'صورة (اختياري)' : 'صور (اختياري، حتى 3)'}<input name="pics" type="file" accept="image/*"${kind === 'want' ? '' : ' multiple'}></label>
     <label>الاسم (اختياري)<input name="name" maxlength="40" value="${esc(m.name || '')}"></label>
     <label>رقم واتساب (يظهر في الإعلان)<input name="phone" type="tel" dir="ltr" maxlength="20" required autocomplete="tel" value="${esc(m.phone || '')}"></label>
     <label class="opt"><input type="checkbox" name="adult" required>عمري 18 سنة أو أكثر، وأوافق على نشر رقمي</label>
-    <p class="mut" style="margin-bottom:12px">يظهر بعد موافقة الإدارة ويبقى 30 يوماً. يُمنع السلاح والأدوية والعملات والآثار وطلب المال.</p>
+    <p class="mut" style="margin-bottom:12px">يظهر بعد موافقة الإدارة ويبقى 30 يوماً. يُمنع السلاح والأدوية والعملات والآثار وطلب المال، وصور الأشخاص والوثائق.</p>
     <p class="err" role="alert"></p><button class="b main full">أرسل</button></form>`;
   const f = $('#ad');
   const priced = () => ['sale', 'rent'].includes(f.elements.deal.value);
@@ -179,7 +181,13 @@ async function form(kind) {
     b.disabled = false;
     if (!r.ok) { err.textContent = errText(r.error); return; }
     store.set(ADS, { ...(store.get(ADS) || {}), [r.id]: r.token });
-    say('وصل إعلانك، يظهر بعد الموافقة');
+    let lostPics = 0; let n = 0;
+    b.disabled = true;
+    for (const file of [...f.elements.pics.files].slice(0, kind === 'want' ? 1 : 3)) {
+      const pic = await shrink(file);
+      if (pic && (await call('sq_pic_put', { p: { token: r.token, n, pic } })).ok) n += 1; else lostPics += 1;
+    }
+    say(lostPics ? 'وصل إعلانك، وتعذّر رفع بعض الصور' : 'وصل إعلانك، يظهر بعد الموافقة');
     location.hash = kind;
   };
 }
@@ -187,6 +195,12 @@ async function form(kind) {
 box.addEventListener('click', (e) => {
   const d = e.target.closest('[data-do]'); if (!d) return;
   const id = Number(d.closest('[data-id]').dataset.id); const what = d.dataset.do;
+  if (what === 'pics') {
+    const x = data.ads.find((y) => y.id === id); if (!x) return;
+    d.disabled = true;
+    showPics(d.nextElementSibling, x.pics, (n) => call('sq_pic', { p_id: id, p_n: n }));
+    return;
+  }
   if (what === 'report') { ask('إبلاغ عن الإعلان', 'أبلغ إن كان الإعلان احتيالاً أو ممنوعاً أو ليس لصاحب الرقم.', 'أبلغ', async () => { const r = await call('sq_report', { p_id: id }); say(r.ok ? 'وصل بلاغك' : errText(r.error)); }); return; }
   if (what === 'share') { const x = data.ads.find((y) => y.id === id) || mine.find((y) => y.id === id); if (x) share(x); return; }
   const a = mine.find((x) => x.id === id); if (!a) return;

@@ -3318,7 +3318,7 @@ const SITE_FILES = [
   'mawaed/index.html', 'mawaed/mawaed.js',
   'darb/index.html', 'darb/darb.js', 'darb/site.js', 'darb/admin.js', 'darb/places.js',
   'amal/index.html', 'amal/amal.js', 'amal/site.js', 'amal/admin.js',
-  'souq/index.html', 'souq/souq.js', 'souq/site.js', 'souq/admin.js', 'souq/places.js',
+  'souq/index.html', 'souq/souq.js', 'souq/pics.js', 'souq/site.js', 'souq/admin.js', 'souq/places.js',
   'shahn/index.html', 'shahn/shahn.js', 'shahn/site.js', 'shahn/admin.js', 'shahn/places.js',
   'tahalil/index.html', 'tahalil/tahalil.js', 'tahalil/catalog.js',
   'dawa/index.html', 'dawa/dawa.js',
