@@ -1259,7 +1259,9 @@ async function addItem(text, files = null) {
     if (same) dup[d.key] = same.title || `${same.from} ← ${same.to}`; else to.push(d.key);
   }
   if (!old && (shop || (!to.length && !Object.keys(dup).length))) to.push('card');
-  return { id: Date.now() + Math.random(), text, title: ((to.includes('card') && a.name) || R.titleOf(text)).slice(0, 60), area: a.area || guessArea(text) || '', phone: phone || phones[0] || '', cat: a.category_id || '',
+  let title = ((to.includes('card') && a.name) || R.titleOf(text)).slice(0, 60);
+  if (files && !/[\u0621-\u064A]{3}/.test(title)) title = '';   // قراءة صورة مشوّهة («ERT»): يُكتب العنوان باليد ولا يُنشر خطأ
+  return { id: Date.now() + Math.random(), text, title, area: a.area || guessArea(text) || '', phone: phone || phones[0] || '', cat: a.category_id || '',
     from: trip.from, toPlace: trip.to, to, dup, old: old ? old.id : 0, done: {}, err: '', files };
 }
 async function addLoadAds() {
