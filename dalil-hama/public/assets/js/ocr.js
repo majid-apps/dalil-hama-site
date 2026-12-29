@@ -211,6 +211,7 @@ export async function readImage(file, onStatus = () => {}, enough = () => false)
   const parts = Math.min(4, Math.max(1, Math.ceil(h0 / w0 / 2.4)));
   const w = await getWorker();
   const texts = []; const doubt = [];
+  let turn = 0;   // القراءة تتكرر على الصورة نفسها: يظهر رقمها فلا تبدو عائدة من البداية
   try {
     for (let p = 0; p < parts; p++) {
       const glued = new Set();
@@ -222,6 +223,7 @@ export async function readImage(file, onStatus = () => {}, enough = () => false)
       for (let i = 0; i < g.length; i++) g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
       const dark = localThreshold(g, W, H, false); const light = localThreshold(g, W, H, true);
       const read = async (c, digits, sparse = false) => {
+        const n = ++turn; report = (m) => onStatus(m.replace('قراءة النص', `قراءة ${n} (قد تبلغ 8، لا تغلق الشاشة)`));
         await w.setParameters({ tessedit_pageseg_mode: digits || sparse ? '11' : '3', tessedit_char_whitelist: digits ? DIGITS : '' });
         let t; const late = new Promise((_, no) => { t = setTimeout(() => no(new Error('استغرقت القراءة أكثر من دقيقتين؛ جرّب صورة أوضح أو أصغر')), 120000); });
         try {

@@ -1361,12 +1361,13 @@ function viewAdd(el) {
   $('#add-img', el).onchange = async (e) => {
     const files = [...e.target.files]; e.target.value = '';
     try {
-      const { readImage } = await import('./ocr.js?v=12'); await addLoadAds();
+      const { readImage } = await import('./ocr.js?v=13'); await addLoadAds();
       for (const [i, f] of files.entries()) {
         const { text } = await readImage(f, (s) => { st.textContent = `صورة ${i + 1} من ${files.length}: ${s}`; });
         S.items.unshift(await addItem((text || '').trim() || 'صورة بلا نص مقروء', [f])); draw();
       }
       st.textContent = 'راجع ما قُرئ من الصور، ولا سيما الرقم.';
+      if (!st.isConnected && onView('add')) reroute();   // انتقل وعاد أثناء القراءة: تُرسم النتيجة على الشاشة الحالية
     } catch (er) { st.textContent = ''; toast(errMsg(er), true); }
   };
   el.oninput = (e) => {
@@ -1987,7 +1988,7 @@ function adBoxInit(root, redraw) {
     if (adBusy.n) { toast('انتظر انتهاء القراءة الجارية', true); return; }
     adBusy.n = 1; let added = 0;
     try {
-      const [{ readImage }, { adPhones }] = await Promise.all([import('./ocr.js?v=12'), import('./ad.js?v=13')]);
+      const [{ readImage }, { adPhones }] = await Promise.all([import('./ocr.js?v=13'), import('./ad.js?v=13')]);
       for (const [i, f] of files.entries()) {
         const tag = files.length > 1 ? `صورة ${i + 1} من ${files.length}: ` : '';
         let text = ''; let a = null; let err = ''; let doubt = [];
