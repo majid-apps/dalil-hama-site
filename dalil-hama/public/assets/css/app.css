@@ -554,3 +554,5 @@ body.compact #prog-home { display: none !important; }
 @media (max-width: 389px) { #prog-home a.btn { font-size: 12.5px !important; padding-inline: 2px !important; } }
 .quick.in-page { margin-top: 12px; }
 .quick.in-page .chip-hero { background: var(--surface); border-color: var(--line); color: var(--ink); }
+/* أزرار البرامج في الرئيسية: طقم واحد متناسق بلون عاجي وحافة ذهبية (طلب مجيد 29/12)، فوق ألوان كل برنامج */
+#prog-home a.btn { background: linear-gradient(180deg, #fffaf0, #f4e8c8) !important; color: #0c4a40 !important; border: 1px solid #d9b862; box-shadow: 0 4px 12px -6px rgba(0, 0, 0, .45); font-weight: 700; white-space: nowrap; padding-inline: 3px !important; font-size: clamp(11px, 3.15vw, 14px) !important; line-height: 1.6; }

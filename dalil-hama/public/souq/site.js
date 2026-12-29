@@ -4,7 +4,7 @@ export function mount(kit) {
   return {
     home: () => {
       const p = (kit.settings() || {}).prog_souq;
-      return p && p.on === true ? `<div style="display:flex;gap:8px;flex-basis:100%">${b('offer', '#17734a', '🟢 معروض للبيع')}${b('want', '#a34a0b', '🟠 مطلوب للشراء')}</div>` : '';
+      return p && p.on === true ? `<div style="display:flex;gap:8px;flex-basis:100%">${b('offer', '#17734a', '🟢 معروض للبيع/آجار')}${b('want', '#a34a0b', '🟠 مطلوب للشراء/آجار')}</div>` : '';
     },
   };
 }
