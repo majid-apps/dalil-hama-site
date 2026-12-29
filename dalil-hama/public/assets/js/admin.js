@@ -1229,7 +1229,7 @@ async function viewInbox(el) {
 // ─────────────── أضف: إعلان أو دفعة إعلانات، كل واحد إلى كل بوابة تناسبه (route.js) ───────────────
 // الوجهات: «بطاقة في الدليل» وكل ما تعرضه البرامج في dest() = { prog, kind, short, match, fields, ads(), add(v) ← {ok,id}, pics؟(id, ملفات، kind) }.
 const ADD_KEY = 'dh:add';
-const routeLib = () => import('./route.js?v=2');
+const routeLib = () => import('./route.js?v=3');
 A.add = store.get(ADD_KEY) || { text: '', items: [], live: true };
 const addSave = () => store.set(ADD_KEY, { ...A.add, items: A.add.items.map(({ files, ...x }) => x) });
 const addDests = () => P.hook('dest').flat().map((d) => ({ ...d, key: `${d.prog}:${d.kind}` }));
@@ -1259,7 +1259,7 @@ async function addItem(text, files = null) {
     if (same) dup[d.key] = same.title || `${same.from} ← ${same.to}`; else to.push(d.key);
   }
   if (!old && (shop || (!to.length && !Object.keys(dup).length))) to.push('card');
-  return { id: Date.now() + Math.random(), text, title: ((shop && a.name) || R.titleOf(text)).slice(0, 60), area: a.area || guessArea(text) || '', phone: phone || phones[0] || '', cat: a.category_id || '',
+  return { id: Date.now() + Math.random(), text, title: ((to.includes('card') && a.name) || R.titleOf(text)).slice(0, 60), area: a.area || guessArea(text) || '', phone: phone || phones[0] || '', cat: a.category_id || '',
     from: trip.from, toPlace: trip.to, to, dup, old: old ? old.id : 0, done: {}, err: '', files };
 }
 async function addLoadAds() {
