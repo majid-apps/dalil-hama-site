@@ -2575,7 +2575,7 @@ function editListing(id, preset = {}) {
     const setLL = (la, ln) => { fe.lat.value = la; fe.lng.value = ln; };
     fe.coords.addEventListener('input', () => {
       const c = pair(fe.coords.value);
-      if (c) { setLL(c[0], c[1]); if (!fe.map_url.value || /query=-?\d/.test(fe.map_url.value) || plainCoords(fe.map_url.value)) fe.map_url.value = coordsUrl(c[0], c[1]); }
+      if (c) { setLL(c[0], c[1]); fe.map_url.value = coordsUrl(c[0], c[1]); }   // الرابط يتبع الدبوس دائماً: كان رابط «?q=» القديم يبقى فيفتح الموقع السابق
       else if (!fe.coords.value.trim()) setLL('', '');
     });
     // اللصق يستبدل القديم دائماً: كان الجديد يلتصق بآخره فيُحفظ القديم
@@ -2699,6 +2699,8 @@ function editListing(id, preset = {}) {
     };
     const pc = plainCoords(fd.get('map_url'));   // إحداثيات مكتوبة في خانة الرابط: تُحفظ كموقع ورابط خرائط
     if (pc) { body.lat = pc[0]; body.lng = pc[1]; body.map_url = coordsUrl(pc[0], pc[1]); }
+    // تغيّر الدبوس وبقي الرابط كما فُتحت البطاقة (مسودة مستعادة أو لصق إعلان): الرابط يتبع الدبوس
+    if (body.lat !== null && body.lng !== null && (body.lat !== r.lat || body.lng !== r.lng) && body.map_url && body.map_url === safeUrl(r.map_url)) body.map_url = coordsUrl(body.lat, body.lng);
     const stop = (t) => { err.textContent = t; err.hidden = false; err.scrollIntoView({ block: 'center' }); };
     if (body.name.length < 2) return stop('الاسم مطلوب.');
     // حقل مكتوب لم يُفهم كان يُحفظ فارغاً أو بالقيمة القديمة دون علمك
