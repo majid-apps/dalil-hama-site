@@ -1,0 +1,185 @@
+// «سوق حماة: معروض ومطلوب» (migration 0095): برنامج مستقل، قواعد فصله في docs/PROGRAMS.md. لا يستورد من الدليل إلا core.js.
+//   /souq/#offer المعروض، /souq/#want المطلوب، #new=offer أو want إعلان جديد، و#ad=رقم إعلان واحد (رابط المشاركة).
+import { rpc, esc, toLatinDigits, store, telHref, isMobile, normalizePhone, waHref, formatPhone } from '/assets/js/core.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const box = $('#box');
+const dlg = $('#dlg');
+const ADS = 'dh:souq-ads';   // {رقم الإعلان: رمزه} على جهاز صاحبه
+const ME = 'dh:souq-me';
+const ERR = {
+  rate: 'محاولات كثيرة خلال وقت قصير. حاول لاحقاً.',
+  off: 'السوق متوقف حالياً.',
+  mobile: 'اكتب رقم جوال صحيحاً يبدأ بـ09.',
+  area: 'اختر الحي أو القرية من القائمة.',
+  price: 'اكتب السعر أرقاماً بالليرة، أو اتركه فارغاً.',
+  adult: 'لا يُنشر إعلان لمن هم دون 18.',
+  banned: 'هذا الرقم موقوف عن الإعلان. راسل إدارة الدليل.',
+  many: 'لهذا الرقم 5 إعلانات قائمة. احذف واحداً أولاً.',
+  closed: 'السوق ممتلئ الآن. حاول لاحقاً.',
+  bad: 'تحقق من المعلومات المكتوبة.',
+  not_found: 'لم يعد موجوداً.',
+};
+const errText = (e) => ERR[e] || 'تعذّر الاتصال. تحقق من الإنترنت وحاول مجدداً.';
+const call = (fn, args = {}) => rpc(fn, args).catch(() => ({ ok: false }));
+const whole = (s) => { const t = toLatinDigits(s).replace(/[\s٬\u200e\u200f]/g, ''); return /^\d{1,3}([.,،٫]\d{3})+$/.test(t) ? t.replace(/[.,،٫]/g, '') : t; };
+
+const KIND = { offer: '🏷️ معروض', want: '🛒 مطلوب' };
+const DEAL = {
+  offer: { sale: 'للبيع', rent: 'للإيجار', free: 'مجاناً / تبرع', swap: 'للتبديل', loan: 'للإعارة' },
+  want: { sale: 'للشراء', rent: 'للاستئجار', free: 'أحتاج تبرعاً', swap: 'للتبديل', loan: 'للاستعارة' },
+};
+const CAT = { estate: 'عقارات', car: 'سيارات ودراجات', device: 'موبايلات وإلكترونيات', home: 'أثاث وأدوات منزلية', work: 'معدات محلات ومهن', medical: 'أدوات طبية', other: 'متفرقات' };
+const STATE = { wait: 'ينتظر موافقة الإدارة', live: 'منشور', done: 'تم', hidden: 'مخفي للمراجعة' };
+let data = null;
+let want = { kind: 'offer', deal: '', cat: '', area: '', q: '' };
+
+const say = (t) => { const n = $('#say'); n.textContent = t; n.classList.add('on'); setTimeout(() => n.classList.remove('on'), 2600); };
+function ask(title, body, ok, fn) {
+  dlg.innerHTML = `<h2>${title}</h2><p style="margin:8px 0">${body}</p><div class="acts"><button class="b main" type="button" data-y>${ok}</button><button class="b" type="button" data-x>تراجع</button></div>`;
+  $('[data-x]', dlg).onclick = () => dlg.close();
+  $('[data-y]', dlg).onclick = () => { dlg.close(); fn(); };
+  dlg.showModal();
+}
+const head = (title, back = true) => `<div class="head"><h1>${title}</h1><a class="b sm" href="${back ? `#${want.kind}` : '/'}">${back ? 'رجوع' : 'دليل حماة'}</a></div>`;
+const areas = (sel, first) => `<option value="">${first}</option>${[['حماة المدينة', 0], ...data.areas.map((a) => [a.n, a.r])].map(([n, r]) => `<option${n === sel ? ' selected' : ''} value="${esc(n)}">${esc(n)}${r ? ' (ريف)' : ''}</option>`).join('')}`;
+const opts = (list, sel, first) => `<option value="">${first}</option>${Object.entries(list).map(([v, t]) => `<option value="${v}"${v === sel ? ' selected' : ''}>${t}</option>`).join('')}`;
+const chips = (name, list, sel) => `<div class="chips">${list.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}"${v === sel ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+
+function card(a, mine) {
+  const until = mine ? `<p class="mut">${STATE[a.status]}${a.status === 'live' ? `، حتى ${a.until.slice(8)}/${a.until.slice(5, 7)}` : ''}</p>` : '';
+  const share = a.status === 'live' ? '<button class="b sm" type="button" data-do="share">مشاركة</button>' : '';
+  const acts = mine
+    ? `${share}${a.status === 'live' ? '<button class="b sm" type="button" data-do="done">تم، أخفِه</button>' : ''}${['live', 'done'].includes(a.status) ? '<button class="b sm" type="button" data-do="renew">جدّده 30 يوماً</button>' : ''}<button class="b sm bad" type="button" data-do="delete">احذف</button>`
+    : `<a class="b main sm" href="${esc(telHref(a.phone))}">اتصال</a><a class="b wa sm" target="_blank" rel="noopener" href="${esc(waHref(a.phone, `السلام عليكم، رأيت إعلانك «${a.title}» في سوق حماة.`))}">واتساب</a>${share}<button class="b sm" type="button" data-do="report">إبلاغ</button>`;
+  return `<div class="card" data-id="${a.id}"><span class="tag${a.kind === 'want' ? ' want' : ''}">${mine ? `${KIND[a.kind]} ` : ''}${DEAL[a.kind][a.deal]}</span>
+    <p class="way">${esc(a.title)}</p>${a.price ? `<p class="price">${Number(a.price).toLocaleString('en-US')} ل.س</p>` : ''}
+    <p class="mut">${CAT[a.cat]} · ${esc(a.area)}${a.name ? ` · ${esc(a.name)}` : ''} · <bdi dir="ltr">${esc(formatPhone(a.phone))}</bdi></p>
+    ${a.note ? `<p>${esc(a.note)}</p>` : ''}${until}<div class="acts">${acts}</div></div>`;
+}
+const SAFE = '<div class="note">لا تدفع عربوناً قبل المعاينة. الدليل يعرّف الطرفين فقط ولا يضمن أحداً.</div>';
+
+let mine = [];
+function drawList() {
+  const q = want.q.trim();
+  const list = data.ads.filter((a) => a.kind === want.kind && (!want.deal || a.deal === want.deal) && (!want.cat || a.cat === want.cat)
+    && (!want.area || a.area === want.area) && (!q || `${a.title} ${a.note} ${a.area}`.includes(q)));
+  $('#list').innerHTML = list.length ? list.map((a) => card(a)).join('') : '<div class="card"><p class="mut">لا إعلانات هنا بعد.</p></div>';
+}
+const drawMine = () => { const n = $('#mine'); if (n) n.innerHTML = mine.length ? `<h2 style="margin:0 2px 8px">إعلاناتي</h2>${mine.map((a) => card(a, true)).join('')}` : ''; };
+async function loadMine() {
+  const all = store.get(ADS) || {};
+  if (!Object.keys(all).length) { mine = []; return; }
+  const r = await call('sq_mine', { p_tokens: Object.values(all).slice(-20) });
+  if (r.ok) mine = r.ads;
+}
+
+async function load() {
+  const r = await call('sq_view');
+  if (!r.ok) {
+    box.innerHTML = `${head('سوق حماة', false)}<div class="card"><p>${errText(r.error)}</p>${r.error === 'off' ? '' : '<div class="acts"><button class="b" type="button" id="again">حاول مجدداً</button></div>'}</div>`;
+    const b = $('#again'); if (b) b.onclick = route;
+    return false;
+  }
+  data = r;
+  return true;
+}
+
+async function home() {
+  if (!data) box.innerHTML = '<p class="mut">جارٍ التحميل…</p>';
+  if (!(await load())) return;
+  box.innerHTML = `${head('سوق حماة', false)}
+    <div class="two" style="margin-bottom:12px">${Object.entries(KIND).map(([k, t]) => `<a class="b${want.kind === k ? ' main' : ''}" href="#${k}">${t}</a>`).join('')}</div>
+    <a class="b full" href="#new=${want.kind}" style="margin-bottom:12px">➕ أضف إعلانك</a>
+    ${SAFE}<div id="mine"></div>
+    <form class="card" id="find">${chips('deal', [['', 'الكل'], ...Object.entries(DEAL[want.kind])], want.deal)}
+      <label>القسم<select name="cat">${opts(CAT, want.cat, 'الكل')}</select></label>
+      <label>الحي أو القرية<select name="area">${areas(want.area, 'الكل')}</select></label>
+      <label style="margin:0">بحث<input name="q" type="search" maxlength="40" placeholder="براد، بيت، دراجة…" value="${esc(want.q)}"></label></form>
+    <div id="list"></div>`;
+  const f = $('#find');
+  f.onsubmit = (e) => e.preventDefault();
+  f.oninput = () => { want = { kind: want.kind, deal: f.elements.deal.value, cat: f.elements.cat.value, area: f.elements.area.value, q: f.elements.q.value }; drawList(); };
+  drawList(); drawMine();
+  await loadMine(); drawMine();
+}
+
+// رابط المشاركة: إعلان واحد، وتحته الدخول إلى السوق
+async function one(id) {
+  box.innerHTML = '<p class="mut">جارٍ التحميل…</p>';
+  if (!(await load())) return;
+  const a = data.ads.find((x) => x.id === id);
+  if (a) want.kind = a.kind;
+  box.innerHTML = `${head('سوق حماة', false)}${a ? `${SAFE}<div id="list">${card(a)}</div>` : '<div class="card"><p>انتهى هذا الإعلان أو أُخفي.</p></div>'}
+    <a class="b main full" href="#${want.kind}">كل الإعلانات</a>`;
+}
+
+async function share(a) {
+  const url = `${location.origin}/souq/#ad=${a.id}`;
+  const text = `${DEAL[a.kind][a.deal]}: ${a.title} (${a.area})`;
+  try {
+    if (navigator.share) await navigator.share({ text, url });
+    else { await navigator.clipboard.writeText(`${text}\n${url}`); say('نُسخ الرابط'); }
+  } catch { /* أغلق الزائر نافذة المشاركة */ }
+}
+
+async function form(kind) {
+  if (!data && !(await load())) return;
+  const m = store.get(ME) || {}; const offer = kind === 'offer';
+  box.innerHTML = `${head(offer ? 'إعلان معروض' : 'إعلان مطلوب')}<form class="card" id="ad">
+    ${chips('deal', Object.entries(DEAL[kind]), 'sale')}
+    <label>القسم<select name="cat" required>${opts(CAT, '', 'اختر')}</select></label>
+    <label>${offer ? 'ماذا تعرض؟' : 'ماذا تطلب؟'}<input name="title" minlength="2" maxlength="60" required placeholder="براد، بيت غرفتين، كرسي متحرك…"></label>
+    <label>الحي أو القرية<select name="area" required>${areas('', 'اختر')}</select></label>
+    <label>تفاصيل (اختياري)<textarea name="note" maxlength="300" placeholder="${offer ? 'الحالة، القياس، المواصفات…' : 'المواصفات المطلوبة…'}"></textarea></label>
+    <label id="price">السعر بالليرة (اختياري)<input name="price" inputmode="numeric" dir="ltr" maxlength="18"></label>
+    <label>الاسم (اختياري)<input name="name" maxlength="40" value="${esc(m.name || '')}"></label>
+    <label>رقم واتساب (يظهر في الإعلان)<input name="phone" type="tel" dir="ltr" maxlength="20" required autocomplete="tel" value="${esc(m.phone || '')}"></label>
+    <label class="opt"><input type="checkbox" name="adult" required>عمري 18 سنة أو أكثر، وأوافق على نشر رقمي</label>
+    <p class="mut" style="margin-bottom:12px">يظهر بعد موافقة الإدارة ويبقى 30 يوماً. يُمنع السلاح والأدوية والعملات والآثار وطلب المال.</p>
+    <p class="err" role="alert"></p><button class="b main full">أرسل</button></form>`;
+  const f = $('#ad');
+  const priced = () => ['sale', 'rent'].includes(f.elements.deal.value);
+  f.oninput = () => { $('#price').hidden = !priced(); };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const err = $('.err', f); const b = $('.main', f); const phone = normalizePhone(toLatinDigits(f.elements.phone.value));
+    err.textContent = '';
+    const price = priced() ? whole(f.elements.price.value) : '';
+    if (price && !/^[1-9]\d{0,11}$/.test(price)) { err.textContent = ERR.price; f.elements.price.focus(); return; }
+    if (!isMobile(phone)) { err.textContent = ERR.mobile; f.elements.phone.focus(); return; }
+    const p = { kind, deal: f.elements.deal.value, cat: f.elements.cat.value, title: f.elements.title.value, area: f.elements.area.value,
+      note: f.elements.note.value, price, name: f.elements.name.value, phone, adult: true };
+    store.set(ME, { phone, name: p.name });
+    b.disabled = true;
+    const r = await call('sq_post', { p });
+    b.disabled = false;
+    if (!r.ok) { err.textContent = errText(r.error); return; }
+    store.set(ADS, { ...(store.get(ADS) || {}), [r.id]: r.token });
+    say('وصل إعلانك، يظهر بعد الموافقة');
+    location.hash = kind;
+  };
+}
+
+box.addEventListener('click', (e) => {
+  const d = e.target.closest('[data-do]'); if (!d) return;
+  const id = Number(d.closest('[data-id]').dataset.id); const what = d.dataset.do;
+  if (what === 'report') { ask('إبلاغ عن الإعلان', 'أبلغ إن كان الإعلان احتيالاً أو ممنوعاً أو ليس لصاحب الرقم.', 'أبلغ', async () => { const r = await call('sq_report', { p_id: id }); say(r.ok ? 'وصل بلاغك' : errText(r.error)); }); return; }
+  if (what === 'share') { const x = data.ads.find((y) => y.id === id) || mine.find((y) => y.id === id); if (x) share(x); return; }
+  const a = mine.find((x) => x.id === id); if (!a) return;
+  const go = async () => { d.disabled = true; const r = await call('sq_done', { p_token: a.token, p_act: what }); if (!r.ok && r.error !== 'not_found') { d.disabled = false; say(errText(r.error)); return; } mine = []; await home(); };
+  if (what === 'delete') ask('حذف الإعلان', esc(a.title), 'احذف', go); else go();
+});
+
+function route() {
+  if (dlg.open) dlg.close();
+  const h = location.hash.slice(1);
+  const n = /^new=(offer|want)$/.exec(h);
+  if (n) { want.kind = n[1]; form(n[1]); return; }
+  const s = /^ad=(\d+)$/.exec(h);
+  if (s) { one(Number(s[1])); return; }
+  if ((h === 'offer' || h === 'want') && h !== want.kind) want = { ...want, kind: h, deal: '' };
+  home();
+}
+addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
+route();
