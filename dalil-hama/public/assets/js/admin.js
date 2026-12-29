@@ -1229,7 +1229,7 @@ async function viewInbox(el) {
 // ─────────────── أضف: إعلان أو دفعة إعلانات، كل واحد إلى كل بوابة تناسبه (route.js) ───────────────
 // الوجهات: «بطاقة في الدليل» وكل ما تعرضه البرامج في dest() = { prog, kind, short, match, fields, ads(), add(v) ← {ok,id}, pics؟(id, ملفات، kind) }.
 const ADD_KEY = 'dh:add';
-const routeLib = () => import('./route.js?v=1');
+const routeLib = () => import('./route.js?v=2');
 A.add = store.get(ADD_KEY) || { text: '', items: [], live: true };
 const addSave = () => store.set(ADD_KEY, { ...A.add, items: A.add.items.map(({ files, ...x }) => x) });
 const addDests = () => P.hook('dest').flat().map((d) => ({ ...d, key: `${d.prog}:${d.kind}` }));
@@ -1319,6 +1319,7 @@ function viewAdd(el) {
     const old = x.old && A.byId.get(x.old);
     return `<div class="panel" data-x="${i}" style="margin:0${ok ? ';opacity:.75' : ''}"><p style="margin:0 0 8px"><b>${i + 1}. ${esc(x.title || 'بلا عنوان')}</b>${old ? `<br><span class="muted">له بطاقة:</span> <a href="#" data-edit="${old.id}">${esc(old.name)}</a>` : ''}</p>
       ${ok ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap">${Object.entries(short).filter(([k]) => x.open || !x.to.length || x.to.includes(k)).map(([k, t]) => { const on = x.to.includes(k); return `<button type="button" class="btn ${on ? 'btn-primary' : 'btn-soft'}" data-to="${k}" aria-pressed="${on}" style="min-height:36px;padding:4px 10px;font-size:13px"${x.done[k] ? ' disabled' : ''}>${on ? '✓ ' : ''}${esc(t)}</button>`; }).join('')}${x.open || !x.to.length ? '' : '<button type="button" class="btn btn-soft" data-do="more" style="min-height:36px;padding:4px 10px;font-size:13px">+ بوابة أخرى</button>'}</div>
+      ${x.to.length ? '' : '<p style="color:var(--danger);margin:8px 0 0">لم تختر بوابة: اضغط زراً أو أكثر حتى يظهر عليه ✓.</p>'}
       ${Object.entries(x.dup).filter(([k]) => !x.to.includes(k)).map(([k, t]) => `<p class="warnbox" style="margin:8px 0 0">لهذا الرقم إعلان منشور في ${esc(short[k] || k)}: «${esc(t)}». إن كان هذا غرضاً آخر فاضغط الزر.</p>`).join('')}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
         ${need(x, 'title') || x.to.includes('card') || !x.to.length ? field('title', 'العنوان أو الاسم', x.title, 'maxlength="60" style="grid-column:1/-1"') : ''}
@@ -1390,7 +1391,7 @@ function viewAdd(el) {
     if ('all' in b.dataset) { publish(S.items.filter((x) => addLeft(x).length)); return; }
     if ('hide' in b.dataset) { S.items = S.items.filter((x) => addLeft(x).length || !Object.keys(x.done).length); draw(); return; }
     const p = b.closest('[data-x]'); if (!p) return; const i = +p.dataset.x; const x = S.items[i]; const what = b.dataset.do;
-    if (b.dataset.to) { const k = b.dataset.to; x.to = x.to.includes(k) ? x.to.filter((y) => y !== k) : [...x.to, k]; draw(); }
+    if (b.dataset.to) { const k = b.dataset.to; x.open = true; x.to = x.to.includes(k) ? x.to.filter((y) => y !== k) : [...x.to, k]; draw(); }
     else if (what === 'more') { x.open = true; draw(); }
     else if (what === 'pub') publish([x]);
     else if (what === 'del') { S.items.splice(i, 1); draw(); }
