@@ -65,8 +65,9 @@ export function mount(kit) {
   let got;
   const ads = () => { got = got || call('ads').then((r) => r.ads); return got; };
   // وجهات «أضف من رسالة» في الإدارة (الخانات المطلوبة ودالة الإضافة)
+  const WHEN = { truck: /(صندوق|صندوقي|سيارة|سوزوكي|بيك ?اب|شاحنة|براد)[^\n]{0,15}(فاضي|فاضية)/, load: /(عندي|معي)\s*(بضاعة|حمولة|نقلة)|(بدي|مطلوب)\s*(شحن|سيارة شحن|سيارة نقل)/ };
   const dest = () => [['truck','شحنلي: صندوقي فاضي'],['load','شحنلي: عندي بضاعة']].map(([kind, label]) => ({
-    label, fields: ['from', 'to'],
+    label, match: WHEN[kind], fields: ['from', 'to'],
     add: async (v) => (await api('/rest/v1/rpc/shahn_add', { method: 'POST', body: { p: { kind, note: v.note, phone: v.phone, from: v.from, to: v.to } } })).ok,
   }));
   const task = () => {

@@ -65,8 +65,9 @@ export function mount(kit) {
   let got;
   const ads = () => { got = got || call('ads').then((r) => r.ads); return got; };
   // وجهات «أضف من رسالة» في الإدارة (الخانات المطلوبة ودالة الإضافة)
+  const WHEN = { want: /(أبحث|ابحث|بدي|مطلوب|محتاج)\s*(عن|على)?\s*(سيارة ركاب|توصيلة|مقعد)/, offer: /(مقعد|مقاعد)\s*(فاضي|شاغر|متوفر)|(رايح|طالع|نازل|مسافر)\s+(من|على|ع|إلى|الى)\s/ };
   const dest = () => [['offer','رفيق الدرب: معي سيارة'],['want','رفيق الدرب: أبحث عن سيارة']].map(([kind, label]) => ({
-    label, fields: ['from', 'to'],
+    label, match: WHEN[kind], fields: ['from', 'to'],
     add: async (v) => (await api('/rest/v1/rpc/darb_add', { method: 'POST', body: { p: { kind, note: v.note, phone: v.phone, from: v.from, to: v.to } } })).ok,
   }));
   const task = () => {

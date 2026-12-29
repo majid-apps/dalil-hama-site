@@ -62,8 +62,9 @@ export function mount(kit) {
     };
   }
   // وجهات «أضف من رسالة» في الإدارة (الخانات المطلوبة ودالة الإضافة)
+  const WHEN = { seek: /(أبحث|ابحث|بدور|عم دور|بدي)\s*(عن|على)?\s*(عمل|شغل|وظيفة)/, need: /(مطلوب|بحاجة)[^\n]{0,40}(عامل|موظف|شب|شاب|صبية|آنسة|انسة|معلم|سائق|محاسب|كاشير|أجير|اجير|للعمل|للشغل|وظيفة)/ };
   const dest = () => [['need','مطلوب للعمل (موظف أو عامل)'],['seek','أبحث عن عمل']].map(([kind, label]) => ({
-    label, fields: ['title', 'area'],
+    label, match: WHEN[kind], fields: ['title', 'area'],
     add: async (v) => (await api('/rest/v1/rpc/amal_add', { method: 'POST', body: { p: { kind, note: v.note, phone: v.phone, title: v.title, area: v.area } } })).ok,
   }));
   const task = () => [{ href: '#progs?amal', n: 0, rank: 1, label: 'إعلانات عمل', hint: 'تنتظر موافقتك أو عليها بلاغ', icon: 'tag', load: () => call('ads').then((r) => r.ads.filter((a) => a.status === 'wait' || a.status === 'hidden' || a.reports).length) }];

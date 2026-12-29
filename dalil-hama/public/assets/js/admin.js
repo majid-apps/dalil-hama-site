@@ -3847,13 +3847,26 @@ function sendDialog(id) {
     <select name="dest" class="input"><option value="">بطاقة في الدليل (مرشح)</option>${dests.map((d, i) => `<option value="${i}">${esc(d.label)}</option>`).join('')}</select>
     <input name="phone" class="input" dir="ltr" inputmode="tel" placeholder="09xxxxxxxx" value="${esc(mob)}">
     ${Object.entries(F).map(([k, t]) => `<input name="${k}" class="input" maxlength="60" placeholder="${t}">`).join('')}
-    <p class="muted">إعلانات البرامج تُنشر فوراً، والبطاقة تُفتح لتراجعها ثم تحفظها.</p>
+    <p class="muted">الوجهة تُختار من النص ويمكنك تغييرها. إعلانات البرامج تُنشر فوراً، والبطاقة تُحفظ مرشحاً.</p>
     <button class="btn btn-primary">متابعة</button></form>`);
   const f = sh.querySelector('#send-form'); const fe = f.elements;
   if (r) { fe.title.value = r.name.slice(0, 60); fe.area.value = r.area || ''; }
   const show = () => { const d = dests[fe.dest.value]; for (const k in F) fe[k].hidden = d ? !d.fields.includes(k) : !(k === 'title' || k === 'area'); };
-  show(); fe.dest.onchange = show;
+  show();
+  let picked = false;   // اختيارك لا يغيّره النص بعده
+  fe.dest.onchange = () => { picked = true; show(); };
+  // الوجهة والعنوان والحي من نص الرسالة وحدها
+  const guess = () => {
+    if (r) return;
+    const t = fe.note.value;
+    if (!picked) { const i = dests.findIndex((d) => d.match && d.match.test(t)); fe.dest.value = i < 0 ? '' : String(i); show(); }
+    const d = dests[fe.dest.value];
+    if (d && d.fields.includes('title') && !fe.title.dataset.own) fe.title.value = (t.split('\n').find((l) => l.trim()) || '').replace(/(?:\+|00)?\d[\d ]{7,}.*$/, '').trim().slice(0, 60);
+    const m = t.match(/حي\s+(\S+)/); if (m && !fe.area.dataset.own) fe.area.value = m[1].replace(/[.،,]$/, '');
+  };
+  for (const k of ['title', 'area']) fe[k].oninput = () => { fe[k].dataset.own = '1'; };
   fe.note.oninput = () => {
+    guess();
     const m = toLatinDigits(fe.note.value).replace(/(\d)[ -](?=\d)/g, '$1').match(/(?:\+?963|00963|0)9\d{8}/);
     if (m && !r) fe.phone.value = normalizePhone(m[0]);
   };
@@ -3865,7 +3878,19 @@ function sendDialog(id) {
     if (!d) {
       const old = v.phone && A.listings.find((x) => x.status !== 'rejected' && (x.phones || []).includes(v.phone));
       if (old) { toast(`الرقم موجود في «${old.name}»`); editListing(old.id); return; }
-      editListing(null, { name: v.title, area: v.area || null, phones: v.phone ? [v.phone] : [], admin_note: v.note });
+      // الواضح (اسم ورقم وغير موجود) يُحفظ مرشحاً مباشرة، وغيره يُفتح لتكمله
+      const go = f.querySelector('button'); go.disabled = true;
+      try {
+        const { kit, near } = await adTools();
+        const p = v.note && !v.title ? kit.plan(kit.parse(v.note), near, { excluded: A.exSet }) : null;
+        if (p && p.action === 'new' && p.body.name && p.body.phones.length && p.body.category_id) {
+          const [row] = await rest('listings', { method: 'POST', body: p.body, headers: rep });
+          upsertLocal(row); closeSheet(); toast(`أُضيف مرشحاً: ${row.name} #${row.id}`); reroute(); return;
+        }
+        if (p && p.row) { closeSheet(); toast('له بطاقة: راجعها'); editListing(p.row.id); return; }
+        const b = p && p.body ? p.body : {};
+        editListing(null, { ...b, name: v.title || b.name || '', area: v.area || b.area || null, phones: v.phone ? [v.phone] : b.phones || [], admin_note: b.admin_note || v.note });
+      } catch (er) { toast(errMsg(er), true); go.disabled = false; }
       return;
     }
     if (!/^09\d{8}$/.test(v.phone)) { toast('يلزم رقم جوال 09xxxxxxxx', true); return; }
