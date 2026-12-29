@@ -3952,8 +3952,9 @@ async function viewLog(el) {
   el.innerHTML = '<p class="muted">جارٍ التحميل…</p>';
   try {
     const logs = await rest('audit_log?order=created_at.desc&limit=200');
+    if (!onView('log')) return;   // انتقل إلى شاشة أخرى قبل وصول السجل
     el.innerHTML = logs.length ? `<ul class="audit">${logs.map(auditItem).join('')}</ul>` : '<div class="empty"><p>لا توجد تعديلات بعد.</p></div>';
-  } catch (err) { el.innerHTML = `<p class="form-error">${esc(errMsg(err))}</p>`; }
+  } catch (err) { if (onView('log')) el.innerHTML = `<p class="form-error">${esc(errMsg(err))}</p>`; }
 }
 
 // ─────────────── الإعدادات ───────────────
