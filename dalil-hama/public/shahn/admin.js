@@ -49,7 +49,7 @@ export function mount(kit) {
         <div style="display:flex;gap:8px;flex-wrap:wrap">${a.status === 'hidden' || a.reports ? `<button class="btn btn-soft" type="button" data-sn="show">${a.status === 'hidden' ? 'أعد إظهاره' : 'تجاهل البلاغ'}</button>` : ''}<button class="btn btn-soft" type="button" data-sn="drop">حذف</button><button class="btn btn-soft" type="button" data-sn="ban">حظر الرقم</button></div></div>`).join('')}
       ${solo ? `<p style="margin-top:12px"><a class="btn btn-soft" href="#progs">كل البرامج</a></p><style>:has(> #shahn-ads) > :not(#shahn-ads) { display: none; }</style>` : ''}
       ${(flagged ? [] : banned).map((p) => `<p data-phone="${esc(p)}" style="border-top:1px solid var(--line);padding-top:10px">محظور <bdi dir="ltr">${esc(formatPhone(p))}</bdi> <button class="btn btn-soft" type="button" data-sn="unban">رفع الحظر</button></p>`).join('')}`;
-    el.append(box);
+    el.append(box); if (kit.filterRows) kit.filterRows(box);
     quick(el, box);
     box.onclick = async (e) => {
       const b = e.target.closest('[data-sn]'); if (!b) return;
@@ -65,10 +65,10 @@ export function mount(kit) {
   let got;
   const ads = () => { got = got || call('ads').then((r) => r.ads); return got; };
   // وجهات «أضف من رسالة» في الإدارة (الخانات المطلوبة ودالة الإضافة)
-  const WHEN = { truck: /(صندوق|صندوقي|سيارة|سوزوكي|بيك ?اب|شاحنة|براد)[^\n]{0,15}(فاضي|فاضية)/, load: /(عندي|معي)\s*(بضاعة|حمولة|نقلة)|(بدي|مطلوب)\s*(شحن|سيارة شحن|سيارة نقل)/ };
+  const WHEN = { truck: { test: (t) => !/للبيع/.test(t) && (/(صندوق|صندوقي|سيارة|سوزوكي|بيك ?اب|شاحنة|براد)[^\n]{0,15}(فاضي|فاضية)/.test(t) || /سيارة\s*(?:ل|لل)?نقل|(?:بيك ?اب|سوزوكي|شاحنة|هونداي|بورتر)[^\n]{0,20}(?:لل?نقل|لل?شحن)|نقل\s+(?:عفش|[أا]ثاث|بضائع|بضاعة)/.test(t)) }, load: /(عندي|معي)\s*(بضاعة|حمولة|نقلة)|(بدي|مطلوب)\s*(شحن|سيارة شحن|سيارة نقل)/ };
   const dest = () => [['truck','اشحنلي: صندوقي فاضي'],['load','اشحنلي: عندي بضاعة']].map(([kind, label]) => ({
-    label, match: WHEN[kind], fields: ['from', 'to'],
-    add: async (v) => (await api('/rest/v1/rpc/shahn_add', { method: 'POST', body: { p: { kind, note: v.note, phone: v.phone, from: v.from, to: v.to } } })).ok,
+    prog: 'shahn', kind, ads: () => call('ads').then((r) => r.ads), label, short: kind === 'truck' ? '📦 سيارة نقل فاضية' : '📦 عنده بضاعة', match: WHEN[kind], fields: ['from', 'to'],
+    add: (v) => api('/rest/v1/rpc/shahn_add', { method: 'POST', body: { p: { kind, note: v.note, phone: v.phone, from: v.from, to: v.to } } }),
   }));
   const task = () => {
     got = null;

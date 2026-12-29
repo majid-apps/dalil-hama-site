@@ -55,19 +55,24 @@ export function mount(kit) {
     document.body.append(d); d.showModal();
     showPics(d.lastElementChild, a.pics, (n) => pic(a.id, n));
   }
+  /** يصغّر الصور ويرفعها في الأماكن الفارغة، ويعيد عدد ما رُفع */
+  async function putPics(id, files, kind, free = kind === 'want' ? [0] : [0, 1, 2]) {
+    const { shrink } = await picLib();
+    let n = 0;
+    for (const file of [...files].slice(0, free.length)) {
+      const d = await shrink(file);
+      if (d && (await api('/rest/v1/rpc/sq_pic_put', { method: 'POST', body: { p: { id, n: free[n], pic: d } } })).ok) n += 1;
+    }
+    return n;
+  }
   function pickPics(a, done) {
     const free = (a.kind === 'want' ? [0] : [0, 1, 2]).filter((n) => !(a.pics || []).includes(n));
     if (!free.length) { toast('صوره مكتملة. احذفها أولاً', true); return; }
     const inp = document.createElement('input');
     inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = free.length > 1;
     inp.onchange = async () => {
-      const { shrink } = await picLib();
-      let n = 0;
       try {
-        for (const file of [...inp.files].slice(0, free.length)) {
-          const d = await shrink(file);
-          if (d && (await api('/rest/v1/rpc/sq_pic_put', { method: 'POST', body: { p: { id: a.id, n: free[n], pic: d } } })).ok) n += 1;
-        }
+        const n = await putPics(a.id, inp.files, a.kind, free);
         toast(n ? `أضيفت ${n} صور` : 'لم تُرفع أي صورة', !n);
       } catch (er) { toast(errMsg(er), true); }
       done();
@@ -90,7 +95,7 @@ export function mount(kit) {
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-soft" type="button" data-sq="addpic">📷 أضف صور</button>${a.pics && a.pics.length ? `<button class="btn btn-soft" type="button" data-sq="pics">الصور (${a.pics.length})</button>` : ''}${a.status === 'wait' ? '<button class="btn btn-primary" type="button" data-sq="ok">موافقة ونشر</button>' : ''}${a.status === 'hidden' || a.reports ? `<button class="btn btn-soft" type="button" data-sq="show">${a.status === 'hidden' ? 'أعد إظهاره' : 'تجاهل البلاغ'}</button>` : ''}<button class="btn btn-soft" type="button" data-sq="drop">${a.status === 'wait' ? 'رفض' : 'حذف'}</button><button class="btn btn-soft" type="button" data-sq="ban">حظر الرقم</button></div></div>`).join('')}
       ${q ? `<p style="margin-top:12px"><a class="btn btn-soft" href="#progs">كل البرامج</a></p><style>:has(> #souq-ads) > :not(#souq-ads) { display: none; }</style>` : ''}
       ${banned.map((p) => `<p data-phone="${esc(p)}" style="border-top:1px solid var(--line);padding-top:10px">محظور <bdi dir="ltr">${esc(formatPhone(p))}</bdi> <button class="btn btn-soft" type="button" data-sq="unban">رفع الحظر</button></p>`).join('')}`;
-    el.append(box);
+    el.append(box); if (kit.filterRows) kit.filterRows(box);
     quick(el, box);
     box.onclick = async (e) => {
       const b = e.target.closest('[data-sq]'); if (!b) return;
@@ -109,9 +114,17 @@ export function mount(kit) {
     };
   }
   // وجهات «أضف من رسالة» في الإدارة (الخانات المطلوبة ودالة الإضافة)
-  const WHEN = { lost: /مفقود|ضاع|ضايع|فقدت|فقدنا|عثرت|عثرنا|لقيت|لقينا/, want: /(مطلوب|بدي|بحاجة)[^\n]{0,40}(للشراء|شراء|اشتري|أشتري|استئجار|للإيجار|للايجار|للآجار|تبرع)/, offer: /للبيع|للإيجار|للايجار|للآجار|للاجار|للتبديل|معروض|مجاناً|مجانا/ };
+  // «للبيع» وأخواتها، أو غرض منزلي معروف مع سعر أو وصف مستعمل
+  const GOODS = /(?<!\p{L})(?:غرف[ةه] (?:نوم|لف|ضيوف|شبابي)|خزان[ةه]|براد|غسال[ةه]|غاز|صوبي|صوبتين|طقم|كنباي|فاترينا|شقتين|شق[ةه]|كرفان[ةه]|بطاري[ةه]|العقار|غرفتين|دراج[ةه]|سجاد[ةه]?)/u;
+  const SOLD = /سعر|مليون|نضيف|نظيف|نضاف|طابو|موجود|تواصل|مستعمل/;
+  const STRONG = /لل?بيي?ع|للإيجار|للايجار|للآجار|للاجار|للأجار|للتبديل|معروض للا?|مجاناً|مجانا/;
+  const offer = (t) => !/رحلتنا|للسياح[ةه]/.test(t) && (STRONG.test(t) || (GOODS.test(t) && SOLD.test(t) && !/توصيل|معرض|كفال[ةه]|لدينا/.test(t)));
+  const LOST = /(?<!\p{L})(?:مفقود|ضاع|ضاعت|ضايع|فقدت|فقدنا|فقدان|عثرت|عثرنا|لقيت|لقينا|تم العثور)/u;
+  const WANT = /(?:مطلوب|بدي|بحاج[ةه]|محتاج)[^\n]{0,40}(?:للشراء|شراء|اشتري|أشتري|استئجار|للإيجار|للايجار|للآجار|للاجار|تبرع)|(?:مطلوب|بدي|بحاج[ةه])\s+(?:براد|غسال[ةه]|غاز|شق[ةه]|بيت|محل|دكان|أرض|ارض|سيارة|موبايل|لابتوب|غرف[ةه]|خزان[ةه]|صوبي|دراج[ةه]|بطاري[ةه]|مولد[ةه])/;
+  const WHEN = { lost: LOST, want: { test: (t) => WANT.test(t) && !/سيارة (?:شحن|نقل|ركاب)/.test(t) }, offer: { test: offer } };
+  const ads = () => call('ads').then((r) => r.ads);
   const dest = () => [['lost', KINDS[2][1]], ['want', KINDS[1][1]], ['offer', KINDS[0][1]]].map(([kind, label]) => ({
-    label, match: WHEN[kind], fields: ['title', 'area'], add: async (v) => (await add(kind, v)).ok,
+    prog: 'souq', kind, ads, pics: putPics, label, short: { lost: '🔍 مفقود/موجود', want: '🟠 مطلوب للشراء/آجار', offer: '🟢 معروض للبيع/آجار' }[kind], match: WHEN[kind], fields: ['title', 'area'], add: (v) => add(kind, v),
   }));
   const task = () => [{ href: '#progs?souq', n: 0, rank: 1, label: 'إعلانات السوق', hint: 'تنتظر موافقتك أو عليها بلاغ', icon: 'tag', load: () => call('ads').then((r) => r.ads.filter((a) => a.status === 'wait' || a.status === 'hidden' || a.reports).length) }];
   // بنود «الوارد»: ما ينتظر الموافقة أو عليه بلاغ

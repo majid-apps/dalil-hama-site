@@ -516,6 +516,7 @@ function renderLogin(msg = '') {
 const pv = (id) => (PROGRAMS[id] ? [PROGRAMS[id].view] : []);
 const VIEWS = [
   ['wared', 'الوارد', 'inbox'],
+  ['add', 'أضف إعلانات', 'plus'],
   ...pv('fajr'),
   ['cands', 'الأرقام الواردة', 'inbox'],
   ['listings', 'البرنامج العام', 'list'],
@@ -542,6 +543,7 @@ const TABS = [
   ['dash', 'المزيد', 'grid'],
 ];
 const TAB_OF = { cands: 'listings', goods: 'dash', progs: 'dash', quality: 'dash', cats: 'dash', areas: 'dash', io: 'dash', excl: 'dash', log: 'dash', settings: 'dash', fajr: 'dash', tasbih: 'dash' };
+let lastTab = 'wared';   // آخر شاشة من الشريط: إليها يعود زر «رجوع» من كل شاشة فرعية
 const HOME = 'wared';   // يفتح البرنامج على ما ينتظرك
 const ALIAS = { inbox: ['cands', null], pending: ['cands', 'cand'], reports: ['cands', 'rep'] };
 
@@ -560,11 +562,9 @@ function renderShell() {
       </div>
     </aside>
     <div class="scrim" id="scrim" hidden></div>
-    <nav class="tabbar" id="tabbar" aria-label="الشاشات">${TABS.map(([k, l, ic]) => (k === 'add'
-    ? `<button type="button" data-send="" data-tab="${k}">${I(ic)}<span>${l}</span></button>`
-    : `<a href="#${k}" data-tab="${k}">${I(ic)}<span>${l}</span><b class="n" data-count="${k}" hidden></b></a>`)).join('')}</nav>
+    <nav class="tabbar" id="tabbar" aria-label="الشاشات">${TABS.map(([k, l, ic]) => `<a href="#${k}" data-tab="${k}">${I(ic)}<span>${l}</span><b class="n" data-count="${k}" hidden></b></a>`).join('')}</nav>
     <div class="main">
-      <header class="bar"><button class="icon-btn menu" type="button" id="menu" aria-label="القائمة">${I('menu')}</button><h1 id="title"></h1><div id="bar-actions" style="display:flex;gap:8px"></div></header>
+      <header class="bar"><button class="btn btn-soft" type="button" id="back" hidden>→ رجوع</button><button class="icon-btn menu" type="button" id="menu" aria-label="القائمة">${I('menu')}</button><h1 id="title"></h1><div id="bar-actions" style="display:flex;gap:8px"></div></header>
       <div class="content" id="content"></div>
     </div>
   </div>`;
@@ -574,6 +574,7 @@ function renderShell() {
   $('#menu').addEventListener('click', () => { side.classList.add('open'); scrim.hidden = false; });
   scrim.addEventListener('click', closeMenu);
   $('#nav').addEventListener('click', closeMenu);
+  $('#back').addEventListener('click', () => { location.hash = lastTab; });
   $('#logout').addEventListener('click', async () => {
     try { await api('/auth/v1/logout?scope=local', { method: 'POST' }); } catch { /* ignore */ } // هذا الجهاز فقط
     dropSession();
@@ -650,15 +651,18 @@ function route() {
   if (dl) v = dl.v === 'rm' || dl.v === 'sig' ? 'cands' : 'listings';
   if (dl && (dl.v === 'rm' || dl.v === 'sig')) A.inboxTab = 'rep';
   if (ALIAS[v]) { if (ALIAS[v][1]) A.inboxTab = ALIAS[v][1]; v = ALIAS[v][0]; }
-  if (v === 'diag') { P.hook('shown', v); return viewDiag($('#content')); }
+  if (v === 'diag') { P.hook('shown', v); $('#back').hidden = false; return viewDiag($('#content')); }
   const def = VIEWS.find((x) => x[0] === v) || VIEWS[0];
   $$('#nav a').forEach((a) => (a.dataset.view === def[0] ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   const tab = TAB_OF[def[0]] || def[0];
   $$('#tabbar a').forEach((a) => (a.dataset.tab === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   $('#title').textContent = def[1];
   $('#bar-actions').innerHTML = '';
+  const root = TABS.some(([k]) => k === def[0]);
+  if (root) lastTab = def[0];
+  $('#back').hidden = root; $('#menu').hidden = !root;
   P.hook('shown', def[0]);
-  const fn = { wared: viewInbox, dash: viewDash, progs: viewProgs, cands: viewCands, listings: viewListings, quality: viewQuality, cats: viewCats, areas: viewAreas, io: viewIO, excl: viewExcluded, log: viewLog, settings: viewSettings }[def[0]] || ((el) => viewProgram(def[0], el));
+  const fn = { wared: viewInbox, add: viewAdd, dash: viewDash, progs: viewProgs, cands: viewCands, listings: viewListings, quality: viewQuality, cats: viewCats, areas: viewAreas, io: viewIO, excl: viewExcluded, log: viewLog, settings: viewSettings }[def[0]] || ((el) => viewProgram(def[0], el));
   window.scrollTo(0, 0);
   typed = false;
   Object.assign($('#content'), { onclick: null, onchange: null, oninput: null }); // مستمعات الشاشة السابقة لا تبقى تعمل في التالية
@@ -914,16 +918,26 @@ function openSheet(title, body, { wide = true } = {}) {
   requestAnimationFrame(() => { bd.classList.add('show'); sh.classList.add('show'); });
   bd.addEventListener('click', userClose);
   sh.querySelector('[data-close]').addEventListener('click', userClose);
-  sheet = { bd, sh, guard: null, onClose: null };
+  sheet = { bd, sh, guard: null, onClose: null, watch: null };
+  watchBack(sheet);
   sh.focus({ preventScroll: true });
   return sh;
+}
+/** زر الرجوع في الجوال يغلق النافذة (CloseWatcher في أندرويد)، ويبقى يعمل إن اختار متابعة التعديل */
+function watchBack(s) {
+  if (typeof CloseWatcher === 'undefined') return;
+  try {
+    s.watch = new CloseWatcher();
+    s.watch.onclose = async () => { if (sheet !== s) return; await userClose(); if (sheet === s) watchBack(s); };
+  } catch { /* لا يدعمه المتصفح */ }
 }
 /** إغلاق من المستخدم (✕ أو الخلفية أو Escape): يسأل أولاً إن كان في النافذة ما لم يُحفظ */
 const mayClose = async () => !(sheet && sheet.guard && sheet.guard()) || confirmBox('في النافذة تعديلات لم تُحفظ. هل تغلقها دون حفظ؟', { ok: 'إغلاق دون حفظ', cancel: 'متابعة التعديل', danger: true });
 async function userClose() { const s = sheet; if (s && await mayClose() && sheet === s) closeSheet(); }
 function closeSheet() {
   if (!sheet) return;
-  const { bd, sh, onClose } = sheet;
+  const { bd, sh, onClose, watch } = sheet;
+  if (watch) { watch.onclose = null; watch.destroy(); }
   bd.classList.remove('show');
   sh.classList.remove('show');
   setTimeout(() => { bd.remove(); sh.remove(); }, 300);
@@ -1068,16 +1082,17 @@ function viewDash(el) {
         ${task('#listings', s.approved, 'منشور في الدليل', 'عدد الأنشطة الظاهرة للزوار', 'list', 0)}
       </div></div>
     <div class="quick-links">
-      <a class="btn btn-primary" href="/">${I('external', 'sm')}فتح الدليل العام</a>
+      <a class="btn btn-primary" href="/" target="_blank" rel="noopener">${I('external', 'sm')}فتح الدليل العام</a>
       <a class="btn btn-gold" href="#new">${I('plus', 'sm')}نشاط جديد</a>
-      <button class="btn btn-gold" type="button" data-send="">${I('plus', 'sm')}أضف من رسالة</button>
+      <a class="btn btn-gold" href="#add">${I('plus', 'sm')}أضف إعلانات</a>
       ${P.hook('quick').join('')}
     </div>
     <div class="more-links">
       <a href="#quality">${I('check')}جودة البيانات</a><a href="#cats">${I('grid')}التصنيفات</a><a href="#areas">${I('pin')}الأحياء</a>
-      <a href="#cands">${I('inbox')}الأرقام الواردة</a><a href="#progs">${I('grid')}البرامج</a>${pv('fajr').map(([k, l, ic]) => `<a href="#${k}">${I(ic)}${l}</a>`).join('')}<a href="#settings">${I('settings')}الإعدادات</a><a href="#io">${I('download')}استيراد وتصدير</a><a href="#excl">${I('x')}الأرقام المستبعدة</a><a href="#log">${I('history')}سجل التعديلات</a>${pv('tasbih').map(([k, l, ic]) => `<a href="#${k}">${I(ic)}${l}</a>`).join('')}<a href="#settings">${I('settings')}الإعدادات</a>
+      <a href="#cands">${I('inbox')}الأرقام الواردة</a><a href="#progs">${I('grid')}البرامج</a>${[...pv('fajr'), ...pv('tasbih')].map(([k, l, ic]) => `<a href="#${k}">${I(ic)}${l}</a>`).join('')}<a href="#settings">${I('settings')}الإعدادات</a><a href="#io">${I('download')}استيراد وتصدير</a><a href="#excl">${I('x')}الأرقام المستبعدة</a><a href="#log">${I('history')}سجل التعديلات</a>${pv('tasbih').map(([k, l, ic]) => `<a href="#${k}">${I(ic)}${l}</a>`).join('')}<a href="#settings">${I('settings')}الإعدادات</a>
     </div>
-    <div class="kpis">
+    <details class="panel" style="margin-top:12px"><summary><b>📊 الإحصاءات</b></summary>
+    <div class="kpis" style="margin-top:12px">
       <a class="kpi ${s.pending ? 'warn' : ''}" href="#pending"><small>طلبات بانتظار المراجعة</small><b>${fmtNum(s.pending)}</b></a>
       <a class="kpi ${s.reports_open ? 'warn' : ''}" href="#reports"><small>بلاغات مفتوحة</small><b>${fmtNum(s.reports_open)}</b></a>
       <a class="kpi good" href="#listings"><small>منشور</small><b>${fmtNum(s.approved)}</b></a>
@@ -1095,7 +1110,7 @@ function viewDash(el) {
       <div class="panel"><h2>${I('star')}الأكثر تواصلاً <small class="muted" style="font-weight:400;font-size:13px">(منذ البداية)</small></h2>${s.top.length ? `<ol class="rank">${s.top.map((t) => `<li><span class="grow"><a href="#" data-edit="${t.id}">${esc(t.name)}</a></span><span class="v">📞 ${fmtNum(t.calls)} · 💬 ${fmtNum(t.whatsapp)} · 👁 ${fmtNum(t.views)}</span></li>`).join('')}</ol>` : '<p class="muted">لا توجد بيانات بعد. ستظهر هنا الأنشطة التي يتصل بها الناس أكثر.</p>'}</div>
       <div class="panel"><h2>${I('search')}بحثوا ولم يجدوا</h2><p class="muted" style="margin:-6px 0 10px;font-size:13px">فرص لإضافة أنشطة ناقصة إلى الدليل.</p>${s.misses.length ? `<ol class="rank">${s.misses.map((t) => `<li><span class="grow">${esc(t.term)}</span><span class="v">${fmtNum(t.misses)} مرة</span><button class="btn btn-ghost" style="min-height:30px;padding:0 8px" data-term="${esc(t.term)}">بحث</button></li>`).join('')}</ol>` : '<p class="muted">لا توجد عمليات بحث فاشلة مسجلة.</p>'}</div>
     </div>
-    <div class="panel"><h2>${I('search')}أكثر ما يُبحث عنه</h2>${s.searches.length ? `<div class="toolbar" style="margin:0">${s.searches.map((t) => `<span class="pill">${esc(t.term)} <small style="opacity:.6">${fmtNum(t.hits)}</small></span>`).join('')}</div>` : '<p class="muted">لا توجد بيانات بعد.</p>'}</div>`;
+    <div class="panel"><h2>${I('search')}أكثر ما يُبحث عنه</h2>${s.searches.length ? `<div class="toolbar" style="margin:0">${s.searches.map((t) => `<span class="pill">${esc(t.term)} <small style="opacity:.6">${fmtNum(t.hits)}</small></span>`).join('')}</div>` : '<p class="muted">لا توجد بيانات بعد.</p>'}</div></details>`;
   /** ما فيه شيء ينتظرك أولاً بترتيب rank، ثم الفارغ، ثم العدّادات. يُعاد بعد وصول أعداد البرامج */
   const sortTasks = () => {
     const box = $('.tasks', el); if (!box) return;
@@ -1169,6 +1184,185 @@ async function viewInbox(el) {
       upsertLocal(row); toast(d.pub ? 'تم النشر ✓' : 'تم الاستبعاد'); refreshStats(); again();
     } catch (er) { toast(errMsg(er), true); b.disabled = false; }
   };
+}
+
+// ─────────────── أضف: إعلان أو دفعة إعلانات، كل واحد إلى كل بوابة تناسبه (route.js) ───────────────
+// الوجهات: «بطاقة في الدليل» وكل ما تعرضه البرامج في dest() = { prog, kind, short, match, fields, ads(), add(v) ← {ok,id}, pics؟(id, ملفات، kind) }.
+const ADD_KEY = 'dh:add';
+const routeLib = () => import('./route.js?v=1');
+A.add = store.get(ADD_KEY) || { text: '', items: [], live: true };
+const addSave = () => store.set(ADD_KEY, { ...A.add, items: A.add.items.map(({ files, ...x }) => x) });
+const addDests = () => P.hook('dest').flat().map((d) => ({ ...d, key: `${d.prog}:${d.kind}` }));
+/** يفتح الشاشة بنص جاهز ويوزعه */
+function openAdd(text) {
+  if (text) { A.add.text = text; A.add.go = true; }
+  if (onView('add')) reroute(); else location.hash = 'add';
+}
+/** خانة بحث فوق قائمة طويلة من الإعلانات */
+function filterRows(box) {
+  const rows = $$('[data-id]', box); if (rows.length < 8) return;
+  const inp = document.createElement('input');
+  inp.className = 'input'; inp.type = 'search'; inp.placeholder = 'بحث بالعنوان أو الرقم'; inp.style.margin = '10px 0';
+  const text = new Map(rows.map((r) => [r, normalize(r.textContent) + r.textContent.replace(/\D/g, '')]));
+  inp.oninput = () => { const q = normalize(toLatinDigits(inp.value)).trim(); const d = q.replace(/\s/g, ''); rows.forEach((r) => { r.hidden = !!q && !text.get(r).includes(/^\d+$/.test(d) ? d : q); }); };
+  rows[0].before(inp);
+}
+let addAds = {};   // إعلانات كل برنامج المنشورة، لكشف المكرر
+async function addItem(text, files = null) {
+  const R = await routeLib(); const { kit } = await adTools();
+  const phones = R.phonesOf(text); const phone = R.mobileOf(text); const shop = R.isShop(text);
+  const a = kit.parse(text); const old = A.listings.find((r) => r.status !== 'rejected' && (r.phones || []).some((p) => phones.includes(p)));
+  const to = []; const dup = {}; const trip = R.tripOf(text);
+  for (const d of addDests()) {
+    if (!d.match || !d.match.test(text) || to.concat(Object.keys(dup)).some((k) => k.startsWith(`${d.prog}:`))) continue;
+    const same = phone && (addAds[d.prog] || []).find((x) => x.phone === phone && x.status !== 'done');
+    if (same) dup[d.key] = same.title || `${same.from} ← ${same.to}`; else to.push(d.key);
+  }
+  if (!old && (shop || (!to.length && !Object.keys(dup).length))) to.push('card');
+  return { id: Date.now() + Math.random(), text, title: ((shop && a.name) || R.titleOf(text)).slice(0, 60), area: a.area || guessArea(text) || '', phone: phone || phones[0] || '', cat: a.category_id || '',
+    from: trip.from, toPlace: trip.to, to, dup, old: old ? old.id : 0, done: {}, err: '', files };
+}
+async function addLoadAds() {
+  const by = new Map(addDests().map((d) => [d.prog, d.ads]));
+  await Promise.all([...by].map(async ([k, f]) => { try { addAds[k] = await f(); } catch { addAds[k] = addAds[k] || []; } }));
+}
+const addLeft = (x) => x.to.filter((k) => !x.done[k]);
+/** ينشر بنداً في كل وجهاته، ويعيد true إن اكتمل */
+async function addPublish(x) {
+  x.err = '';
+  const v = { note: x.text.trim(), phone: normalizePhone(toLatinDigits(x.phone)), title: x.title.trim(), area: x.area.trim(), from: x.from.trim(), to: (x.toPlace || '').trim() };
+  for (const key of addLeft(x)) {
+    try {
+      if (key === 'card') {
+        const R = await routeLib(); const phones = [...new Set([v.phone, ...R.phonesOf(x.text)])].filter(Boolean);
+        if (!v.title || !(phones.length || v.area)) { x.err = 'البطاقة يلزمها اسم ورقم'; continue; }
+        const live = phones.length ? await rest(`listings?phones=ov.{${phones.join(',')}}&status=neq.rejected&select=*`) : [];
+        if (live.length) { upsertMany(live); x.old = live[0].id; x.done.card = 'لها بطاقة من قبل'; continue; }
+        const { kit, near } = await adTools(); const p = kit.plan(kit.parse(x.text), near, { excluded: A.exSet });
+        const cat = Number(x.cat) || (p.body && p.body.category_id) || null;
+        const body = { tags: [], admin_note: `➕ ${dayDam()} من إعلان`, ...(p.action === 'new' ? p.body : {}), name: v.title, area: v.area || (p.body && p.body.area) || null, phones, category_id: cat, source: 'admin',
+          status: A.add.live && cat && phones.length ? 'approved' : 'pending' };
+        const [row] = await rest('listings', { method: 'POST', body, headers: rep });
+        upsertLocal(row); x.old = row.id; x.done.card = row.status === 'approved' ? 'نُشرت البطاقة' : 'حُفظت في «الوارد» (ينقصها التصنيف)';
+        continue;
+      }
+      const d = addDests().find((y) => y.key === key); if (!d) { x.err = 'بوابة لم تُحمَّل، حدّث الصفحة'; continue; }
+      if (!/^09\d{8}$/.test(v.phone)) { x.err = 'يلزم رقم جوال 09xxxxxxxx'; continue; }
+      if (d.fields.includes('title') && v.title.length < 2) { x.err = 'اكتب العنوان'; continue; }
+      const r = await d.add(v);
+      if (!r || !r.ok) { x.err = `لم يُقبل في ${d.short}: تحقق من الخانات`; continue; }
+      x.done[key] = 'نُشر';
+      if (d.pics && x.files && x.files.length && r.id) { const n = await d.pics(r.id, x.files, d.kind); x.done[key] = n ? `نُشر مع ${n} صور` : 'نُشر، ولم تُرفع الصور'; }
+    } catch (e) { x.err = errMsg(e); }
+  }
+  return !addLeft(x).length;
+}
+function viewAdd(el) {
+  const S = A.add; const dests = addDests();
+  const short = Object.fromEntries([...dests.map((d) => [d.key, d.short || d.label]), ['card', '📒 بطاقة في الدليل']]);
+  const need = (x, f) => x.to.some((k) => { const d = dests.find((y) => y.key === k); return d && d.fields.includes(f); });
+  el.innerHTML = `<div class="panel" style="margin-top:0">
+      <p style="margin:0 0 8px">الصق إعلاناً أو عدة إعلانات دفعة واحدة. يذهب كل إعلان إلى كل بوابة تناسبه.</p>
+      <textarea id="add-txt" class="input" rows="6" placeholder="الصق هنا رسائل واتساب أو المنشورات"></textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-primary" type="button" id="add-go" style="flex:2">وزّع الإعلانات</button>
+        <label class="btn btn-soft" style="flex:1">📷 من صورة<input type="file" id="add-img" accept="image/*" multiple hidden></label></div>
+      <p class="muted" id="add-st" role="status" style="margin:8px 0 0"></p>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="add-live"${S.live ? ' checked' : ''}> انشر البطاقات المكتملة فوراً</label></div>
+    <div id="add-list" style="display:grid;gap:10px"></div>
+    <div id="add-all" style="position:sticky;bottom:76px;margin-top:10px;display:flex;gap:8px"></div>`;
+  const txt = $('#add-txt', el); const list = $('#add-list', el); const st = $('#add-st', el);
+  txt.value = S.text;
+  const item = (x, i) => {
+    const left = addLeft(x); const ok = !left.length && Object.keys(x.done).length;
+    const bad = left.some((k) => k !== 'card') && !/^09\d{8}$/.test(x.phone);
+    const field = (f, t, v, more = '') => `<input class="input" data-f="${f}" placeholder="${t}" value="${esc(v)}" ${more}>`;
+    const old = x.old && A.byId.get(x.old);
+    return `<div class="panel" data-x="${i}" style="margin:0${ok ? ';opacity:.75' : ''}"><p style="margin:0 0 8px"><b>${i + 1}. ${esc(x.title || 'بلا عنوان')}</b>${old ? `<br><span class="muted">له بطاقة:</span> <a href="#" data-edit="${old.id}">${esc(old.name)}</a>` : ''}</p>
+      ${ok ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap">${Object.entries(short).filter(([k]) => x.open || !x.to.length || x.to.includes(k)).map(([k, t]) => { const on = x.to.includes(k); return `<button type="button" class="btn ${on ? 'btn-primary' : 'btn-soft'}" data-to="${k}" aria-pressed="${on}" style="min-height:36px;padding:4px 10px;font-size:13px"${x.done[k] ? ' disabled' : ''}>${on ? '✓ ' : ''}${esc(t)}</button>`; }).join('')}${x.open || !x.to.length ? '' : '<button type="button" class="btn btn-soft" data-do="more" style="min-height:36px;padding:4px 10px;font-size:13px">+ بوابة أخرى</button>'}</div>
+      ${Object.entries(x.dup).filter(([k]) => !x.to.includes(k)).map(([k, t]) => `<p class="warnbox" style="margin:8px 0 0">لهذا الرقم إعلان منشور في ${esc(short[k] || k)}: «${esc(t)}». إن كان هذا غرضاً آخر فاضغط الزر.</p>`).join('')}
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+        ${need(x, 'title') || x.to.includes('card') || !x.to.length ? field('title', 'العنوان أو الاسم', x.title, 'maxlength="60" style="grid-column:1/-1"') : ''}
+        ${field('phone', '09xxxxxxxx', x.phone, `dir="ltr" inputmode="tel"${bad ? ' style="border-color:var(--danger)"' : ''}`)}
+        ${need(x, 'title') || x.to.includes('card') || !x.to.length ? field('area', 'الحي (اختياري)', x.area, 'maxlength="60" list="add-areas"') : ''}
+        ${need(x, 'from') ? field('from', 'من (فارغ = حماة)', x.from, 'maxlength="60"') + field('toPlace', 'إلى (فارغ = حماة)', x.toPlace || '', 'maxlength="60"') : ''}
+        ${x.to.includes('card') ? `<select class="input" data-f="cat" style="grid-column:1/-1"><option value="">— اختر تصنيف البطاقة —</option>${A.cats.map((c) => `<option value="${c.id}"${String(c.id) === String(x.cat) ? ' selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</select>` : ''}</div>
+      <details style="margin-top:8px"${bad ? ' open' : ''}><summary>نص الإعلان</summary><textarea class="input" data-f="text" rows="5" style="margin-top:6px">${esc(x.text)}</textarea>
+        <button class="btn btn-soft" type="button" data-do="cut" style="margin-top:6px">✂️ اقسمه عند المؤشر</button>${i ? ' <button class="btn btn-soft" type="button" data-do="join" style="margin-top:6px">ادمجه مع السابق</button>' : ''}</details>
+      ${bad ? '<p style="color:var(--danger);margin:8px 0 0">بلا رقم جوال: اكتبه أو احذف الإعلان.</p>' : ''}`}
+      ${Object.entries(x.done).map(([k, t]) => `<p style="margin:8px 0 0">✅ ${esc(short[k] || k)}: ${esc(t)}</p>`).join('')}${x.err ? `<p style="color:var(--danger);margin:8px 0 0">${esc(x.err)}</p>` : ''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${ok ? '' : `<button class="btn btn-primary" type="button" data-do="pub"${left.length ? '' : ' disabled'}>انشر</button>
+        ${x.to.some((k) => (dests.find((d) => d.key === k) || {}).pics) ? `<label class="btn btn-soft">📷 ${x.files && x.files.length ? `صور: ${x.files.length}` : 'صور'}<input type="file" accept="image/*" multiple hidden data-pics></label>` : ''}`}
+        <button class="btn btn-soft" type="button" data-do="del">${ok ? 'إخفاء' : 'حذف'}</button></div></div>`;
+  };
+  const draw = () => {
+    addSave();
+    list.innerHTML = S.items.map(item).join('') + `<datalist id="add-areas">${A.areas.map((a) => `<option value="${esc(a.name)}">`).join('')}</datalist>`;
+    const n = S.items.filter((x) => addLeft(x).length).length; const done = S.items.filter((x) => !addLeft(x).length && Object.keys(x.done).length).length;
+    $('#add-all', el).innerHTML = (n > 1 ? `<button class="btn btn-gold" type="button" data-all style="flex:1">انشر الكل (${fmtNum(n)})</button>` : '') + (done > 1 ? '<button class="btn btn-soft" type="button" data-hide>أخفِ المنشور</button>' : '');
+  };
+  const split = async () => {
+    S.text = txt.value; const raw = S.text.trim(); if (!raw) { toast('الصق نص الإعلان أولاً', true); return; }
+    const go = $('#add-go', el); go.disabled = true; st.textContent = 'جارٍ التوزيع…';
+    try {
+      const [R] = await Promise.all([routeLib(), addLoadAds()]);
+      const got = []; let twice = 0;
+      for (const t of R.splitAds(raw)) {
+        const x = await addItem(t);
+        if (x.phone && [...got, ...S.items].some((y) => y.phone === x.phone && y.title === x.title)) twice += 1; else got.push(x);
+      }
+      S.items = [...got, ...S.items]; S.text = ''; if (txt.isConnected) txt.value = '';
+      st.textContent = got.length ? `${fmtNum(got.length)} إعلان. راجع الأزرار الخضراء ثم انشر.${twice ? ` وتُرك ${fmtNum(twice)} مكرر.` : ''}` : 'لم أجد إعلاناً في النص.';
+    } catch (e) { st.textContent = ''; toast(errMsg(e), true); }
+    go.disabled = false; draw();
+  };
+  $('#add-go', el).onclick = split;
+  $('#add-live', el).onchange = (e) => { S.live = e.target.checked; addSave(); };
+  $('#add-img', el).onchange = async (e) => {
+    const files = [...e.target.files]; e.target.value = '';
+    try {
+      const { readImage } = await import('./ocr.js?v=12'); await addLoadAds();
+      for (const [i, f] of files.entries()) {
+        const { text } = await readImage(f, (s) => { st.textContent = `صورة ${i + 1} من ${files.length}: ${s}`; });
+        S.items.unshift(await addItem((text || '').trim() || 'صورة بلا نص مقروء', [f])); draw();
+      }
+      st.textContent = 'راجع ما قُرئ من الصور، ولا سيما الرقم.';
+    } catch (er) { st.textContent = ''; toast(errMsg(er), true); }
+  };
+  el.oninput = (e) => {
+    if (e.target === txt) { S.text = txt.value; addSave(); return; }
+    const f = e.target.dataset.f; const p = e.target.closest('[data-x]'); if (!f || !p) return;
+    S.items[+p.dataset.x][f] = e.target.value; addSave();
+  };
+  el.onchange = (e) => {
+    const p = e.target.closest('[data-x]'); if (!p) return; const x = S.items[+p.dataset.x];
+    if ('pics' in e.target.dataset) { x.files = [...e.target.files]; draw(); } else if (e.target.dataset.f === 'phone') draw();
+  };
+  let busy = false;
+  const publish = async (xs) => {
+    if (busy) return; busy = true; let ok = 0;
+    list.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    for (const [i, x] of xs.entries()) { st.textContent = `نشر ${i + 1} من ${xs.length}…`; if (await addPublish(x)) ok += 1; }
+    busy = false; st.textContent = ok === xs.length ? `نُشر ${fmtNum(ok)} ✓` : `نُشر ${fmtNum(ok)} من ${fmtNum(xs.length)}. الباقي عليه ملاحظة حمراء.`;
+    toast(st.textContent, ok < xs.length); refreshStats(); renderNavCounts(); draw();
+  };
+  el.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if ('all' in b.dataset) { publish(S.items.filter((x) => addLeft(x).length)); return; }
+    if ('hide' in b.dataset) { S.items = S.items.filter((x) => addLeft(x).length || !Object.keys(x.done).length); draw(); return; }
+    const p = b.closest('[data-x]'); if (!p) return; const i = +p.dataset.x; const x = S.items[i]; const what = b.dataset.do;
+    if (b.dataset.to) { const k = b.dataset.to; x.to = x.to.includes(k) ? x.to.filter((y) => y !== k) : [...x.to, k]; draw(); }
+    else if (what === 'more') { x.open = true; draw(); }
+    else if (what === 'pub') publish([x]);
+    else if (what === 'del') { S.items.splice(i, 1); draw(); }
+    else if (what === 'join') { const q = S.items[i - 1]; S.items.splice(i - 1, 2, await addItem(`${q.text}\n${x.text}`, [...(q.files || []), ...(x.files || [])])); draw(); }
+    else if (what === 'cut') {
+      const t = $('[data-f="text"]', p); const at = t.selectionStart;
+      if (!t.value.slice(0, at).trim() || !t.value.slice(at).trim()) { toast('ضع المؤشر أول الإعلان الثاني داخل النص', true); return; }
+      S.items.splice(i, 1, await addItem(t.value.slice(0, at).trim(), x.files), await addItem(t.value.slice(at).trim())); draw();
+    }
+  };
+  draw();
+  if (S.go) { delete S.go; split(); }
 }
 
 // ─────────────── المرشحون ───────────────
@@ -1725,7 +1919,7 @@ function adBoxInit(root, redraw) {
     // إعلان لبوابة (للبيع، مطلوب للعمل…) لا يصير بطاقة: يُفتح «أضف من رسالة» بوجهته
     if (!adAddrOnly && P.hook('dest').flat().some((d) => d.match && d.match.test(v))) {
       const other = $('#ad-txt'); if (other && other !== txt && other.value.trim() === v) other.value = '';
-      sendDialog(0, v); return;
+      openAdd(v); return;
     }
     const shown = $('#ad-txt'); if (shown && shown !== txt && shown.value.trim() === v) shown.value = '';
     if (adBusy.n) { adQueue.push(v); return; }
@@ -3318,7 +3512,7 @@ const SITE_FILES = [
   'mawaed/index.html', 'mawaed/mawaed.js',
   'darb/index.html', 'darb/darb.js', 'darb/site.js', 'darb/admin.js', 'darb/places.js',
   'amal/index.html', 'amal/amal.js', 'amal/site.js', 'amal/admin.js',
-  'souq/index.html', 'souq/souq.js', 'souq/pics.js', 'souq/site.js', 'souq/admin.js', 'souq/places.js',
+  'assets/js/route.js', 'souq/index.html', 'souq/souq.js', 'souq/pics.js', 'souq/site.js', 'souq/admin.js', 'souq/places.js',
   'shahn/index.html', 'shahn/shahn.js', 'shahn/site.js', 'shahn/admin.js', 'shahn/places.js',
   'tahalil/index.html', 'tahalil/tahalil.js', 'tahalil/catalog.js',
   'dawa/index.html', 'dawa/dawa.js',
@@ -3963,7 +4157,7 @@ function sendDialog(id, text) {
     if (!/^09\d{8}$/.test(v.phone)) { toast('يلزم رقم جوال 09xxxxxxxx', true); return; }
     const btn = f.querySelector('button'); btn.disabled = true;
     try {
-      if (await d.add(v)) { toast('نُشر الإعلان ✓'); closeSheet(); } else { toast('تحقق من الرقم والخانات', true); btn.disabled = false; }
+      if ((await d.add(v)).ok) { toast('نُشر الإعلان ✓'); closeSheet(); } else { toast('تحقق من الرقم والخانات', true); btn.disabled = false; }
     } catch (er) { toast(errMsg(er), true); btn.disabled = false; }
   };
 }
@@ -3977,7 +4171,7 @@ document.addEventListener('click', (e) => {
   const ed = e.target.closest('[data-edit]');
   if (ed) { e.preventDefault(); editListing(Number(ed.dataset.edit)); return; }
   const sd = e.target.closest('[data-send]');
-  if (sd) { e.preventDefault(); sendDialog(Number(sd.dataset.send) || 0); return; }
+  if (sd) { e.preventDefault(); if (Number(sd.dataset.send)) sendDialog(Number(sd.dataset.send)); else openAdd(''); return; }
   if (P.hook('click', e).length) return;
   const pg = e.target.closest('[data-prog]');
   if (pg) { e.preventDefault(); const [id, n] = pg.dataset.prog.split(':'); const r = A.byId.get(Number(n)); const p = progList().find((x) => x.id === id); if (r && p) progSheet(p, r); return; }
@@ -3990,7 +4184,7 @@ document.addEventListener('click', (e) => {
 // البرامج المستقلة (programs.js، docs/PROGRAMS.md): كل شاشة في مجلد برنامجها. دوالها: view(el)، shown(الشاشة)، ready()، still()، counts()،
 // rowOps(r) وclick(e) لزر في صف البطاقة، task() وquick() في «الإدارة»، dest() وجهات «أضف من رسالة»، progs(el) في «البرامج»، backup() في النسخة الكاملة
 const P = loadPrograms('admin', {
-  $, $$, I, A, api, rpc, toast, errMsg, confirmBox, openSheet, closeSheet, fmtDate, saveCsv, onView, hubCounts, ownerToken, registerOwnerLink,
+  $, $$, I, A, api, rpc, toast, errMsg, confirmBox, openSheet, closeSheet, filterRows, fmtDate, saveCsv, onView, hubCounts, ownerToken, registerOwnerLink,
 }, (id) => { if (A.me && $('#content') && PROGRAMS[id].view && onView(PROGRAMS[id].view[0])) reroute(); });
 
 start();

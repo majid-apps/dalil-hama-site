@@ -49,7 +49,7 @@ export function mount(kit) {
         <div style="display:flex;gap:8px;flex-wrap:wrap">${a.status === 'wait' ? '<button class="btn btn-primary" type="button" data-am="ok">موافقة ونشر</button>' : ''}${a.status === 'hidden' || a.reports ? `<button class="btn btn-soft" type="button" data-am="show">${a.status === 'hidden' ? 'أعد إظهاره' : 'تجاهل البلاغ'}</button>` : ''}<button class="btn btn-soft" type="button" data-am="drop">${a.status === 'wait' ? 'رفض' : 'حذف'}</button><button class="btn btn-soft" type="button" data-am="ban">حظر الرقم</button></div></div>`).join('')}
       ${q ? `<p style="margin-top:12px"><a class="btn btn-soft" href="#progs">كل البرامج</a></p><style>:has(> #amal-ads) > :not(#amal-ads) { display: none; }</style>` : ''}
       ${banned.map((p) => `<p data-phone="${esc(p)}" style="border-top:1px solid var(--line);padding-top:10px">محظور <bdi dir="ltr">${esc(formatPhone(p))}</bdi> <button class="btn btn-soft" type="button" data-am="unban">رفع الحظر</button></p>`).join('')}`;
-    el.append(box);
+    el.append(box); if (kit.filterRows) kit.filterRows(box);
     quick(el, box);
     box.onclick = async (e) => {
       const b = e.target.closest('[data-am]'); if (!b) return;
@@ -62,10 +62,17 @@ export function mount(kit) {
     };
   }
   // وجهات «أضف من رسالة» في الإدارة (الخانات المطلوبة ودالة الإضافة)
-  const WHEN = { seek: /(أبحث|ابحث|بدور|عم دور|بدي)\s*(عن|على)?\s*(عمل|شغل|وظيفة)/, need: /(مطلوب|بحاجة)[^\n]{0,40}(عامل|موظف|شب|شاب|صبية|آنسة|انسة|معلم|سائق|محاسب|كاشير|أجير|اجير|للعمل|للشغل|وظيفة)/ };
+  // «أضف»: صنعة أو ورشة تعرض خدمتها، وعائلة أو شخص يبحث عن عمل
+  const CRAFT = /نستلم|ورش[ةه]|معلم\s|فني\s+(?!واجه)|تركيب|صيان[ةه]|تصليح|عتال[ةه]|دهان|بلاط|سباك|كهربجي/;
+  const SEEK = /(أبحث|ابحث|بدور|عم دور|بدي)\s*(عن|على)?\s*(عمل|شغل|وظيفة)/;
+  const NEED = /(مطلوب|بحاجة)[^\n]{0,40}(عامل|موظف|شب|شاب|صبية|آنسة|انسة|معلم|سائق|محاسب|كاشير|أجير|اجير|للعمل|للشغل|وظيفة)/;
+  const goods = (t) => /للبيع|لل[إا]يجار|لل[آا]جار|طابو|نضيف|اكساء|إكساء/.test(t);
+  const need = (t) => (NEED.test(t) || /(مطلوب|بدي|بحاجة)[^\n]{0,25}(إصلاح|اصلاح|تصليح|صيان[ةه]|معلم|فني|صنايعي|ورش[ةه])/.test(t)) && !goods(t);
+  const WHEN = { need: { test: need }, seek: { test: (t) => !need(t) && (SEEK.test(t) || /تبحث[^\n]{0,20}(مزرعة|عمل|شغل)|للنطارة/.test(t) || (!goods(t) && /(?:^|\s)(?:نستلم|تركيب\s|صيان[ةه]\s|تصليح\s|ورش[ةه]\s+(?:دهان|بلاط|كهرباء|صحي|عمار|جبصين|حداد[ةه]|نجار[ةه])|(?:فني|معلم)\s+(?:دهان|بلاط|كهرباء|صحي|تكييف|تبريد|غسالات))/.test(t))) } };
+  const ads = () => call('ads').then((r) => r.ads);
   const dest = () => [['need','مطلوب: إصلاح/عامل/موظف'],['seek','معروض: صنعة/خبرة/ورشة']].map(([kind, label]) => ({
-    label, match: WHEN[kind], fields: ['title', 'area'],
-    add: async (v) => (await api('/rest/v1/rpc/amal_add', { method: 'POST', body: { p: { kind, note: v.note, phone: v.phone, title: v.title, area: v.area } } })).ok,
+    prog: 'amal', kind, ads, label, short: kind === 'need' ? '👷 مطلوب عامل/إصلاح' : '🧰 صنعة/يبحث عن عمل', match: WHEN[kind], fields: ['title', 'area'],
+    add: (v) => api('/rest/v1/rpc/amal_add', { method: 'POST', body: { p: { kind, job: CRAFT.test(v.note) ? 'day' : 'job', note: v.note, phone: v.phone, title: v.title, area: v.area } } }),
   }));
   const task = () => [{ href: '#progs?amal', n: 0, rank: 1, label: 'إعلانات عمل', hint: 'تنتظر موافقتك أو عليها بلاغ', icon: 'tag', load: () => call('ads').then((r) => r.ads.filter((a) => a.status === 'wait' || a.status === 'hidden' || a.reports).length) }];
   // بنود «الوارد»: ما ينتظر الموافقة أو عليه بلاغ
