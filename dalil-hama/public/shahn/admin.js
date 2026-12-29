@@ -6,6 +6,9 @@ export function mount(kit) {
   const call = (p_act, p_arg = {}) => api('/rest/v1/rpc/shahn_admin', { method: 'POST', body: { p_act, p_arg } });
   const KIND = { truck: 'سيارة فاضية', load: 'بضاعة' };
   async function panel(el) {
+    const q = location.hash.split('?')[1] || '';   // من «مهام اليوم»: shahn أو shahn=r (البلاغات وحدها)
+    if (q.startsWith('darb')) return;
+    const solo = q.startsWith('shahn'); const flagged = q === 'shahn=r';
     let ads; let banned;
     try { [{ ads }, { banned }] = await Promise.all([call('ads'), call('list')]); } catch (e) { toast(errMsg(e), true); return; }
     if (!el.isConnected || !location.hash.startsWith('#progs')) return;
@@ -13,11 +16,13 @@ export function mount(kit) {
     const box = document.createElement('details');
     box.id = 'shahn-ads'; box.className = 'panel';
     const hidden = ads.filter((a) => a.status === 'hidden').length;
-    box.open = hidden > 0;
-    box.innerHTML = `<summary><b>إعلانات شحنلي (${ads.length})${hidden ? ` · ${hidden} مخفي ببلاغات` : ''}</b></summary>${ads.map((a) => `<div data-id="${a.id}" style="border-top:1px solid var(--line);padding:10px 0">
+    box.open = solo || hidden > 0;
+    const list = flagged ? ads.filter((a) => a.reports || a.status === 'hidden') : ads;
+    box.innerHTML = `<summary><b>إعلانات شحنلي (${ads.length})${hidden ? ` · ${hidden} مخفي ببلاغات` : ''}</b></summary>${flagged && !list.length ? '<p style="margin-top:10px">لا بلاغات.</p>' : ''}${list.map((a) => `<div data-id="${a.id}" style="border-top:1px solid var(--line);padding:10px 0">
         <p>${KIND[a.kind]}: ${esc(a.from)} ← ${esc(a.to)}، <bdi dir="ltr">${esc(formatPhone(a.phone))}</bdi>${a.reports ? ` · بلاغات ${a.reports}` : ''}${a.goods ? `<br>${esc(a.goods)}` : ''}${a.note ? `<br>${esc(a.note)}` : ''}</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">${a.status === 'hidden' ? '<button class="btn btn-soft" type="button" data-sn="show">أعد إظهاره</button>' : ''}<button class="btn btn-soft" type="button" data-sn="drop">حذف</button><button class="btn btn-soft" type="button" data-sn="ban">حظر الرقم</button></div></div>`).join('')}
-      ${banned.map((p) => `<p data-phone="${esc(p)}" style="border-top:1px solid var(--line);padding-top:10px">محظور <bdi dir="ltr">${esc(formatPhone(p))}</bdi> <button class="btn btn-soft" type="button" data-sn="unban">رفع الحظر</button></p>`).join('')}`;
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${a.status === 'hidden' || a.reports ? `<button class="btn btn-soft" type="button" data-sn="show">${a.status === 'hidden' ? 'أعد إظهاره' : 'تجاهل البلاغ'}</button>` : ''}<button class="btn btn-soft" type="button" data-sn="drop">حذف</button><button class="btn btn-soft" type="button" data-sn="ban">حظر الرقم</button></div></div>`).join('')}
+      ${solo ? `<p style="margin-top:12px"><a class="btn btn-soft" href="#progs">كل البرامج</a></p><style>:has(> #shahn-ads) > :not(#shahn-ads) { display: none; }</style>` : ''}
+      ${(flagged ? [] : banned).map((p) => `<p data-phone="${esc(p)}" style="border-top:1px solid var(--line);padding-top:10px">محظور <bdi dir="ltr">${esc(formatPhone(p))}</bdi> <button class="btn btn-soft" type="button" data-sn="unban">رفع الحظر</button></p>`).join('')}`;
     el.append(box);
     box.onclick = async (e) => {
       const b = e.target.closest('[data-sn]'); if (!b) return;
