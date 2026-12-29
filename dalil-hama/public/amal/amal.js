@@ -22,7 +22,7 @@ const ERR = {
 const errText = (e) => ERR[e] || 'تعذّر الاتصال. تحقق من الإنترنت وحاول مجدداً.';
 const call = (fn, args = {}) => rpc(fn, args).catch(() => ({ ok: false }));
 
-const KIND = { need: '🔍 مطلوب: عامل/إصلاح', seek: '🧰 معروض: صنعة/ورشة' };
+const KIND = { need: '🔍 مطلوب: إصلاح/عامل/موظف', seek: '🧰 معروض: صنعة/خبرة/ورشة' };
 const JOB = { job: 'وظيفة ثابتة', day: 'شغل يومي أو مهمة' };
 const STATE = { wait: 'ينتظر موافقة الإدارة', live: 'منشور', done: 'تم', hidden: 'مخفي للمراجعة' };
 let data = null;
