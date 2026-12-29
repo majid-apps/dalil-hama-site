@@ -64,6 +64,11 @@ export function mount(kit) {
   // عدّادان في «مهام اليوم»: البلاغات تُلوَّن حين توجد، والإعلانات للعلم
   let got;
   const ads = () => { got = got || call('ads').then((r) => r.ads); return got; };
+  // وجهات «أضف من رسالة» في الإدارة (الخانات المطلوبة ودالة الإضافة)
+  const dest = () => [['offer','رفيق الدرب: معي سيارة'],['want','رفيق الدرب: أبحث عن سيارة']].map(([kind, label]) => ({
+    label, fields: ['from', 'to'],
+    add: async (v) => (await api('/rest/v1/rpc/darb_add', { method: 'POST', body: { p: { kind, note: v.note, phone: v.phone, from: v.from, to: v.to } } })).ok,
+  }));
   const task = () => {
     got = null;
     return [
@@ -71,5 +76,5 @@ export function mount(kit) {
       { href: '#progs?darb', n: 0, rank: 0, label: 'إعلانات رفيق الدرب', hint: '', icon: 'pin', load: () => ads().then((l) => l.length) },
     ];
   };
-  return { progs: (el) => { panel(el); }, task };
+  return { dest, progs: (el) => { panel(el); }, task };
 }

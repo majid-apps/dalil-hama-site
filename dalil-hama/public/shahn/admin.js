@@ -64,6 +64,11 @@ export function mount(kit) {
   // عدّادان في «مهام اليوم»: البلاغات تُلوَّن حين توجد، والإعلانات للعلم
   let got;
   const ads = () => { got = got || call('ads').then((r) => r.ads); return got; };
+  // وجهات «أضف من رسالة» في الإدارة (الخانات المطلوبة ودالة الإضافة)
+  const dest = () => [['truck','شحنلي: صندوقي فاضي'],['load','شحنلي: عندي بضاعة']].map(([kind, label]) => ({
+    label, fields: ['from', 'to'],
+    add: async (v) => (await api('/rest/v1/rpc/shahn_add', { method: 'POST', body: { p: { kind, note: v.note, phone: v.phone, from: v.from, to: v.to } } })).ok,
+  }));
   const task = () => {
     got = null;
     return [
@@ -71,5 +76,5 @@ export function mount(kit) {
       { href: '#progs?shahn', n: 0, rank: 0, label: 'إعلانات شحنلي', hint: '', icon: 'grid', load: () => ads().then((l) => l.length) },
     ];
   };
-  return { progs: (el) => { panel(el); }, task };
+  return { dest, progs: (el) => { panel(el); }, task };
 }

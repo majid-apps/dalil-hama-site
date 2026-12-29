@@ -805,6 +805,7 @@ function rowOps(r) {
     + `${ib(`/?l=${r.id}`, 'eye', 'عرض في الدليل')}`
     + (ph && r.status === 'approved' ? P.hook('rowOps', r).join('') : '')
     + (r.status === 'approved' ? progList().filter((p) => p.on && ((ph && progFits(p, r)) || (p.keys || {})[r.id])).map((p) => `<button class="icon-btn" type="button" data-prog="${p.id}:${r.id}" aria-label="${esc(p.title)}" title="${esc(p.title)}">${I(p.icon, 'sm')}</button>`).join('') : '')
+    + `<button class="icon-btn" type="button" data-send="${r.id}" aria-label="أرسل إلى رفيق الدرب أو شحنلي أو الوظائف" title="أرسل إلى…">${I('megaphone', 'sm')}</button>`
     + `<button class="icon-btn" type="button" data-mergerow="${r.id}" aria-label="دمج مع بطاقة أخرى" title="دمج">${I('merge', 'sm')}</button>`
     + `<button class="icon-btn danger" type="button" data-delrow="${r.id}" aria-label="حذف" title="حذف">${I('trash', 'sm')}</button>`
     + `<button class="btn btn-soft" type="button" data-edit="${r.id}">${I('edit', 'sm')}تعديل</button>`;
@@ -1069,6 +1070,7 @@ function viewDash(el) {
     <div class="quick-links">
       <a class="btn btn-primary" href="/">${I('external', 'sm')}فتح الدليل العام</a>
       <a class="btn btn-gold" href="#new">${I('plus', 'sm')}نشاط جديد</a>
+      <button class="btn btn-gold" type="button" data-send="">${I('plus', 'sm')}أضف من رسالة</button>
       ${P.hook('quick').join('')}
     </div>
     <div class="more-links">
@@ -3833,6 +3835,47 @@ function emRow(e) {
   return `<div class="ph" style="display:flex;gap:8px"><input class="input emoji-in" name="icon" value="${esc(e.icon || '☎️')}"><input class="input" name="name" placeholder="الاسم" value="${esc(e.name || '')}" style="flex:1 1 96px;min-width:96px"><input class="input" name="number" dir="ltr" placeholder="الرقم" value="${esc(e.number || '')}" style="flex:0 1 130px;min-width:64px"><button class="icon-btn" type="button" data-rm aria-label="إزالة">${I('x', 'sm')}</button></div>`;
 }
 
+// ─────────────── أضف من رسالة / أرسل بطاقة إلى مكانها ───────────────
+// الوجهات: بطاقة مرشح، وكل ما تعرضه البرامج في dest() (label وfields وadd). id = بطاقة موجودة تملأ الخانات.
+function sendDialog(id) {
+  const r = id ? A.byId.get(id) : null;
+  const dests = P.hook('dest').flat();
+  const F = { title: 'العمل أو الاسم', area: 'الحي أو القرية (اختياري)', from: 'من (فارغ = حماة المدينة)', to: 'إلى (فارغ = حماة المدينة)' };
+  const mob = r ? (r.phones || []).find(isMobile) || (r.phones || [])[0] || '' : '';
+  const sh = openSheet(r ? `أرسل «${esc(r.name)}» إلى…` : 'أضف من رسالة', `<form id="send-form" style="display:grid;gap:8px">
+    <textarea name="note" class="input" rows="4" maxlength="1500" placeholder="الصق رسالة واتساب أو الإعلان"></textarea>
+    <select name="dest" class="input"><option value="">بطاقة في الدليل (مرشح)</option>${dests.map((d, i) => `<option value="${i}">${esc(d.label)}</option>`).join('')}</select>
+    <input name="phone" class="input" dir="ltr" inputmode="tel" placeholder="09xxxxxxxx" value="${esc(mob)}">
+    ${Object.entries(F).map(([k, t]) => `<input name="${k}" class="input" maxlength="60" placeholder="${t}">`).join('')}
+    <p class="muted">إعلانات البرامج تُنشر فوراً، والبطاقة تُفتح لتراجعها ثم تحفظها.</p>
+    <button class="btn btn-primary">متابعة</button></form>`);
+  const f = sh.querySelector('#send-form'); const fe = f.elements;
+  if (r) { fe.title.value = r.name.slice(0, 60); fe.area.value = r.area || ''; }
+  const show = () => { const d = dests[fe.dest.value]; for (const k in F) fe[k].hidden = d ? !d.fields.includes(k) : !(k === 'title' || k === 'area'); };
+  show(); fe.dest.onchange = show;
+  fe.note.oninput = () => {
+    const m = toLatinDigits(fe.note.value).replace(/(\d)[ -](?=\d)/g, '$1').match(/(?:\+?963|00963|0)9\d{8}/);
+    if (m && !r) fe.phone.value = normalizePhone(m[0]);
+  };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const v = Object.fromEntries(['note', 'phone', 'title', 'area', 'from', 'to'].map((k) => [k, fe[k].value.trim()]));
+    v.phone = v.phone ? normalizePhone(toLatinDigits(v.phone)) : '';
+    const d = dests[fe.dest.value];
+    if (!d) {
+      const old = v.phone && A.listings.find((x) => x.status !== 'rejected' && (x.phones || []).includes(v.phone));
+      if (old) { toast(`الرقم موجود في «${old.name}»`); editListing(old.id); return; }
+      editListing(null, { name: v.title, area: v.area || null, phones: v.phone ? [v.phone] : [], admin_note: v.note });
+      return;
+    }
+    if (!/^09\d{8}$/.test(v.phone)) { toast('يلزم رقم جوال 09xxxxxxxx', true); return; }
+    const btn = f.querySelector('button'); btn.disabled = true;
+    try {
+      if (await d.add(v)) { toast('نُشر الإعلان ✓'); closeSheet(); } else { toast('تحقق من الرقم والخانات', true); btn.disabled = false; }
+    } catch (er) { toast(errMsg(er), true); btn.disabled = false; }
+  };
+}
+
 // ─────────────── عام ───────────────
 
 document.addEventListener('click', (e) => {
@@ -3841,6 +3884,8 @@ document.addEventListener('click', (e) => {
   if (own) registerOwnerLink(Number(own.dataset.owner), own.dataset.ph, own.dataset.tok);
   const ed = e.target.closest('[data-edit]');
   if (ed) { e.preventDefault(); editListing(Number(ed.dataset.edit)); return; }
+  const sd = e.target.closest('[data-send]');
+  if (sd) { e.preventDefault(); sendDialog(Number(sd.dataset.send) || 0); return; }
   if (P.hook('click', e).length) return;
   const pg = e.target.closest('[data-prog]');
   if (pg) { e.preventDefault(); const [id, n] = pg.dataset.prog.split(':'); const r = A.byId.get(Number(n)); const p = progList().find((x) => x.id === id); if (r && p) progSheet(p, r); return; }
@@ -3851,7 +3896,7 @@ document.addEventListener('click', (e) => {
 });
 
 // البرامج المستقلة (programs.js، docs/PROGRAMS.md): كل شاشة في مجلد برنامجها. دوالها: view(el)، shown(الشاشة)، ready()، still()، counts()،
-// rowOps(r) وclick(e) لزر في صف البطاقة، task() وquick() في «الإدارة»، progs(el) في «البرامج»، backup() في النسخة الكاملة
+// rowOps(r) وclick(e) لزر في صف البطاقة، task() وquick() في «الإدارة»، dest() وجهات «أضف من رسالة»، progs(el) في «البرامج»، backup() في النسخة الكاملة
 const P = loadPrograms('admin', {
   $, $$, I, A, api, rpc, toast, errMsg, confirmBox, openSheet, closeSheet, fmtDate, saveCsv, onView, hubCounts, ownerToken, registerOwnerLink,
 }, (id) => { if (A.me && $('#content') && PROGRAMS[id].view && onView(PROGRAMS[id].view[0])) reroute(); });

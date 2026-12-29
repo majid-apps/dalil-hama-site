@@ -61,6 +61,11 @@ export function mount(kit) {
       panel(el);
     };
   }
+  // وجهات «أضف من رسالة» في الإدارة (الخانات المطلوبة ودالة الإضافة)
+  const dest = () => [['need','مطلوب للعمل (موظف أو عامل)'],['seek','أبحث عن عمل']].map(([kind, label]) => ({
+    label, fields: ['title', 'area'],
+    add: async (v) => (await api('/rest/v1/rpc/amal_add', { method: 'POST', body: { p: { kind, note: v.note, phone: v.phone, title: v.title, area: v.area } } })).ok,
+  }));
   const task = () => [{ href: '#progs?amal', n: 0, rank: 1, label: 'إعلانات عمل', hint: 'تنتظر موافقتك أو عليها بلاغ', icon: 'tag', load: () => call('ads').then((r) => r.ads.filter((a) => a.status === 'wait' || a.status === 'hidden' || a.reports).length) }];
-  return { progs: (el) => { panel(el); }, task };
+  return { dest, progs: (el) => { panel(el); }, task };
 }
