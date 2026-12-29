@@ -2,9 +2,11 @@
 // دوال نصية بلا شاشة ولا اتصال، تُختبر بـ node. الوجهات نفسها من dest() في كل برنامج، فلا يُذكر هنا برنامج باسمه.
 const DIGITS = { '٠': 0, '١': 1, '٢': 2, '٣': 3, '٤': 4, '٥': 5, '٦': 6, '٧': 7, '٨': 8, '٩': 9 };
 const latin = (s) => String(s || '').replace(/[٠-٩]/g, (d) => DIGITS[d]).replace(/ـ/g, '').replace(/(?:[اأإ]رضي|هاتف)(\s*:?\s*)(\d{7})(?!\d)/g, 'أرضي$1013$2').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+// رابط واتساب يصير رقماً، فلا يُحسب إعلاناً ثانياً
+const link = (s) => s.replace(/(?:https?:\/\/)?(?:wa\.me\/|(?:api|web)\.whatsapp\.com\/send\/?\?phone=)(?:\+|%2B|00)?(?:963)?0?(9\d{8})\S*/gi, '0$1');
 const PHONE = /(?<!\d)(?:(?:\+|00)?963[ -]?0?9(?:[ -]?\d){8}|09(?:[ -]?\d){8}|0(?:13|33)[ -]?(?:[ -]?\d){7})(?!\d)/g;
 const fix = (p) => p.replace(/\D/g, '').replace(/^(00)?963(?=0?9)/, '').replace(/^9/, '09').replace(/^033/, '013');
-export const phonesOf = (t) => [...new Set((latin(t).match(PHONE) || []).map(fix))];
+export const phonesOf = (t) => [...new Set((link(latin(t)).match(PHONE) || []).map(fix))];
 export const mobileOf = (t) => phonesOf(t).find((p) => p.startsWith('09')) || '';
 
 const HELLO = /^(?:السلام\s+عليكم(?:\s+ورحم[هة]\s+الله(?:\s+تعالى)?(?:\s+وبركات[هة])?)?|بسم\s*الله(?:\s+الرحمن\s+الرحيم)?(?:\s+ما\s*شاء\s*الله)?|ما\s*شاء\s*الله|توكلت على الله|يا\s*جبار(?:\s+يا\s*رب)?|يارب|(?:مساء|صباح)\s+الخير|من بعد [إا]ذن[^\n]*|تنويه|اعلان هام|إعلان هام)[\s:،,.!]*/;
@@ -13,19 +15,21 @@ const START = /^(?:السلام\s+عليكم|بسم\s*الله|يا\s*جبار|(
 const TAIL = /^(?:و?واتس|و?وتس|و?وتساب|[إا]تصال|و?[أا]و\s|للتواصل|التواصل|تواصل|فقط|حصرا|مع العلم|العنوان|عنوان|الموقع|نقط[ةه]|بالتعليقات|ملاحظ[ةه]|@|#)/;
 // بداية إعلان ثانٍ داخل قطعة لا رقم في أولها: تحية أو «للبيع» أول السطر بعد كلام كافٍ
 const AGAIN = /^(?:السلام\s+عليكم|بسم\s*الله|يا\s*جبار|لل(?:بيع|بييع|إيجار|ايجار|آجار|اجار|أجار)|هنالك|من\s+مكتب|تعلن)/;
-const SKIP = /^(?:رقم المنشور|مرخص|متواجد|موجود صور|موجودة بحما|[إا]ذا\s|وانت|عم تدور|[أا]عتذر|التجمع|العنوان|الموقع|يوجد شحن|لو سمحت$)/;
+const SKIP = /^(?:رقم المنشور|(?:ال)?عرض رقم|و?ترقبوا|و?نستقبل|https?(?:\s|$)|مرخص|متواجد|موجود صور|موجودة بحما|[إا]ذا\s|وانت|عم تدور|[أا]عتذر|التجمع|العنوان|الموقع|يوجد شحن|لو سمحت$)/;
 const bare = (l) => l.replace(/[^\p{L}\p{N}#@\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 
 /** يقسم النص إلى إعلانات: كل إعلان ينتهي برقمه وما يتبعه (العنوان، واتس…). سطر «---» يفصل حتماً */
 export function splitAds(raw) {
   const out = [];
-  for (const part of latin(raw).replace(/\r/g, '').replace(/^\[?\d{1,2}[/.]\d{1,2}[^\]\n]{0,25}[\]-]\s*[^:\n]{1,40}:\s*/gm, '\n---\n').split(/^\s*[-=*_~]{3,}\s*$/m)) {
+  for (const part of link(latin(raw)).replace(/\r/g, '').replace(/^\[?\d{1,2}[/.]\d{1,2}[^\]\n]{0,25}[\]-]\s*[^:\n]{1,40}:\s*/gm, '\n---\n').split(/^\s*[-=*_~]{3,}\s*$/m)) {
     let from = 0; const hits = [...part.matchAll(PHONE)];
     for (let i = 0; i < hits.length; i++) {
       const end = hits[i].index + hits[i][0].length; const next = hits[i + 1];
       const gap = part.slice(end, next ? next.index : part.length);
       // رقمان متتاليان لإعلان واحد
       if (next && bare(gap).length < 32 && !gap.split('\n').some((l) => START.test(bare(l)))) continue;
+      // رقم ثانٍ لا يفصله عن الأول إلا «أو للتواصل عبر الواتساب»
+      if (next && gap.split('\n').every((l) => { const b = bare(l); return !b || (!b.startsWith('#') && b.length < 70 && !START.test(b) && TAIL.test(b)); })) continue;
       let at = end; let stop = false;
       const lines = gap.split(/(?<=\n)/);
       for (const [n, l] of lines.entries()) {
@@ -72,6 +76,25 @@ export function titleOf(t, max = 60) {
     return s;
   }
   return '';
+}
+
+const JUNK = /^(?:و?ترقبوا|و?نستقبل\s+(?:كاف[ةه]|جميع|كل)|و?[أا]و\s+للتواصل|للتواصل|التواصل|تواصل|للاستفسار|و?اتصال|و?واتس|و?وتس|و?رابط)/;
+/** نص الإعلان للنشر: بلا تحية ولا رقم ولا رابط ولا وسوم ولا عبارات ترويج */
+export function noteOf(t) {
+  const out = [];
+  for (const l of link(latin(t)).split('\n')) {
+    let s = l.replace(PHONE, ' ').replace(/https?:\/\/\S+/g, ' ').replace(/[#_]/g, ' ').replace(/[^\p{L}\p{N}\p{M}\s.,،؛:;()/%+×x*"«»!؟?$-]/gu, ' ').replace(/\s+/g, ' ').trim();
+    const b = bare(s); if (!b || !b.replace(HELLO, '').trim() || (b.length < 45 && JUNK.test(b))) continue;
+    s = s.replace(/^[\s.,،:/-]+|[\s،,:/-]+$/g, ''); if (s) out.push(s);
+  }
+  return out.join('، ').replace(/([.!؟:؛])، /g, '$1 ') || String(t).trim();
+}
+
+/** أهو الإعلان المنشور نفسه؟ صاحب المكتب ينشر إعلانات كثيرة برقم واحد، فلا يكفي الرقم: أغلب كلمات المنشور في النص */
+export function sameAd(ad, text) {
+  const words = (s) => bare(latin(s).replace(/[_#]/g, ' ')).split(' ').filter((w) => w.length > 2 || /\d/.test(w));
+  const w = [...new Set(words(`${ad.title || ''} ${ad.note || ''}`))]; if (!ad.title || w.length < 2) return true;
+  const have = new Set(words(text)); return w.filter((x) => have.has(x)).length / w.length >= 0.6;
 }
 
 /** «من حماة إلى دمشق» ← {from, to} */
