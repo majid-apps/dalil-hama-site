@@ -1,4 +1,4 @@
-// «شحنلي/صندوقي فاضي» (migration 0091): برنامج مستقل، قواعد فصله في docs/PROGRAMS.md.
+// «اشحنلي/صندوقي فاضي» (migration 0091): برنامج مستقل، قواعد فصله في docs/PROGRAMS.md.
 //   /shahn/  اللوحة، و#رمز إعلانات سيارة من بطاقتها، و#n= و#c= و#a= تسجيل صاحب السيارة كما في بقية البرامج.
 // العنوان الدقيق والموقع لا يصلان إلى الخادم: على الجهاز وفي رسالة واتساب فقط. لا يستورد من الدليل إلا core.js.
 import { rpc, esc, toLatinDigits, fmtNum, store, telHref, isMobile, normalizePhone, waHref, formatPhone } from '/assets/js/core.js';
@@ -12,7 +12,7 @@ const CARDS = 'dh:shahn-cards';   // أرقام بطاقاته: يظهر له ف
 const ME = 'dh:shahn-me';         // رقمه وعنوانه وموقعه
 const ERR = {
   rate: 'محاولات كثيرة خلال وقت قصير. حاول لاحقاً.',
-  off: 'شحنلي متوقف حالياً.',
+  off: 'اشحنلي متوقف حالياً.',
   mobile: 'اكتب رقم جوال صحيحاً يبدأ بـ09.',
   place: 'اختر «من» و«إلى» من القائمة.',
   adult: 'لا يُنشر إعلان لمن هم دون 18.',
@@ -136,7 +136,7 @@ function contact(a) {
     <div class="acts"><button class="b wa">أرسل</button><button class="b" type="button" data-x>رجوع</button></div>`, (f) => {
     const addr = f.addr.value.trim(); keepMe({ addr });
     const geo = (!f.geo || f.geo.checked) && me().geo;
-    const text = [`السلام عليكم، رأيت إعلانك في «شحنلي» بدليل حماة:`, `${KIND[a.kind]}: من ${a.from} إلى ${a.to}`, when(a), details(a), addr ? `عنواني: ${addr}` : '', geo ? `موقعي: ${geo}` : ''].filter(Boolean).join('\n');
+    const text = [`السلام عليكم، رأيت إعلانك في «اشحنلي» بدليل حماة:`, `${KIND[a.kind]}: من ${a.from} إلى ${a.to}`, when(a), details(a), addr ? `عنواني: ${addr}` : '', geo ? `موقعي: ${geo}` : ''].filter(Boolean).join('\n');
     dlg.close();
     location.href = waHref(a.phone, toLatinDigits(text));
   });
@@ -195,11 +195,11 @@ function autoHere() {
 async function home() {
   if (!data) box.innerHTML = '<p class="mut">جارٍ التحميل…</p>';
   const r = await call('sn_view', here ? { p_lat: here.lat, p_lng: here.lng } : {});
-  if (!r.ok) { failBox('شحنلي/صندوقي فاضي', errText(r.error), home); return; }
+  if (!r.ok) { failBox('اشحنلي/صندوقي فاضي', errText(r.error), home); return; }
   if (!here) want.near = 0;
   data = r;
   const sel = (k, label) => `<label>${label}<select name="${k}">${places(want[k], 'الكل')}</select></label>`;
-  box.innerHTML = `${head('شحنلي/صندوقي فاضي', false)}
+  box.innerHTML = `${head('اشحنلي/صندوقي فاضي', false)}
     <div class="two" style="margin-bottom:12px"><a class="b main" href="#new=load">📦 عندي بضاعة</a><a class="b main" href="#new=truck">🚚 صندوقي فاضي</a></div>
     <a class="b full" href="#dir" style="margin-bottom:12px">📒 مكاتب الشحن والنقل (الأقرب إليك)</a>
     <div id="mine"></div>
@@ -247,7 +247,7 @@ box.addEventListener('click', (e) => {
 // ─────────────── الإعلان ───────────────
 
 async function form(kind) {
-  if (!data) { const r = await call('sn_view'); if (!r.ok) { failBox('شحنلي/صندوقي فاضي', errText(r.error), () => form(kind)); return; } data = r; }
+  if (!data) { const r = await call('sn_view'); if (!r.ok) { failBox('اشحنلي/صندوقي فاضي', errText(r.error), () => form(kind)); return; } data = r; }
   const m = me(); const truck = kind === 'truck';
   const drivers = Object.entries(store.get(DRV) || {});
   here = null;   // الإعلان يأخذ موقعاً حُدّد فيه وحده
@@ -306,7 +306,7 @@ const saveDriver = (r, tok) => {
 };
 function driverBox(r, tok) {
   const t = { live: ['سيارتك مسجّلة', 'إعلاناتك من هذا الجهاز تظهر باسم بطاقتك.'], sent: ['وصل طلبك', 'تظهر بطاقتك مع إعلاناتك بعد موافقة الإدارة.'], refused: ['لم تتم الموافقة', 'راسل إدارة الدليل.'] }[r.status];
-  box.innerHTML = `${head('شحنلي/صندوقي فاضي')}<div class="card"><h2>${t[0]}</h2><p><b>${esc(r.name)}</b> <bdi dir="ltr">${esc(formatPhone(r.phone))}</bdi></p><p class="mut">${t[1]}</p>
+  box.innerHTML = `${head('اشحنلي/صندوقي فاضي')}<div class="card"><h2>${t[0]}</h2><p><b>${esc(r.name)}</b> <bdi dir="ltr">${esc(formatPhone(r.phone))}</bdi></p><p class="mut">${t[1]}</p>
     <div class="acts"><a class="b main" href="#new=truck">صندوقي فاضي</a><button class="b sm" type="button" id="cp">رابطي لجهاز آخر</button></div></div>`;
   $('#cp').onclick = async () => {
     const u = `${location.origin}/shahn/#a=${tok}`;
@@ -315,7 +315,7 @@ function driverBox(r, tok) {
 }
 async function openDriver(tok) {
   const r = await call('sn_me', { p_token: tok });
-  if (!r.ok) { failBox('شحنلي/صندوقي فاضي', errText(r.error), () => openDriver(tok)); return; }
+  if (!r.ok) { failBox('اشحنلي/صندوقي فاضي', errText(r.error), () => openDriver(tok)); return; }
   saveDriver(r, tok); driverBox(r, tok);
 }
 async function enter(args, fn) {
@@ -325,8 +325,8 @@ async function enter(args, fn) {
     if (mine) { const r = await call('sn_me', { p_token: mine }); if (r.ok && r.status !== 'refused') { driverBox(r, mine); return; } }
   }
   const r = await call(fn, { ...args, p_go: false });
-  if (!r.ok) { failBox('شحنلي/صندوقي فاضي', errText(r.error), ['rate', 'off'].includes(r.error) || !r.error ? () => enter(args, fn) : null); return; }
-  box.innerHTML = `${head('شحنلي/صندوقي فاضي')}<form class="card"><h2>${r.mode === 'take' ? 'التسجيل على جهاز آخر' : 'سجّل سيارتك'}</h2>
+  if (!r.ok) { failBox('اشحنلي/صندوقي فاضي', errText(r.error), ['rate', 'off'].includes(r.error) || !r.error ? () => enter(args, fn) : null); return; }
+  box.innerHTML = `${head('اشحنلي/صندوقي فاضي')}<form class="card"><h2>${r.mode === 'take' ? 'التسجيل على جهاز آخر' : 'سجّل سيارتك'}</h2>
     <p style="margin:6px 0 12px">لبطاقة «${esc(r.name)}»${r.mode === 'take' ? ': فتحه هنا يغلقه هناك.' : ': تعلن صندوقك الفاضي باسمها، ويتصل بك أصحاب البضاعة.'}</p>
     ${r.mode === 'take' ? '' : `<label>جوال واتساب<input name="phone" type="tel" dir="ltr" maxlength="20" autocomplete="tel" value="${esc(r.phone || '')}"></label>`}
     <p class="err" role="alert"></p><button class="b main full">${r.mode === 'take' ? 'افتحه هنا' : fn === 'sn_ask' ? 'أرسل الطلب' : 'سجّلني'}</button></form>`;
@@ -345,7 +345,7 @@ async function enter(args, fn) {
 
 function route() {
   if (dlg.open) dlg.close();
-  if (location.hash === '#dir') { import('./places.js?v=1').then((x) => x.show(box)); scrollTo(0, 0); return; }
+  if (location.hash === '#dir') { import('./places.js?v=2').then((x) => x.show(box)); scrollTo(0, 0); return; }
   const h = location.hash.slice(1); const m = h.match(/^(n|c|a|new)=([\w-]+)$/);
   card = /^[\w-]{22}$/.test(h) ? h : '';
   if (m && m[1] === 'new' && KIND[m[2]]) form(m[2]);

@@ -805,7 +805,7 @@ function rowOps(r) {
     + `${ib(`/?l=${r.id}`, 'eye', 'عرض في الدليل')}`
     + (ph && r.status === 'approved' ? P.hook('rowOps', r).join('') : '')
     + (r.status === 'approved' ? progList().filter((p) => p.on && ((ph && progFits(p, r)) || (p.keys || {})[r.id])).map((p) => `<button class="icon-btn" type="button" data-prog="${p.id}:${r.id}" aria-label="${esc(p.title)}" title="${esc(p.title)}">${I(p.icon, 'sm')}</button>`).join('') : '')
-    + `<button class="icon-btn" type="button" data-send="${r.id}" aria-label="أرسل إلى رفيق الدرب أو شحنلي أو الوظائف" title="أرسل إلى…">${I('megaphone', 'sm')}</button>`
+    + `<button class="icon-btn" type="button" data-send="${r.id}" aria-label="أرسل إلى رفيق الدرب أو اشحنلي أو الوظائف" title="أرسل إلى…">${I('megaphone', 'sm')}</button>`
     + `<button class="icon-btn" type="button" data-mergerow="${r.id}" aria-label="دمج مع بطاقة أخرى" title="دمج">${I('merge', 'sm')}</button>`
     + `<button class="icon-btn danger" type="button" data-delrow="${r.id}" aria-label="حذف" title="حذف">${I('trash', 'sm')}</button>`
     + `<button class="btn btn-soft" type="button" data-edit="${r.id}">${I('edit', 'sm')}تعديل</button>`;

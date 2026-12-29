@@ -1,4 +1,4 @@
-// «شحنلي» في إدارة الدليل: إعلانات اللوحة (حذف، إعادة إظهار، حظر رقم) تحت شاشة «البرامج». طلبات أصحاب السيارات في بطاقة البرنامج العامة.
+// «اشحنلي» في إدارة الدليل: إعلانات اللوحة (حذف، إعادة إظهار، حظر رقم) تحت شاشة «البرامج». طلبات أصحاب السيارات في بطاقة البرنامج العامة.
 import { esc, formatPhone, normalizePhone, toLatinDigits } from '/assets/js/core.js';
 
 export function mount(kit) {
@@ -44,7 +44,7 @@ export function mount(kit) {
     const hidden = ads.filter((a) => a.status === 'hidden').length;
     box.open = solo || hidden > 0;
     const list = flagged ? ads.filter((a) => a.reports || a.status === 'hidden') : ads;
-    box.innerHTML = `<summary><b>إعلانات شحنلي (${ads.length})${hidden ? ` · ${hidden} مخفي ببلاغات` : ''}</b></summary>${flagged && !list.length ? '<p style="margin-top:10px">لا بلاغات.</p>' : ''}${list.map((a) => `<div data-id="${a.id}" style="border-top:1px solid var(--line);padding:10px 0">
+    box.innerHTML = `<summary><b>إعلانات اشحنلي (${ads.length})${hidden ? ` · ${hidden} مخفي ببلاغات` : ''}</b></summary>${flagged && !list.length ? '<p style="margin-top:10px">لا بلاغات.</p>' : ''}${list.map((a) => `<div data-id="${a.id}" style="border-top:1px solid var(--line);padding:10px 0">
         <p>${KIND[a.kind]}: ${esc(a.from)} ← ${esc(a.to)}، <bdi dir="ltr">${esc(formatPhone(a.phone))}</bdi>${a.reports ? ` · بلاغات ${a.reports}` : ''}${a.goods ? `<br>${esc(a.goods)}` : ''}${a.note ? `<br>${esc(a.note)}` : ''}</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap">${a.status === 'hidden' || a.reports ? `<button class="btn btn-soft" type="button" data-sn="show">${a.status === 'hidden' ? 'أعد إظهاره' : 'تجاهل البلاغ'}</button>` : ''}<button class="btn btn-soft" type="button" data-sn="drop">حذف</button><button class="btn btn-soft" type="button" data-sn="ban">حظر الرقم</button></div></div>`).join('')}
       ${solo ? `<p style="margin-top:12px"><a class="btn btn-soft" href="#progs">كل البرامج</a></p><style>:has(> #shahn-ads) > :not(#shahn-ads) { display: none; }</style>` : ''}
@@ -66,20 +66,20 @@ export function mount(kit) {
   const ads = () => { got = got || call('ads').then((r) => r.ads); return got; };
   // وجهات «أضف من رسالة» في الإدارة (الخانات المطلوبة ودالة الإضافة)
   const WHEN = { truck: /(صندوق|صندوقي|سيارة|سوزوكي|بيك ?اب|شاحنة|براد)[^\n]{0,15}(فاضي|فاضية)/, load: /(عندي|معي)\s*(بضاعة|حمولة|نقلة)|(بدي|مطلوب)\s*(شحن|سيارة شحن|سيارة نقل)/ };
-  const dest = () => [['truck','شحنلي: صندوقي فاضي'],['load','شحنلي: عندي بضاعة']].map(([kind, label]) => ({
+  const dest = () => [['truck','اشحنلي: صندوقي فاضي'],['load','اشحنلي: عندي بضاعة']].map(([kind, label]) => ({
     label, match: WHEN[kind], fields: ['from', 'to'],
     add: async (v) => (await api('/rest/v1/rpc/shahn_add', { method: 'POST', body: { p: { kind, note: v.note, phone: v.phone, from: v.from, to: v.to } } })).ok,
   }));
   const task = () => {
     got = null;
     return [
-      { href: '#progs?shahn=r', n: 0, label: 'بلاغات شحنلي', hint: '', icon: 'flag', load: () => ads().then((l) => l.filter((a) => a.reports || a.status === 'hidden').length) },
-      { href: '#progs?shahn', n: 0, rank: 0, label: 'إعلانات شحنلي', hint: '', icon: 'grid', load: () => ads().then((l) => l.length) },
+      { href: '#progs?shahn=r', n: 0, label: 'بلاغات اشحنلي', hint: '', icon: 'flag', load: () => ads().then((l) => l.filter((a) => a.reports || a.status === 'hidden').length) },
+      { href: '#progs?shahn', n: 0, rank: 0, label: 'إعلانات اشحنلي', hint: '', icon: 'grid', load: () => ads().then((l) => l.length) },
     ];
   };
   // بنود «الوارد»: ما ينتظر الموافقة أو عليه بلاغ
   const inbox = () => call('ads').then((r) => r.ads.filter((a) => a.status === 'hidden' || a.reports).map((a) => ({
-    at: '', tag: 'شحنلي', phone: a.phone, title: `من ${a.from} إلى ${a.to}`,
+    at: '', tag: 'اشحنلي', phone: a.phone, title: `من ${a.from} إلى ${a.to}`,
     text: [a.note || '', a.reports ? `بلاغات: ${a.reports}` : ''].filter(Boolean).join(' · '),
     acts: [a.status === 'wait' ? ['ok', 'موافقة ونشر', true] : ['show', a.status === 'hidden' ? 'أعد إظهاره' : 'تجاهل البلاغ', true], ['drop', a.status === 'wait' ? 'رفض' : 'حذف'], ['ban', 'حظر الرقم']],
     run: async (k) => {

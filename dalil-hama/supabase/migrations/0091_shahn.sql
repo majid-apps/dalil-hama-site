@@ -1,4 +1,4 @@
--- دليل حماة — «شحنلي/صندوقي فاضي» (/shahn/): برنامج مستقل (طلب مجيد 28/12، قواعد فصله في docs/PROGRAMS.md). آمن للإعادة.
+-- دليل حماة — «اشحنلي/صندوقي فاضي» (/shahn/): برنامج مستقل (طلب مجيد 28/12، قواعد فصله في docs/PROGRAMS.md). آمن للإعادة.
 -- لوحة شحن: «عندي بضاعة» أو «صندوقي فاضي»، داخل حماة وريفها أو إلى محافظة. يعلن أي شخص وينشر فوراً؛ صاحب البطاقة بموافقة أولى.
 -- يُنشر: الحي أو القرية، والوقت، ورقم المعلن. الموقع اختياري مقرّب ولا يخرج من القاعدة. حذفه: supabase/drop/shahn.sql.
 
@@ -95,9 +95,9 @@ revoke all on function shahn.dist(float8, float8, float8, float8) from public, a
 create or replace function shahn.publish()
 returns void language sql security definer set search_path = public as $$
   insert into public.settings as t (key, value, is_public)
-    select 'prog_shahn', jsonb_build_object('on', c.enabled, 'path', '/shahn/', 'icon', 'tag', 'cats', '[]'::jsonb, 'names', c.names, 'title', 'شحنلي/صندوقي فاضي',
-      'open', 'إعلاناته في شحنلي', 'mine', 'إعلاناتي في شحنلي', 'ask', 'سجّل سيارتك في شحنلي', 'askNote', 'لصاحب سيارة الشحن: تعلن صندوقك الفاضي باسم بطاقتك.',
-      'invite', 'صار بإمكانكم إعلان سيارتكم الفاضية من بطاقتكم في دليل حماة ضمن «شحنلي/صندوقي فاضي»، ويتصل بكم أصحاب البضاعة مباشرة.',
+    select 'prog_shahn', jsonb_build_object('on', c.enabled, 'path', '/shahn/', 'icon', 'tag', 'cats', '[]'::jsonb, 'names', c.names, 'title', 'اشحنلي/صندوقي فاضي',
+      'open', 'إعلاناته في اشحنلي', 'mine', 'إعلاناتي في اشحنلي', 'ask', 'سجّل سيارتك في اشحنلي', 'askNote', 'لصاحب سيارة الشحن: تعلن صندوقك الفاضي باسم بطاقتك.',
+      'invite', 'صار بإمكانكم إعلان سيارتكم الفاضية من بطاقتكم في دليل حماة ضمن «اشحنلي/صندوقي فاضي»، ويتصل بكم أصحاب البضاعة مباشرة.',
       'keys', case when c.enabled then (select coalesce(jsonb_object_agg(d.card_id::text, d.card_key), '{}'::jsonb) from shahn.drivers d where d.status = 'live') else '{}'::jsonb end), true
     from shahn.config c
   on conflict (key) do update set value = excluded.value, is_public = true

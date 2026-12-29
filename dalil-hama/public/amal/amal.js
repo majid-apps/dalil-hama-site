@@ -22,7 +22,7 @@ const ERR = {
 const errText = (e) => ERR[e] || 'تعذّر الاتصال. تحقق من الإنترنت وحاول مجدداً.';
 const call = (fn, args = {}) => rpc(fn, args).catch(() => ({ ok: false }));
 
-const KIND = { need: 'مطلوب للعمل / وظيفة', seek: 'أبحث عن عمل / وظيفة' };
+const KIND = { need: '🔍 مطلوب: إصلاح / عامل / موظف', seek: '🧰 معروض: صنعة / خبرة / ورشة' };
 const JOB = { job: 'وظيفة ثابتة', day: 'شغل يومي أو مهمة' };
 const STATE = { wait: 'ينتظر موافقة الإدارة', live: 'منشور', done: 'تم', hidden: 'مخفي للمراجعة' };
 let data = null;
@@ -96,7 +96,7 @@ async function home() {
   if (!data) box.innerHTML = '<p class="mut">جارٍ التحميل…</p>';
   if (!(await load())) return;
   box.innerHTML = `${head('وظائف وأعمال', false)}
-    <div class="two" style="margin-bottom:12px">${Object.entries(KIND).map(([k, t]) => `<a class="b${want.kind === k ? ' main' : ''}" href="#${k}" style="text-align:center;line-height:1.5;font-size:14px;padding-inline:8px">${t}</a>`).join('')}</div>
+    <div class="two" style="margin-bottom:12px">${Object.entries(KIND).map(([k, t]) => `<a class="b${want.kind === k ? ' main' : ''}" href="#${k}" style="text-align:center;line-height:1.5;font-size:14px;padding-inline:8px">${t.replace(': ', ':<br>')}</a>`).join('')}</div>
     <a class="b full" href="#new=${want.kind}" style="margin-bottom:12px">➕ أضف إعلانك</a>
     <div class="note">لا تدفع مالاً مقابل وظيفة. الدليل يعرّف الطرفين فقط ولا يضمن أحداً.</div>
     <div id="mine"></div>
