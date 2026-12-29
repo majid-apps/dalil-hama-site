@@ -1229,7 +1229,7 @@ async function viewInbox(el) {
 // ─────────────── أضف: إعلان أو دفعة إعلانات، كل واحد إلى كل بوابة تناسبه (route.js) ───────────────
 // الوجهات: «بطاقة في الدليل» وكل ما تعرضه البرامج في dest() = { prog, kind, short, match, fields, ads(), add(v) ← {ok,id}, pics؟(id, ملفات، kind) }.
 const ADD_KEY = 'dh:add';
-const routeLib = () => import('./route.js?v=6');
+const routeLib = () => import('./route.js?v=7');
 A.add = store.get(ADD_KEY) || { text: '', items: [], live: true };
 const addSave = () => store.set(ADD_KEY, { ...A.add, items: A.add.items.map(({ files, ...x }) => x) });
 const addDests = () => P.hook('dest').flat().map((d) => ({ ...d, key: `${d.prog}:${d.kind}` }));
@@ -1252,16 +1252,17 @@ async function addItem(text, files = null) {
   const R = await routeLib(); const { kit } = await adTools();
   const phones = R.phonesOf(text); const phone = R.mobileOf(text); const shop = R.isShop(text);
   const a = kit.parse(text); const old = A.listings.find((r) => r.status !== 'rejected' && (r.phones || []).some((p) => phones.includes(p)));
-  const to = []; const dup = {}; const trip = R.tripOf(text);
+  const to = []; const dup = {}; const trip = R.tripOf(text); let cat = a.category_id || '';
   for (const d of addDests()) {
     if (!d.match || !d.match.test(text) || to.concat(Object.keys(dup)).some((k) => k.startsWith(`${d.prog}:`))) continue;
+    cat = cat || d.cat || '';   // بطاقة سيارة النقل «خدمات توصيل» والسفريات «مكاتب سفر» (docs/RULES.md)
     const same = phone && (addAds[d.prog] || []).find((x) => x.phone === phone && x.status !== 'done' && R.sameAd(x, text));
     if (same) dup[d.key] = same.title || `${same.from} ← ${same.to}`; else to.push(d.key);
   }
   if (!old && (shop || (!to.length && !Object.keys(dup).length))) to.push('card');
   let title = ((to.includes('card') && a.name) || R.titleOf(text)).slice(0, 60);
   if (files && !/[\u0621-\u064A]{3}/.test(title)) title = '';   // قراءة صورة مشوّهة («ERT»): يُكتب العنوان باليد ولا يُنشر خطأ
-  return { id: Date.now() + Math.random(), text, title, area: a.area || guessArea(text) || '', phone: phone || phones[0] || '', cat: a.category_id || '',
+  return { id: Date.now() + Math.random(), text, title, area: a.area || guessArea(text) || '', phone: phone || phones[0] || '', cat,
     from: trip.from, toPlace: trip.to, to, dup, old: old ? old.id : 0, done: {}, err: '', files };
 }
 async function addLoadAds() {

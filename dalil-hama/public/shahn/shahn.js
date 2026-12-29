@@ -38,6 +38,7 @@ const FLEX = { 15: '15 دقيقة', 30: 'نصف ساعة', 60: 'ساعة', 180: 
 const KIND = { load: 'عندي بضاعة', truck: 'صندوقي فاضي' };
 const CAR = { suzuki: 'سوزوكي', pickup: 'بيك أب', truck: 'شاحنة', big: 'براد أو قاطرة' };
 
+let turn = 0;   // رقم آخر شاشة طُلبت: ما يصل متأخراً على شبكة بطيئة لا يكتب فوق ما فُتح بعده (استمارة يملؤها الزائر)
 let data = null;   // {today, areas, ads}
 const me = () => store.get(ME) || {};
 const keepMe = (x) => store.set(ME, { ...me(), ...x });
@@ -147,10 +148,15 @@ function contact(a) {
 let want = { kind: '', from: '', to: '', day: '', at: '', flex: '', near: 0 };   // البحث
 let card = '';   // رمز سائق: إعلاناته وحده
 
+// مكان الإعلان يناسب المطلوب: «حماة المدينة» تشمل أحياءها، ومكاتب السفر والشحن تكتب «جميع المحافظات» أو «المطارات والمعابر»
+const hood = (n) => n === CITY || n === 'حماة' || data.areas.some((a) => !a.r && a.n === n);
+const fits = (at, w) => !w || at === w || (hood(at) && hood(w) && (w === CITY || at === CITY || at === 'حماة'))
+  || /جميع|كل\s/.test(at) || (OUT.includes(w) && (/مطار|معابر|محافظات/.test(at) || at.includes(w)));
+const exact = (a) => (a.from === want.from ? 1 : 0) + (a.to === want.to ? 1 : 0);
 function matches() {
   // «الأقرب إليّ»: ضمن دائرتي وضمن دائرة المعلن، من الأقرب
-  const list = data.ads.filter((a) => !want.near || (a.dist != null && a.dist < 2e6 && a.dist <= want.near && a.dist <= (a.rad || 5000))).sort((a, b) => (want.near ? a.dist - b.dist : 0)).filter((a) => (!card || (a.driver && a.driver.key === card)) && (!want.kind || a.kind === want.kind)
-    && (!want.from || a.from === want.from) && (!want.to || a.to === want.to)
+  const list = data.ads.filter((a) => !want.near || (a.dist != null && a.dist < 2e6 && a.dist <= want.near && a.dist <= (a.rad || 5000))).sort((a, b) => (want.near ? a.dist - b.dist : exact(b) - exact(a))).filter((a) => (!card || (a.driver && a.driver.key === card)) && (!want.kind || a.kind === want.kind)
+    && fits(a.from, want.from) && fits(a.to, want.to)
     && (!want.day || (a.daily ? a.day <= want.day && want.day <= a.until : a.day === want.day)));
   if (!want.at) return { list };
   const t = mins(want.at); const w = Number(want.flex) || (outer(want.from, want.to) ? 180 : 30);
@@ -194,7 +200,8 @@ function autoHere() {
 
 async function home() {
   if (!data) box.innerHTML = '<p class="mut">جارٍ التحميل…</p>';
-  const r = await call('sn_view', here ? { p_lat: here.lat, p_lng: here.lng } : {});
+  const my = ++turn; const r = await call('sn_view', here ? { p_lat: here.lat, p_lng: here.lng } : {});
+  if (my !== turn) return;
   if (!r.ok) { failBox('اشحنلي/صندوقي فاضي', errText(r.error), home); return; }
   if (!here) want.near = 0;
   data = r;
@@ -247,7 +254,8 @@ box.addEventListener('click', (e) => {
 // ─────────────── الإعلان ───────────────
 
 async function form(kind) {
-  if (!data) { const r = await call('sn_view'); if (!r.ok) { failBox('اشحنلي/صندوقي فاضي', errText(r.error), () => form(kind)); return; } data = r; }
+  const my = ++turn;
+  if (!data) { const r = await call('sn_view'); if (my !== turn) return; if (!r.ok) { failBox('اشحنلي/صندوقي فاضي', errText(r.error), () => form(kind)); return; } data = r; }
   const m = me(); const truck = kind === 'truck';
   const drivers = Object.entries(store.get(DRV) || {});
   here = null;   // الإعلان يأخذ موقعاً حُدّد فيه وحده
@@ -314,17 +322,20 @@ function driverBox(r, tok) {
   };
 }
 async function openDriver(tok) {
-  const r = await call('sn_me', { p_token: tok });
+  const my = ++turn; const r = await call('sn_me', { p_token: tok });
+  if (my !== turn) return;
   if (!r.ok) { failBox('اشحنلي/صندوقي فاضي', errText(r.error), () => openDriver(tok)); return; }
   saveDriver(r, tok); driverBox(r, tok);
 }
 async function enter(args, fn) {
+  const my = ++turn;
   box.innerHTML = '<p class="mut">جارٍ التحميل…</p>';
   if (fn === 'sn_ask') {
     const mine = (store.get(DRV) || {})[args.p_card];
-    if (mine) { const r = await call('sn_me', { p_token: mine }); if (r.ok && r.status !== 'refused') { driverBox(r, mine); return; } }
+    if (mine) { const r = await call('sn_me', { p_token: mine }); if (my !== turn) return; if (r.ok && r.status !== 'refused') { driverBox(r, mine); return; } }
   }
   const r = await call(fn, { ...args, p_go: false });
+  if (my !== turn) return;
   if (!r.ok) { failBox('اشحنلي/صندوقي فاضي', errText(r.error), ['rate', 'off'].includes(r.error) || !r.error ? () => enter(args, fn) : null); return; }
   box.innerHTML = `${head('اشحنلي/صندوقي فاضي')}<form class="card"><h2>${r.mode === 'take' ? 'التسجيل على جهاز آخر' : 'سجّل سيارتك'}</h2>
     <p style="margin:6px 0 12px">لبطاقة «${esc(r.name)}»${r.mode === 'take' ? ': فتحه هنا يغلقه هناك.' : ': تعلن صندوقك الفاضي باسمها، ويتصل بك أصحاب البضاعة.'}</p>
@@ -345,7 +356,7 @@ async function enter(args, fn) {
 
 function route() {
   if (dlg.open) dlg.close();
-  if (location.hash === '#dir') { import('./places.js?v=2').then((x) => x.show(box)); scrollTo(0, 0); return; }
+  if (location.hash === '#dir') { turn += 1; import('./places.js?v=3').then((x) => x.show(box)).catch(() => failBox('اشحنلي/صندوقي فاضي', errText(''), route)); scrollTo(0, 0); return; }
   const h = location.hash.slice(1); const m = h.match(/^(n|c|a|new)=([\w-]+)$/);
   card = /^[\w-]{22}$/.test(h) ? h : '';
   if (m && m[1] === 'new' && KIND[m[2]]) form(m[2]);

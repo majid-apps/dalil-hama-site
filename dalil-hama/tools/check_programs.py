@@ -56,6 +56,14 @@ for p in sorted((SB / 'migrations').glob('*.sql')):
 for s in schemas:
     ok((SB / f'drop/{s}.sql').exists(), f'لا ملف حذف: supabase/drop/{s}.sql')
     ok((SB / f'tests/{s}.sql').exists(), f'لا اختبار: supabase/tests/{s}.sql')
+# 6) النسخ المرقَّمة ?v= واحدة أينما ذُكر الملف: ما يحفظه sw.js للعمل بلا إنترنت هو ما تطلبه الصفحة نفسه
+used = {}
+for p in PUB.rglob('*'):
+    if p.suffix not in ('.js', '.html') or 'vendor' in p.parts: continue
+    for f, v in re.findall(r"""["'`(](\.{0,2}/[\w./-]+\.(?:js|css))\?v=(\d+)""", rd(p)):
+        full = (PUB / f[1:]).resolve() if f.startswith('/') else (p.parent / f).resolve()
+        used.setdefault(full, {}).setdefault(v, []).append(str(p.relative_to(PUB)))
+for f, vs in used.items(): ok(len(vs) == 1, f'{f.relative_to(PUB)}: نسخ مختلفة {vs}')
 
 print(f'البرامج: {"، ".join(progs)}\nلها أزرار أو شاشة في الدليل: {"، ".join(lines)}\nمخططات القاعدة: {"، ".join(schemas)}')
 print('\n'.join(f'✗ {b}' for b in bad) if bad else '✓ كل برنامج منفصل في مجلده')

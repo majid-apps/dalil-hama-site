@@ -1,6 +1,6 @@
 // «وظائف وأعمال» (migration 0093): برنامج مستقل، قواعد فصله في docs/PROGRAMS.md. لا يستورد من الدليل إلا core.js.
 //   /amal/#need مطلوب عامل أو موظف، /amal/#seek أبحث عن عمل، و#new=need أو seek إعلان جديد.
-import { rpc, esc, toLatinDigits, store, telHref, isMobile, normalizePhone, waHref, formatPhone } from '/assets/js/core.js';
+import { rpc, esc, toLatinDigits, store, telHref, isMobile, normalizePhone, waHref, formatPhone, normalize } from '/assets/js/core.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const box = $('#box');
@@ -26,6 +26,7 @@ const KIND = { need: '🔍 مطلوب: إصلاح/عامل/موظف', seek: '�
 const JOB = { job: 'وظيفة ثابتة', day: 'شغل يومي أو مهمة' };
 const STATE = { wait: 'ينتظر موافقة الإدارة', live: 'منشور', done: 'تم', hidden: 'مخفي للمراجعة' };
 let data = null;
+let turn = 0;   // رقم آخر شاشة طُلبت: ما يصل متأخراً على شبكة بطيئة لا يكتب فوق ما فُتح بعده (استمارة يملؤها الزائر)
 let here = null; let spots = null;   // «الأقرب إليّ»: موقع الزائر يبقى على جهازه، والمسافة إلى مركز حي الإعلان
 const dist = (a) => {
   const s = spots && spots[a.area]; if (!here || !s) return 1e9;
@@ -56,7 +57,8 @@ const areas = (sel, first) => `<option value="">${first}</option>${[['حماة �
 const chips = (name, list, sel) => `<div class="chips">${list.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}"${v === sel ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
 
 function card(a, mine) {
-  const until = mine ? `<p class="mut">${STATE[a.status]}${a.status === 'live' ? `، حتى ${a.until.slice(8)}/${a.until.slice(5, 7)}` : ''}</p>` : '';
+  const over = a.status === 'live' && a.until < new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Damascus' });
+  const until = mine ? `<p class="mut">${over ? 'انتهت مدته. جدّده ليظهر' : STATE[a.status]}${a.status === 'live' && !over ? `، حتى ${a.until.slice(8)}/${a.until.slice(5, 7)}` : ''}</p>` : '';
   const acts = mine
     ? `${a.status === 'live' ? '<button class="b sm" type="button" data-do="done">تم، أخفِه</button>' : ''}${['live', 'done'].includes(a.status) ? '<button class="b sm" type="button" data-do="renew">جدّده 30 يوماً</button>' : ''}<button class="b sm bad" type="button" data-do="delete">احذف</button>`
     : `<a class="b main sm" href="${esc(telHref(a.phone))}">اتصال</a><a class="b wa sm" target="_blank" rel="noopener" href="${esc(waHref(a.phone, `السلام عليكم، رأيت إعلانك «${a.title}» في دليل حماة.`))}">واتساب</a><button class="b sm" type="button" data-do="report">إبلاغ</button>`;
@@ -67,9 +69,9 @@ function card(a, mine) {
 
 let mine = [];
 function drawList() {
-  const q = want.q.trim();
-  const list = data.ads.filter((a) => a.kind === want.kind && (!want.job || a.job === want.job) && (!want.area || a.area === want.area)
-    && (!q || `${a.title} ${a.note} ${a.area}`.includes(q)));
+  const q = normalize(want.q); const city = (n) => n === 'حماة المدينة' || data.areas.some((x) => !x.r && x.n === n);
+  const list = data.ads.filter((a) => a.kind === want.kind && (!want.job || a.job === want.job) && (!want.area || a.area === want.area || (want.area === 'حماة المدينة' && city(a.area)))
+    && (!q || normalize(`${a.title} ${a.note} ${a.area}`).includes(q)));
   if (here) list.sort((a, b) => dist(a) - dist(b));
   $('#list').innerHTML = list.length ? list.map((a) => card(a)).join('') : '<div class="card"><p class="mut">لا إعلانات هنا بعد.</p></div>';
 }
@@ -82,7 +84,8 @@ async function loadMine() {
 }
 
 async function load() {
-  const r = await call('am_view');
+  const my = ++turn; const r = await call('am_view');
+  if (my !== turn) return false;
   if (!r.ok) {
     box.innerHTML = `${head('وظائف وأعمال', false)}<div class="card"><p>${errText(r.error)}</p>${r.error === 'off' ? '' : '<div class="acts"><button class="b" type="button" id="again">حاول مجدداً</button></div>'}</div>`;
     const b = $('#again'); if (b) b.onclick = route;
@@ -114,6 +117,7 @@ async function home() {
 }
 
 async function form(kind) {
+  turn += 1;
   if (!data && !(await load())) return;
   const m = store.get(ME) || {}; const need = kind === 'need';
   box.innerHTML = `${head(KIND[kind])}<form class="card" id="ad">

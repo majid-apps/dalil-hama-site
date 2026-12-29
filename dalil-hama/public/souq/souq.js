@@ -1,6 +1,6 @@
 // «سوق حماة: معروض ومطلوب» (migration 0095): برنامج مستقل، قواعد فصله في docs/PROGRAMS.md. لا يستورد من الدليل إلا core.js.
 //   /souq/#offer المعروض، /souq/#want المطلوب، #new=offer أو want إعلان جديد، و#ad=رقم إعلان واحد (رابط المشاركة).
-import { rpc, esc, toLatinDigits, store, telHref, isMobile, normalizePhone, waHref, formatPhone } from '/assets/js/core.js';
+import { rpc, esc, toLatinDigits, store, telHref, isMobile, normalizePhone, waHref, formatPhone, normalize } from '/assets/js/core.js';
 import { shrink, showPics } from './pics.js?v=1';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -34,6 +34,7 @@ const DEAL = {
 const CAT = { estate: 'عقارات', car: 'سيارات ودراجات', device: 'موبايلات وإلكترونيات', home: 'أثاث وأدوات منزلية', work: 'معدات محلات ومهن', medical: 'أدوات طبية', other: 'متفرقات' };
 const STATE = { wait: 'ينتظر موافقة الإدارة', live: 'منشور', done: 'تم', hidden: 'مخفي للمراجعة' };
 let data = null;
+let turn = 0;   // رقم آخر شاشة طُلبت: ما يصل متأخراً على شبكة بطيئة لا يكتب فوق ما فُتح بعده (استمارة يملؤها الزائر)
 let here = null; let spots = null;   // «الأقرب إليّ»: موقع الزائر يبقى على جهازه، والمسافة إلى مركز حي الإعلان
 const dist = (a) => {
   const s = spots && spots[a.area]; if (!here || !s) return 1e9;
@@ -65,7 +66,8 @@ const opts = (list, sel, first) => `<option value="">${first}</option>${Object.e
 const chips = (name, list, sel) => `<div class="chips">${list.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}"${v === sel ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
 
 function card(a, mine) {
-  const until = mine ? `<p class="mut">${STATE[a.status]}${a.status === 'live' ? `، حتى ${a.until.slice(8)}/${a.until.slice(5, 7)}` : ''}</p>` : '';
+  const over = a.status === 'live' && a.until < new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Damascus' });
+  const until = mine ? `<p class="mut">${over ? 'انتهت مدته. جدّده ليظهر' : STATE[a.status]}${a.status === 'live' && !over ? `، حتى ${a.until.slice(8)}/${a.until.slice(5, 7)}` : ''}</p>` : '';
   const share = a.status === 'live' ? '<button class="b sm" type="button" data-do="share">مشاركة</button>' : '';
   const acts = mine
     ? `${share}${a.status === 'live' ? '<button class="b sm" type="button" data-do="done">تم، أخفِه</button>' : ''}${['live', 'done'].includes(a.status) ? '<button class="b sm" type="button" data-do="renew">جدّده 30 يوماً</button>' : ''}<button class="b sm bad" type="button" data-do="delete">احذف</button>`
@@ -80,9 +82,9 @@ const SAFE = '<div class="note">لا تدفع عربوناً قبل المعاي
 
 let mine = [];
 function drawList() {
-  const q = want.q.trim();
+  const q = normalize(want.q); const city = (n) => n === 'حماة المدينة' || data.areas.some((x) => !x.r && x.n === n);
   const list = data.ads.filter((a) => a.kind === want.kind && (!want.deal || a.deal === want.deal) && (!want.cat || a.cat === want.cat)
-    && (!want.area || a.area === want.area) && (!q || `${a.title} ${a.note} ${a.area}`.includes(q)));
+    && (!want.area || a.area === want.area || (want.area === 'حماة المدينة' && city(a.area))) && (!q || normalize(`${a.title} ${a.note} ${a.area}`).includes(q)));
   if (here) list.sort((a, b) => dist(a) - dist(b));
   $('#list').innerHTML = list.length ? list.map((a) => card(a)).join('') : '<div class="card"><p class="mut">لا إعلانات هنا بعد.</p></div>';
 }
@@ -95,7 +97,8 @@ async function loadMine() {
 }
 
 async function load() {
-  const r = await call('sq_view');
+  const my = ++turn; const r = await call('sq_view');
+  if (my !== turn) return false;
   if (!r.ok) {
     box.innerHTML = `${head('سوق حماة', false)}<div class="card"><p>${errText(r.error)}</p>${r.error === 'off' ? '' : '<div class="acts"><button class="b" type="button" id="again">حاول مجدداً</button></div>'}</div>`;
     const b = $('#again'); if (b) b.onclick = route;
@@ -147,6 +150,7 @@ async function share(a) {
 }
 
 async function form(kind) {
+  turn += 1;
   if (!data && !(await load())) return;
   const m = store.get(ME) || {}; const offer = kind === 'offer'; const lost = kind === 'lost';
   box.innerHTML = `${head(lost ? 'مفقود أو موجود' : offer ? 'إعلان معروض' : 'إعلان مطلوب')}<form class="card" id="ad">
@@ -211,7 +215,7 @@ box.addEventListener('click', (e) => {
 function route() {
   if (dlg.open) dlg.close();
   const h = location.hash.slice(1);
-  if (h === 'dir') { import('./places.js?v=1').then((x) => x.show(box)); return; }
+  if (h === 'dir') { turn += 1; import('./places.js?v=2').then((x) => x.show(box)).catch(() => { box.innerHTML = `${head('سوق حماة', false)}<div class="card"><p>${errText('')}</p></div>`; }); return; }
   const n = /^new=(offer|want|lost)$/.exec(h);
   if (n) { want.kind = n[1]; form(n[1]); return; }
   const s = /^ad=(\d+)$/.exec(h);

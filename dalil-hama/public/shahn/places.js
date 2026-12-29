@@ -1,5 +1,5 @@
 // بطاقات الدليل داخل «اشحنلي/صندوقي فاضي» (migration 0096): قائمة اتصال مباشر مرتبة بالأقرب. «الأقرب» يُحسب على الجهاز، فلا يُرسل الموقع.
-import { rpc, esc, telHref, isMobile, waHref, formatPhone } from '/assets/js/core.js';
+import { rpc, esc, telHref, isMobile, waHref, formatPhone, normalize } from '/assets/js/core.js';
 
 const GROUPS = { cargo: 'الشحن والنقل' };
 let all = null; let here = null; let group = ''; let q = ''; let shown = 30;
@@ -35,7 +35,7 @@ export async function show(box) {
   const $ = (s) => box.querySelector(s);
   const draw = () => {
     box.querySelectorAll('[data-g]').forEach((b) => b.classList.toggle('main', b.dataset.g === group));
-    const list = all.filter((a) => a.g === group && (!q || `${a.n} ${a.a || ''} ${a.d || ''}`.includes(q.trim())));
+    const list = all.filter((a) => a.g === group && (!q || normalize(`${a.n} ${a.a || ''} ${a.d || ''}`).includes(normalize(q))));
     if (here) list.sort((a, b) => (km(a) ?? 1e9) - (km(b) ?? 1e9));
     $('#dir-list').innerHTML = (list.length ? list.slice(0, shown).map(card).join('') : '<div class="card"><p class="mut">لا نتائج.</p></div>')
       + (list.length > shown ? '<button class="b full" type="button" id="dir-more">المزيد</button>' : '');

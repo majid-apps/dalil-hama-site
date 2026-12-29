@@ -56,6 +56,7 @@ export function mount(kit) {
       e.stopPropagation();
       const what = b.dataset.sn; const row = b.closest('[data-id], [data-phone]');
       if (what === 'ban' && !(await confirmBox('حظر الرقم؟ تُحذف كل إعلاناته ولا يعلن بعدها.', { ok: 'احظر', danger: true }))) return;
+      if (what === 'drop' && ads.find((x) => x.id === Number(row.dataset.id))?.status !== 'wait' && !(await confirmBox('حذف الإعلان نهائياً؟', { ok: 'احذف', danger: true }))) return;
       b.disabled = true;
       try { await call(what, row.dataset.id ? { id: Number(row.dataset.id) } : { phone: row.dataset.phone }); toast('تم'); } catch (er) { toast(errMsg(er), true); }
       panel(el);
@@ -65,9 +66,9 @@ export function mount(kit) {
   let got;
   const ads = () => { got = got || call('ads').then((r) => r.ads); return got; };
   // وجهات «أضف من رسالة» في الإدارة (الخانات المطلوبة ودالة الإضافة)
-  const WHEN = { truck: { test: (t) => !/للبيع/.test(t) && (/(صندوق|صندوقي|سيارة|سوزوكي|بيك ?اب|شاحنة|براد)[^\n]{0,15}(فاضي|فاضية)/.test(t) || /سيارة\s*(?:ل|لل)?نقل|(?:بيك ?اب|سوزوكي|شاحنة|هونداي|بورتر)[^\n]{0,20}(?:لل?نقل|لل?شحن)|نقل\s+(?:عفش|[أا]ثاث|بضائع|بضاعة)/.test(t)) }, load: /(عندي|معي)\s*(بضاعة|حمولة|نقلة)|(بدي|مطلوب)\s*(شحن|سيارة شحن|سيارة نقل)/ };
+  const WHEN = { truck: { test: (t) => !/للبيع/.test(t) && (/(صندوق|صندوقي|سيارة|سوزوكي|بيك ?[اآأ]ب|شاحنة|براد)[^\n]{0,15}(فاضي|فاضية)/.test(t) || /سيارة\s*(?:ل|لل)?نقل|(?:بيك ?[اآأ]ب|سوزوكي|شاحنة|هونداي|بورتر)[^\n]{0,20}(?:لل?نقل|لل?شحن)|نقل\s+(?:عفش|[أا]ثاث|بضائع|بضاعة)/.test(t)) }, load: /(عندي|معي)\s*(بضاعة|حمولة|نقلة)|(بدي|مطلوب)\s*(شحن|سيارة شحن|سيارة نقل)/ };
   const dest = () => [['truck','اشحنلي: صندوقي فاضي'],['load','اشحنلي: عندي بضاعة']].map(([kind, label]) => ({
-    prog: 'shahn', kind, ads: () => call('ads').then((r) => r.ads), label, short: kind === 'truck' ? '📦 سيارة نقل فاضية' : '📦 عنده بضاعة', match: WHEN[kind], fields: ['from', 'to'],
+    prog: 'shahn', kind, ads: () => call('ads').then((r) => r.ads), label, short: kind === 'truck' ? '📦 سيارة نقل فاضية' : '📦 عنده بضاعة', match: WHEN[kind], fields: ['from', 'to'], cat: kind === 'truck' ? 28 : 0,
     add: (v) => api('/rest/v1/rpc/shahn_add', { method: 'POST', body: { p: { kind, note: v.note, phone: v.phone, from: v.from, to: v.to } } }),
   }));
   const task = () => {
@@ -84,6 +85,7 @@ export function mount(kit) {
     acts: [a.status === 'wait' ? ['ok', 'موافقة ونشر', true] : ['show', a.status === 'hidden' ? 'أعد إظهاره' : 'تجاهل البلاغ', true], ['drop', a.status === 'wait' ? 'رفض' : 'حذف'], ['ban', 'حظر الرقم']],
     run: async (k) => {
       if (k === 'ban' && !(await kit.confirmBox('حظر الرقم؟ تُحذف كل إعلاناته ولا يعلن بعدها.', { ok: 'احظر', danger: true }))) return false;
+      if (k === 'drop' && a.status !== 'wait' && !(await kit.confirmBox('حذف الإعلان نهائياً؟', { ok: 'احذف', danger: true }))) return false;
       await call(k, { id: a.id });
       return true;
     },
