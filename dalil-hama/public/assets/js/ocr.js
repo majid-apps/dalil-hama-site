@@ -44,6 +44,8 @@ async function preload(files) {
         bits.push(value); got[i] = Math.min(size, got[i] + value.length);
         if (Date.now() - tell > 200) { tell = Date.now(); const n = got.reduce((a, b) => a + b, 0); report(`تنزيل قارئ الصور (أول مرة فقط)… ${Math.round(n / total * 100)}% من ${(total / 1048576).toFixed(1)} ميغابايت`); }
       }
+      // ملف ناقص (انقطاع أو وسيط على الشبكة) إن خُزّن أفسد القارئ على الجهاز دائماً
+      const bytes = bits.reduce((n, b) => n + b.length, 0); if (bytes !== size) throw new Error(`ناقص ${bytes}/${size}`);
       if (box) await box.put(url, new Response(new Blob(bits), { headers: { 'Content-Type': res.headers.get('Content-Type') || 'application/octet-stream' } })).catch(() => {});
     } catch (e) { throw new Error(e.name === 'AbortError' ? 'توقّف النت أثناء تنزيل قارئ الصور؛ أعد المحاولة وسيُكمل من حيث وصل' : 'تعذّر تنزيل قارئ الصور؛ تحقق من الاتصال وأعد المحاولة'); } finally { clearTimeout(t); }
   }));
@@ -52,20 +54,27 @@ async function preload(files) {
 async function getWorker() {
   clearTimeout(idle);
   if (worker) return worker;
-  worker = (async () => {
+  const start = async () => {
     // سياسة أمان الموقع (CSP) تحتاج 'wasm-unsafe-eval' وإلا يتوقف القارئ بلا خطأ
     try { new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])); } catch { throw new Error('المتصفح يمنع قارئ الصور؛ حدّث المتصفح أو افتح الإدارة من Chrome'); }
     const core = `${BASE}/tesseract-core-${simd() ? 'simd-' : ''}lstm.wasm.js`;
     report('تجهيز قارئ الصور…');
-    await Promise.all([loadLib(), preload([[core, 3950000], [`${BASE}/ara.traineddata.gz`, 1662000], [`${BASE}/eng.traineddata.gz`, 2953000], [`${BASE}/worker.min.js`, 111000]])]);
+    await Promise.all([loadLib(), preload([[core, simd() ? 3899472 : 3954181], [`${BASE}/ara.traineddata.gz`, 1661906], [`${BASE}/eng.traineddata.gz`, 2952873], [`${BASE}/worker.min.js`, 111307]])   /* الأحجام الفعلية: تُحدَّث مع تحديث الملفات */]);
     report('تشغيل قارئ الصور…');
     let fail; const bad = new Promise((_, no) => { fail = no; });
     const t = setTimeout(() => fail(new Error('لم يعمل قارئ الصور؛ أغلق التطبيق وافتحه ثم أعد المحاولة')), 90000);
     try {
-      return await Promise.race([bad, window.Tesseract.createWorker(['ara', 'eng'], 1, { workerPath: `${BASE}/worker.min.js`, corePath: core, langPath: BASE, workerBlobURL: false, gzip: true,
-        errorHandler: () => fail(new Error('تعذّر تشغيل قارئ الصور')), logger: (m) => { if (m.status === 'recognizing text') report(`قراءة النص… ${Math.round((m.progress || 0) * 100)}%`); } })]);
+      return await Promise.race([bad, window.Tesseract.createWorker(['ara', 'eng'], 1, { workerPath: `${BASE}/worker.min.js`, corePath: core, langPath: BASE, workerBlobURL: false, gzip: true, cacheMethod: 'none',
+        errorHandler: (e) => fail(new Error(`تعذّر تشغيل قارئ الصور (${String((e && e.message) || e).slice(0, 80)})`)), logger: (m) => { if (m.status === 'recognizing text') report(`قراءة النص… ${Math.round((m.progress || 0) * 100)}%`); } })]);
     } finally { clearTimeout(t); }
-  })();
+  };
+  // تعذّر التشغيل: يُمسح المخزَّن (قد يكون تالفاً) ويُنزَّل من جديد مرة واحدة
+  worker = start().catch(async (e) => {
+    if (!/تشغيل|لم يعمل/.test(e.message)) throw e;
+    try { await caches.delete(VAULT); } catch { /* نافذة خاصة */ }
+    report('إعادة تنزيل قارئ الصور…');
+    return start();
+  });
   try { return await worker; } catch (e) { worker = null; throw e; }
 }
 /** يُغلق القارئ بعد دقيقتين بلا صور ليحرّر ذاكرة الجوال */

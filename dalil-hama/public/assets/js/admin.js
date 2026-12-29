@@ -1684,7 +1684,7 @@ function adBoxInit(root, redraw) {
     if (adBusy.n) { toast('انتظر انتهاء القراءة الجارية', true); return; }
     adBusy.n = 1; let added = 0;
     try {
-      const [{ readImage }, { adPhones }] = await Promise.all([import('./ocr.js?v=11'), import('./ad.js?v=13')]);
+      const [{ readImage }, { adPhones }] = await Promise.all([import('./ocr.js?v=12'), import('./ad.js?v=13')]);
       for (const [i, f] of files.entries()) {
         const tag = files.length > 1 ? `صورة ${i + 1} من ${files.length}: ` : '';
         let text = ''; let a = null; let err = ''; let doubt = [];
