@@ -3,7 +3,7 @@ import {
   request, ApiError, esc, fmtNum, store, debounce, normalizePhone, toLatinDigits, formatPhone, isMobile, waHref, telHref, timeAgo, normalize, safeUrl, distance,
 } from './core.js';
 import { SearchIndex } from './search.js';
-import { PROGRAMS, loadPrograms } from './programs.js';
+import { PROGRAMS, loadPrograms, PROG_GROUPS } from './programs.js';
 
 const ICONS = '/assets/img/icons.svg';
 const I = (name, cls = '') => `<svg class="ico ${cls}" aria-hidden="true"><use href="${ICONS}#${name}"/></svg>`;
@@ -569,6 +569,7 @@ function renderShell() {
       </div>
     </aside>
     <div class="scrim" id="scrim" hidden></div>
+    <a class="btn btn-gold add-fab" id="fab" href="#add" hidden>${I('plus', 'sm')}أضف</a>
     <nav class="tabbar" id="tabbar" aria-label="الشاشات">${TABS.map(([k, l, ic]) => `<a href="#${k}" data-tab="${k}">${I(ic)}<span>${l}</span><b class="n" data-count="${k}" hidden></b></a>`).join('')}</nav>
     <div class="main">
       <header class="bar"><button class="btn btn-soft" type="button" id="back" hidden>→ رجوع</button><button class="icon-btn menu" type="button" id="menu" aria-label="القائمة">${I('menu')}</button><h1 id="title"></h1><div id="bar-actions" style="display:flex;gap:8px"></div></header>
@@ -659,7 +660,7 @@ function route() {
   if (dl) v = dl.v === 'rm' || dl.v === 'sig' ? 'cands' : 'listings';
   if (dl && (dl.v === 'rm' || dl.v === 'sig')) A.inboxTab = 'rep';
   if (ALIAS[v]) { if (ALIAS[v][1]) A.inboxTab = ALIAS[v][1]; v = ALIAS[v][0]; }
-  if (v === 'diag') { P.hook('shown', v); $('#back').hidden = false; $('#subs').hidden = true; return viewDiag($('#content')); }
+  if (v === 'diag') { P.hook('shown', v); $('#back').hidden = false; $('#subs').hidden = true; $('#fab').hidden = true; return viewDiag($('#content')); }
   const def = VIEWS.find((x) => x[0] === v) || VIEWS[0];
   $$('#nav a').forEach((a) => (a.dataset.view === def[0] ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   const place = placeOf(def[0]); const { tab } = place;
@@ -689,10 +690,29 @@ function route() {
     else toast('لم أجد هذا النشاط في الإدارة (ربما حُذف)', true);
   }
 }
+/** عدد ما ينتظرك على كل تفريع: من task() في كل برنامج (ما رتبته غير 0)، ومجموع «الإدارة» على زرها السفلي */
+const subN = {}; let subAt = 0; let subBusy = false;
+function subBadges() {
+  subN.wared = inboxTotal(); subN.cands = A.reports.filter((r) => r.status === 'open').length; subN.progs = A.progAsks || 0;
+  const put = (el, n) => { el.hidden = !n; el.textContent = fmtNum(n); };
+  $$('[data-sub]').forEach((el) => put(el, subN[el.dataset.sub] || 0));
+  $$('#tabbar [data-count="dash"]').forEach((el) => put(el, GROUPS.dash().reduce((n, [h]) => n + (subN[h] || 0), 0)));
+}
+async function subCounts() {
+  if (subBusy || Date.now() - subAt < 30000) return;
+  subBusy = true; subAt = Date.now(); const sum = {};
+  await Promise.all(P.hook('task').flat().filter((x) => x.rank !== 0).map(async (x) => {
+    const h = x.href.slice(1).split('=')[0];
+    try { sum[h] = (sum[h] || 0) + (await x.load() || 0); } catch { /* يبقى بلا عدد */ }
+  }));
+  subBusy = false; Object.assign(subN, sum); subBadges();
+}
 /** شريط تفريعات البوابة أعلى الشاشة، والمختار ظاهر دائماً */
 function drawSubs({ subs, at }) {
   const box = $('#subs'); box.hidden = !subs.length;
-  box.innerHTML = subs.map(([h, l]) => `<a href="#${h}"${h === at ? ' aria-current="page"' : ''}>${esc(l)}</a>`).join('');
+  box.innerHTML = subs.map(([h, l]) => `<a href="#${h}"${h === at ? ' aria-current="page"' : ''}>${esc(l)}<b class="n" data-sub="${h}" hidden></b></a>`).join('');
+  subBadges(); subCounts();
+  $('#fab').hidden = !subs.length || ['add', 'settings', 'io'].includes(at);
   const on = $('[aria-current]', box);
   if (on) box.scrollLeft += on.getBoundingClientRect().left + on.offsetWidth / 2 - box.getBoundingClientRect().left - box.offsetWidth / 2;
 }
@@ -873,11 +893,15 @@ async function viewProgs(el) {
   const oldest = (p) => (rank(p) ? 0 : Math.min(...p.r.asks.map((g) => Date.parse(g.at) || 0)));
   const asked = hashParam('asks') !== null && A.progs.some((p) => rank(p) === 0);   // من مربع «طلبات البرامج»: أصحاب الطلبات وحدهم
   const shown = A.progs.filter((p) => !asked || rank(p) === 0).sort((a, b) => rank(a) - rank(b) || oldest(a) - oldest(b));
-  el.innerHTML = shown.length ? shown.map((p) => `<div class="panel" data-p="${p.id}" style="margin-top:0"><h2>${I(p.icon)}${esc(p.title)}</h2>
+  const one = (p) => `<details class="panel prog" data-p="${p.id}"${rank(p) < 2 ? ' open' : ''}><summary>${I(p.icon)}<b>${esc(p.title)}</b><small>${p.err ? 'تعذّر' : p.r.asks.length ? `${fmtNum(p.r.asks.length)} طلب` : p.r.on ? `${fmtNum(p.r.live)} بطاقة` : 'متوقف'}</small></summary>
       ${p.err ? `<p>${esc(p.err)}</p>` : `${p.r.asks.map((g) => askHtml(p, g)).join('')}
       <p${p.r.asks.length ? ' style="border-top:1px solid var(--line);padding-top:12px;margin-top:12px"' : ''}>${p.r.on ? `يعمل. مفعّل على ${fmtNum(p.r.live)} بطاقة.` : '<b>متوقف.</b> أزراره مخفية، وبياناته محفوظة.'}</p>
       <button class="btn btn-soft" type="button" data-on="${p.r.on ? '' : 1}">${p.r.on ? 'إيقاف البرنامج' : 'تشغيل البرنامج'}</button>
-      ${p.r.asks.length ? '' : `<p class="muted" style="margin:12px 0 0">${p.page ? 'من يطلبه يراسلك على واتساب.' : 'لا طلبات بانتظارك.'}</p>`}`}</div>`).join('')
+      ${p.r.asks.length ? '' : `<p class="muted" style="margin:12px 0 0">${p.page ? 'من يطلبه يراسلك على واتساب.' : 'لا طلبات بانتظارك.'}</p>`}`}</details>`;
+  const wait = shown.filter((p) => rank(p) < 2); const rest = shown.filter((p) => rank(p) >= 2);
+  const known = PROG_GROUPS.flatMap(([, ids]) => ids);
+  const groups = [['بانتظارك', wait], ...PROG_GROUPS.map(([g, ids]) => [g, rest.filter((p) => ids.includes(p.id))]), ['أخرى', rest.filter((p) => !known.includes(p.id))]];
+  el.innerHTML = shown.length ? groups.filter(([, l]) => l.length).map(([g, l]) => `<section class="prog-group"><h3>${g}</h3>${l.map(one).join('')}</section>`).join('')
     : '<div class="empty"><h3>لا برامج بعد</h3></div>';
   el.onclick = async (e) => {
     const b = e.target.closest('[data-ok], [data-on]'); if (!b) return;
@@ -1153,8 +1177,9 @@ const loadInbox = async () => {
   inboxProg = items.length;
   return { items, failed: lists.some((x) => !x) };
 };
+const inboxTotal = () => inboxProg + inboxCards().length + A.reports.filter((r) => r.status === 'open').length;
 function inboxBadge() {
-  const n = inboxProg + inboxCards().length + A.reports.filter((r) => r.status === 'open').length;
+  const n = inboxTotal(); subBadges();
   $$('[data-count="wared"]').forEach((el) => { el.hidden = !n; el.textContent = fmtNum(n); });
 }
 async function viewInbox(el) {
