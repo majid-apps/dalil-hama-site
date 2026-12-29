@@ -5,7 +5,7 @@ delete from public.settings where key = 'prog_darb';
 do $$
 declare f regprocedure;
 begin
-  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'rf\_%' or p.proname = 'darb_admin') loop
+  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'rf\_%' or p.proname in ('darb_admin', 'darb_add')) loop
     execute format('drop function %s', f);
   end loop;
 end $$;

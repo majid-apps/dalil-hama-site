@@ -1,10 +1,36 @@
 // «رفيق الدرب» في إدارة الدليل: إعلانات اللوحة (حذف، إعادة إظهار، حظر رقم) تحت شاشة «البرامج». طلبات السائقين والمدارس في بطاقة البرنامج العامة.
-import { esc, formatPhone } from '/assets/js/core.js';
+import { esc, formatPhone, normalizePhone, toLatinDigits } from '/assets/js/core.js';
 
 export function mount(kit) {
   const { api, toast, errMsg, confirmBox } = kit;
   const call = (p_act, p_arg = {}) => api('/rest/v1/rpc/darb_admin', { method: 'POST', body: { p_act, p_arg } });
   const KIND = { offer: 'معه سيارة', want: 'يبحث', school: 'مدارس' };
+  // إضافة ما يصل على واتساب بلا شروط (0094): لصق الرسالة يملأ الرقم والملاحظة
+  function quick(el, box) {
+    const d = document.createElement('details');
+    d.style.cssText = 'border-top:1px solid var(--line);padding:10px 0';
+    d.innerHTML = `<summary><b>➕ إضافة إعلان من رسالة</b></summary><form style="display:grid;gap:8px;margin-top:8px">
+      <textarea name="note" class="input" rows="3" placeholder="الصق رسالة واتساب"></textarea>
+      <select name="kind" class="input">${[['offer','معي سيارة'],['want','أبحث عن سيارة']].map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
+      <input name="from" class="input" maxlength="60" placeholder="من (فارغ = حماة المدينة)"><input name="to" class="input" maxlength="60" placeholder="إلى (فارغ = حماة المدينة)">
+      <input name="phone" class="input" dir="ltr" required placeholder="09xxxxxxxx">
+      <button class="btn btn-primary">انشر</button></form>`;
+    const f = d.querySelector('form');
+    f.note.oninput = () => {
+      const m = toLatinDigits(f.note.value).replace(/(\d)[ -](?=\d)/g, '$1').match(/(?:\+?963|00963|0)9\d{8}/);
+      if (m) f.phone.value = normalizePhone(m[0]);
+    };
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const p = { kind: f.kind.value, note: f.note.value, phone: normalizePhone(toLatinDigits(f.phone.value)), from: f.from.value, to: f.to.value };
+      try {
+        const r = await api('/rest/v1/rpc/darb_add', { method: 'POST', body: { p } });
+        if (!r.ok) { toast('تحقق من الرقم والحقول', true); return; }
+        toast('نُشر الإعلان'); panel(el);
+      } catch (er) { toast(errMsg(er), true); }
+    };
+    box.querySelector('summary').after(d);
+  }
   async function panel(el) {
     const q = location.hash.split('?')[1] || '';   // من «مهام اليوم»: darb أو darb=r (البلاغات وحدها)
     if (q && !q.startsWith('darb')) return;
@@ -24,6 +50,7 @@ export function mount(kit) {
       ${solo ? `<p style="margin-top:12px"><a class="btn btn-soft" href="#progs">كل البرامج</a></p><style>:has(> #darb-ads) > :not(#darb-ads) { display: none; }</style>` : ''}
       ${(flagged ? [] : banned).map((p) => `<p data-phone="${esc(p)}" style="border-top:1px solid var(--line);padding-top:10px">محظور <bdi dir="ltr">${esc(formatPhone(p))}</bdi> <button class="btn btn-soft" type="button" data-rf="unban">رفع الحظر</button></p>`).join('')}`;
     el.append(box);
+    quick(el, box);
     box.onclick = async (e) => {
       const b = e.target.closest('[data-rf]'); if (!b) return;
       e.stopPropagation();

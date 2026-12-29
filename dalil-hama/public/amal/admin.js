@@ -1,5 +1,5 @@
 // «وظائف وأعمال» في إدارة الدليل: ما ينتظر الموافقة أولاً، ثم البقية (حذف، إعادة إظهار، حظر رقم) تحت شاشة «البرامج».
-import { esc, formatPhone } from '/assets/js/core.js';
+import { esc, formatPhone, normalizePhone, toLatinDigits } from '/assets/js/core.js';
 
 export function mount(kit) {
   const { api, toast, errMsg, confirmBox } = kit;
@@ -7,6 +7,32 @@ export function mount(kit) {
   const KIND = { need: 'مطلوب', seek: 'يبحث عن عمل' };
   const JOB = { job: 'وظيفة', day: 'يومي أو مهمة' };
   const STATE = { wait: '<b>ينتظر موافقتك</b>', live: 'منشور', done: 'تم', hidden: '<b>مخفي ببلاغات</b>' };
+  // إضافة ما يصل على واتساب بلا شروط (0094): لصق الرسالة يملأ الرقم والملاحظة
+  function quick(el, box) {
+    const d = document.createElement('details');
+    d.style.cssText = 'border-top:1px solid var(--line);padding:10px 0';
+    d.innerHTML = `<summary><b>➕ إضافة إعلان من رسالة</b></summary><form style="display:grid;gap:8px;margin-top:8px">
+      <textarea name="note" class="input" rows="3" placeholder="الصق رسالة واتساب"></textarea>
+      <select name="kind" class="input">${[['need','مطلوب للعمل'],['seek','أبحث عن عمل']].map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
+      <input name="title" class="input" required minlength="2" maxlength="60" placeholder="العمل: محاسب، ناطور…"><input name="area" class="input" maxlength="60" placeholder="الحي أو القرية (اختياري)">
+      <input name="phone" class="input" dir="ltr" required placeholder="09xxxxxxxx">
+      <button class="btn btn-primary">انشر</button></form>`;
+    const f = d.querySelector('form');
+    f.note.oninput = () => {
+      const m = toLatinDigits(f.note.value).replace(/(\d)[ -](?=\d)/g, '$1').match(/(?:\+?963|00963|0)9\d{8}/);
+      if (m) f.phone.value = normalizePhone(m[0]);
+    };
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const p = { kind: f.kind.value, note: f.note.value, phone: normalizePhone(toLatinDigits(f.phone.value)), title: f.title.value, area: f.area.value };
+      try {
+        const r = await api('/rest/v1/rpc/amal_add', { method: 'POST', body: { p } });
+        if (!r.ok) { toast('تحقق من الرقم والحقول', true); return; }
+        toast('نُشر الإعلان'); panel(el);
+      } catch (er) { toast(errMsg(er), true); }
+    };
+    box.querySelector('summary').after(d);
+  }
   async function panel(el) {
     const q = location.hash.split('?')[1] || '';   // من «مهام اليوم»: amal
     if (q && !q.startsWith('amal')) return;
@@ -24,6 +50,7 @@ export function mount(kit) {
       ${q ? `<p style="margin-top:12px"><a class="btn btn-soft" href="#progs">كل البرامج</a></p><style>:has(> #amal-ads) > :not(#amal-ads) { display: none; }</style>` : ''}
       ${banned.map((p) => `<p data-phone="${esc(p)}" style="border-top:1px solid var(--line);padding-top:10px">محظور <bdi dir="ltr">${esc(formatPhone(p))}</bdi> <button class="btn btn-soft" type="button" data-am="unban">رفع الحظر</button></p>`).join('')}`;
     el.append(box);
+    quick(el, box);
     box.onclick = async (e) => {
       const b = e.target.closest('[data-am]'); if (!b) return;
       e.stopPropagation();
