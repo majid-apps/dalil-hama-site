@@ -88,5 +88,6 @@ export function mount(kit) {
       return true;
     },
   })));
-  return { inbox, dest, progs: (el) => { panel(el); }, task };
+  const sub = () => ['progs?shahn', 'اشحنلي'];
+  return { sub, inbox, dest, progs: (el) => { panel(el); }, task };
 }

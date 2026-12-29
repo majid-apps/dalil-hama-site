@@ -520,7 +520,7 @@ const VIEWS = [
   ...pv('fajr'),
   ['cands', 'الأرقام الواردة', 'inbox'],
   ['listings', 'البرنامج العام', 'list'],
-  ['dash', 'المزيد', 'chart'],
+  ['dash', 'الإدارة', 'chart'],
   ...pv('asaar'),
   ['progs', 'البرامج', 'grid'],
   ['quality', 'جودة البيانات', 'check'],
@@ -534,16 +534,23 @@ const VIEWS = [
   ['settings', 'الإعدادات', 'settings'],
 ];
 
-// الشريط السفلي: ست شاشات (المسبحة بوابة مستقلة منذ v1.24.1). الصفحات الثانوية (جودة، تصنيفات، أحياء…) تتبع «الإدارة».
-// الشريط السفلي أربعة (طلب مجيد 29/12): الوارد، أضف (صندوق واحد)، الدليل، المزيد
-const TABS = [
-  ['wared', 'الوارد', 'inbox'],
-  ['add', 'أضف', 'plus'],
-  ['listings', 'الدليل', 'list'],
-  ['dash', 'المزيد', 'grid'],
-];
-const TAB_OF = { cands: 'listings', goods: 'dash', progs: 'dash', quality: 'dash', cats: 'dash', areas: 'dash', io: 'dash', excl: 'dash', log: 'dash', settings: 'dash', fajr: 'dash', tasbih: 'dash' };
-let lastTab = 'wared';   // آخر شاشة من الشريط: إليها يعود زر «رجوع» من كل شاشة فرعية
+// الشريط السفلي (طلب مجيد 29/12): الدليل، ثم بوابتا البرنامجين (شاشة كل منهما من سطره في programs.js وتفريعاتها داخلها)، ثم الإدارة.
+// GROUPS: تفريعات البوابة في شريط أعلى الشاشة [الرابط، الاسم]، وأولها جذر البوابة. البرامج تضيف تفريعها بـ sub().
+const TABS = [['wared', 'الدليل', 'list'], ...pv('fajr'), ...pv('tasbih'), ['dash', 'الإدارة', 'settings']];
+const GROUPS = {
+  wared: () => [['wared', 'الوارد'], ['add', 'أضف'], ['listings', 'البطاقات'], ...P.hook('sub'), ['cands', 'المرشحون والبلاغات'], ['areas', 'الأحياء'], ['cats', 'التصنيفات']],
+  dash: () => [['dash', 'الرئيسية'], ['progs', 'البرامج'], ...pv('asaar').map(([k, l]) => [k, l]), ['quality', 'جودة البيانات'], ['io', 'استيراد وتصدير'], ['excl', 'الأرقام المستبعدة'], ['log', 'سجل التعديلات'], ['settings', 'الإعدادات']],
+};
+/** بوابة الشاشة الحالية وتفريعها: { tab, subs, at } */
+function placeOf(view) {
+  const q = location.hash.slice(1).split('=')[0];   // progs?x=r تفريع progs?x
+  for (const [tab, list] of Object.entries(GROUPS)) {
+    const subs = list(); const at = (view === 'progs' && subs.find(([h]) => h === q && h.includes('?'))) || (view === 'progs' && q.includes('?') && q !== 'progs?asks' ? null : subs.find(([h]) => h === view));
+    if (at) return { tab, subs, at: at[0], label: at[1] };
+  }
+  return { tab: TABS.some(([x]) => x === view) ? view : 'dash', subs: [], at: view, label: '' };
+}
+let lastTab = 'wared';   // جذر البوابة الحالية: إليه يعود زر «رجوع»
 const HOME = 'wared';   // يفتح البرنامج على ما ينتظرك
 const ALIAS = { inbox: ['cands', null], pending: ['cands', 'cand'], reports: ['cands', 'rep'] };
 
@@ -565,6 +572,7 @@ function renderShell() {
     <nav class="tabbar" id="tabbar" aria-label="الشاشات">${TABS.map(([k, l, ic]) => `<a href="#${k}" data-tab="${k}">${I(ic)}<span>${l}</span><b class="n" data-count="${k}" hidden></b></a>`).join('')}</nav>
     <div class="main">
       <header class="bar"><button class="btn btn-soft" type="button" id="back" hidden>→ رجوع</button><button class="icon-btn menu" type="button" id="menu" aria-label="القائمة">${I('menu')}</button><h1 id="title"></h1><div id="bar-actions" style="display:flex;gap:8px"></div></header>
+      <nav class="subs" id="subs" aria-label="أقسام البوابة" hidden></nav>
       <div class="content" id="content"></div>
     </div>
   </div>`;
@@ -651,15 +659,15 @@ function route() {
   if (dl) v = dl.v === 'rm' || dl.v === 'sig' ? 'cands' : 'listings';
   if (dl && (dl.v === 'rm' || dl.v === 'sig')) A.inboxTab = 'rep';
   if (ALIAS[v]) { if (ALIAS[v][1]) A.inboxTab = ALIAS[v][1]; v = ALIAS[v][0]; }
-  if (v === 'diag') { P.hook('shown', v); $('#back').hidden = false; return viewDiag($('#content')); }
+  if (v === 'diag') { P.hook('shown', v); $('#back').hidden = false; $('#subs').hidden = true; return viewDiag($('#content')); }
   const def = VIEWS.find((x) => x[0] === v) || VIEWS[0];
   $$('#nav a').forEach((a) => (a.dataset.view === def[0] ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
-  const tab = TAB_OF[def[0]] || def[0];
+  const place = placeOf(def[0]); const { tab } = place;
   $$('#tabbar a').forEach((a) => (a.dataset.tab === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
-  $('#title').textContent = def[1];
+  $('#title').textContent = place.at === tab ? def[1] : place.label || def[1];
+  drawSubs(place);
   $('#bar-actions').innerHTML = '';
-  const root = TABS.some(([k]) => k === def[0]);
-  if (root) lastTab = def[0];
+  const root = place.at === tab; lastTab = tab;
   $('#back').hidden = root; $('#menu').hidden = !root;
   P.hook('shown', def[0]);
   const fn = { wared: viewInbox, add: viewAdd, dash: viewDash, progs: viewProgs, cands: viewCands, listings: viewListings, quality: viewQuality, cats: viewCats, areas: viewAreas, io: viewIO, excl: viewExcluded, log: viewLog, settings: viewSettings }[def[0]] || ((el) => viewProgram(def[0], el));
@@ -680,6 +688,13 @@ function route() {
     else if (A.byId.has(dl.id)) editListing(dl.id);
     else toast('لم أجد هذا النشاط في الإدارة (ربما حُذف)', true);
   }
+}
+/** شريط تفريعات البوابة أعلى الشاشة، والمختار ظاهر دائماً */
+function drawSubs({ subs, at }) {
+  const box = $('#subs'); box.hidden = !subs.length;
+  box.innerHTML = subs.map(([h, l]) => `<a href="#${h}"${h === at ? ' aria-current="page"' : ''}>${esc(l)}</a>`).join('');
+  const on = $('[aria-current]', box);
+  if (on) box.scrollLeft += on.getBoundingClientRect().left + on.offsetWidth / 2 - box.getBoundingClientRect().left - box.offsetWidth / 2;
 }
 /** إعادة رسم الشاشة نفسها بعد حفظ أو حذف أو تحديث، مع البقاء في موضع التمرير */
 function reroute() { const y = window.scrollY; route(); window.scrollTo(0, y); }

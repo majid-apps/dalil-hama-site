@@ -139,5 +139,6 @@ export function mount(kit) {
       return true;
     },
   })));
-  return { inbox, dest, progs: (el) => { panel(el); }, task };
+  const sub = () => ['progs?souq', 'بيع وشراء'];
+  return { sub, inbox, dest, progs: (el) => { panel(el); }, task };
 }
