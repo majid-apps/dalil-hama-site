@@ -551,5 +551,6 @@ body.compact #prog-home { display: none !important; }
 .hero .tagline { font-size: clamp(12px, 3.75vw, 22px); }
 .hero .lead { font-size: clamp(11px, 3.4vw, 16px); }
 #prog-home { display: flex; flex-wrap: wrap; gap: 8px; max-width: 460px; margin: 12px auto 0; }
+@media (max-width: 389px) { #prog-home a.btn { font-size: 12.5px !important; padding-inline: 2px !important; } }
 .quick.in-page { margin-top: 12px; }
 .quick.in-page .chip-hero { background: var(--surface); border-color: var(--line); color: var(--ink); }
