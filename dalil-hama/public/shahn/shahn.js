@@ -201,6 +201,7 @@ async function home() {
   const sel = (k, label) => `<label>${label}<select name="${k}">${places(want[k], 'الكل')}</select></label>`;
   box.innerHTML = `${head('شحنلي/صندوقي فاضي', false)}
     <div class="two" style="margin-bottom:12px"><a class="b main" href="#new=load">📦 عندي بضاعة</a><a class="b main" href="#new=truck">🚚 صندوقي فاضي</a></div>
+    <a class="b full" href="#dir" style="margin-bottom:12px">📒 مكاتب الشحن والنقل (الأقرب إليك)</a>
     <div id="mine"></div>
     <form class="card" id="find"><h2>🔎 تصفية الإعلانات</h2>${chips('kind', [['', 'الكل'], ['truck', 'سيارات فاضية'], ['load', 'بضاعة']], want.kind)}
       <div class="two" style="margin-bottom:12px"><button class="b" type="button" id="near-btn" aria-pressed="${!!want.near}">📍 الأقرب إليّ</button>
@@ -344,6 +345,7 @@ async function enter(args, fn) {
 
 function route() {
   if (dlg.open) dlg.close();
+  if (location.hash === '#dir') { import('./places.js?v=1').then((x) => x.show(box)); scrollTo(0, 0); return; }
   const h = location.hash.slice(1); const m = h.match(/^(n|c|a|new)=([\w-]+)$/);
   card = /^[\w-]{22}$/.test(h) ? h : '';
   if (m && m[1] === 'new' && KIND[m[2]]) form(m[2]);

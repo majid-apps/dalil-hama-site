@@ -26,6 +26,22 @@ const KIND = { need: 'مطلوب للعمل / وظيفة', seek: 'أبحث عن 
 const JOB = { job: 'وظيفة ثابتة', day: 'شغل يومي أو مهمة' };
 const STATE = { wait: 'ينتظر موافقة الإدارة', live: 'منشور', done: 'تم', hidden: 'مخفي للمراجعة' };
 let data = null;
+let here = null; let spots = null;   // «الأقرب إليّ»: موقع الزائر يبقى على جهازه، والمسافة إلى مركز حي الإعلان
+const dist = (a) => {
+  const s = spots && spots[a.area]; if (!here || !s) return 1e9;
+  return Math.hypot((s[1] - here.lng) * Math.cos(here.lat * Math.PI / 180), s[0] - here.lat);
+};
+function nearMe(b) {
+  if (!navigator.geolocation) { say('المتصفح لا يدعم تحديد الموقع'); return; }
+  b.disabled = true;
+  navigator.geolocation.getCurrentPosition(async (p) => {
+    if (!spots) { const r = await call('am_spots'); if (r.ok) spots = r.spots; }
+    b.disabled = false;
+    if (!spots) { say('تعذّر الترتيب، حاول لاحقاً'); return; }
+    here = { lat: p.coords.latitude, lng: p.coords.longitude };
+    b.textContent = '📍 مرتبة من الأقرب إليك'; b.classList.add('main'); drawList();
+  }, () => { b.disabled = false; say('تعذّر تحديد الموقع'); }, { timeout: 15000, maximumAge: 600000 });
+}
 let want = { kind: 'need', job: '', area: '', q: '' };
 
 const say = (t) => { const n = $('#say'); n.textContent = t; n.classList.add('on'); setTimeout(() => n.classList.remove('on'), 2600); };
@@ -54,6 +70,7 @@ function drawList() {
   const q = want.q.trim();
   const list = data.ads.filter((a) => a.kind === want.kind && (!want.job || a.job === want.job) && (!want.area || a.area === want.area)
     && (!q || `${a.title} ${a.note} ${a.area}`.includes(q)));
+  if (here) list.sort((a, b) => dist(a) - dist(b));
   $('#list').innerHTML = list.length ? list.map((a) => card(a)).join('') : '<div class="card"><p class="mut">لا إعلانات هنا بعد.</p></div>';
 }
 const drawMine = () => { const n = $('#mine'); if (n) n.innerHTML = mine.length ? `<h2 style="margin:0 2px 8px">إعلاناتي</h2>${mine.map((a) => card(a, true)).join('')}` : ''; };
@@ -83,11 +100,13 @@ async function home() {
     <a class="b full" href="#new=${want.kind}" style="margin-bottom:12px">➕ أضف إعلانك</a>
     <div class="note">لا تدفع مالاً مقابل وظيفة. الدليل يعرّف الطرفين فقط ولا يضمن أحداً.</div>
     <div id="mine"></div>
+    <button class="b full${here ? ' main' : ''}" type="button" id="near" style="margin-bottom:12px">${here ? '📍 مرتبة من الأقرب إليك' : '📍 الأقرب إليّ'}</button>
     <form class="card" id="find">${chips('job', [['', 'الكل'], ['job', JOB.job], ['day', JOB.day]], want.job)}
       <label>الحي أو القرية<select name="area">${areas(want.area, 'الكل')}</select></label>
       <label style="margin:0">بحث<input name="q" type="search" maxlength="40" placeholder="معلم دهان، محاسب…" value="${esc(want.q)}"></label></form>
     <div id="list"></div>`;
   const f = $('#find');
+  $('#near').onclick = (e) => nearMe(e.currentTarget);
   f.onsubmit = (e) => e.preventDefault();
   f.oninput = () => { want = { kind: want.kind, job: f.elements.job.value, area: f.elements.area.value, q: f.elements.q.value }; drawList(); };
   drawList(); drawMine();
