@@ -1662,6 +1662,11 @@ function adBoxInit(root, redraw) {
     const v = txt.value.trim();
     if (!v) { toast('الصق نص الإعلان أولاً', true); return; }
     prev = ''; txt.value = ''; adText = '';
+    // إعلان لبوابة (للبيع، مطلوب للعمل…) لا يصير بطاقة: يُفتح «أضف من رسالة» بوجهته
+    if (!adAddrOnly && P.hook('dest').flat().some((d) => d.match && d.match.test(v))) {
+      const other = $('#ad-txt'); if (other && other !== txt && other.value.trim() === v) other.value = '';
+      sendDialog(0, v); return;
+    }
     const shown = $('#ad-txt'); if (shown && shown !== txt && shown.value.trim() === v) shown.value = '';
     if (adBusy.n) { adQueue.push(v); return; }
     await readOne(v);
@@ -3838,7 +3843,7 @@ function emRow(e) {
 
 // ─────────────── أضف من رسالة / أرسل بطاقة إلى مكانها ───────────────
 // الوجهات: بطاقة مرشح، وكل ما تعرضه البرامج في dest() (label وfields وadd). id = بطاقة موجودة تملأ الخانات.
-function sendDialog(id) {
+function sendDialog(id, text) {
   const r = id ? A.byId.get(id) : null;
   const dests = P.hook('dest').flat();
   const F = { title: 'العمل أو الاسم', area: 'الحي أو القرية (اختياري)', from: 'من (فارغ = حماة المدينة)', to: 'إلى (فارغ = حماة المدينة)' };
@@ -3871,6 +3876,7 @@ function sendDialog(id) {
     const m = toLatinDigits(fe.note.value).replace(/(\d)[ -](?=\d)/g, '$1').match(/(?:\+?963|00963|0)9\d{8}/);
     if (m && !r) fe.phone.value = normalizePhone(m[0]);
   };
+  if (text) { fe.note.value = text; fe.note.oninput(); }
   f.onsubmit = async (e) => {
     e.preventDefault();
     const v = Object.fromEntries(['note', 'phone', 'title', 'area', 'from', 'to'].map((k) => [k, fe[k].value.trim()]));
