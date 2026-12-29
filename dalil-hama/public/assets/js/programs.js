@@ -3,7 +3,7 @@
 // site: أزراره في الدليل. admin: شاشته في الإدارة، وview اسمها ومكانها. css: تنسيق أزراره (ومثله سطر <link> في index.html). lazy: ملف يحمّله site.js عند الضغط، ويُحفظ مسبقاً ليعمل دون إنترنت. owner: زره في صفحة صاحب الرقم (skip: تصنيفات لا تبيع، فلا يظهر لها).
 // هذا الملف يُستورد بلا ?v= فيُتحقق منه مع كل فتح، ويقرؤه sw.js ليحفظ ملفات البرامج دون إنترنت: أبقِ الروابط نصوصاً صريحة.
 export const PROGRAMS = {
-  darb: { site: '/darb/site.js?v=5', admin: '/darb/admin.js?v=10' },
+  darb: { site: '/darb/site.js?v=5', admin: '/darb/admin.js?v=11' },
   shahn: { site: '/shahn/site.js?v=5', admin: '/shahn/admin.js?v=11' },
   amal: { site: '/amal/site.js?v=10', admin: '/amal/admin.js?v=12' },
   souq: { site: '/souq/site.js?v=9', admin: '/souq/admin.js?v=11' },
