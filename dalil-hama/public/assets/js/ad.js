@@ -329,7 +329,10 @@ export function adKit({ listings, cats, areas, parseMap, day }) {
 
     // الاسم: مصرَّح به، ثم كلمة نشاط خارج سطر العنوان، ثم أول سطر قصير
     const nm = NAME_CLAUSE.exec(body);
-    const stated = agency || !nm ? agency : clean(nm[1]).replace(/[^\p{L}\p{N}\s&'.()-]+/gu, ' ').split(/\s+/).filter(Boolean).slice(0, 5).join(' ');
+    // صيغة الحقول «* الاسم: …» (أو «الاسم …» أول السطر): ما بعدها هو الاسم، وكلمة «الاسم» ليست منه
+    const field = /(?:^|\n)[^\p{L}\n]*(?:(?:ال)?[اإأ]سم(?:[ \t]+(?:المحل|النشاط|التجاري))?[ \t*]*[:：]|الاسم(?=[ \t]))[ \t*]*([^\n*(]+)/u.exec(txt);
+    const given = field && !/^\s*غير\s/.test(field[1]) ? clean(field[1]).replace(/[\s.،,:\-–]+$/, '').slice(0, 60) : '';
+    const stated = given || (agency || !nm ? agency : clean(nm[1]).replace(/[^\p{L}\p{N}\s&'.()-]+/gu, ' ').split(/\s+/).filter(Boolean).slice(0, 5).join(' '));
     const free = list.filter((x, i) => !used.has(i) && !x.pin).map((x) => x.t.replace(/(?:\+|00)?\d[\d \-./]{5,}\d/g, ' ').trim()).filter((l) => l && !LABEL.test(l));
     if (lead && !LABEL.test(lead)) free.unshift(lead.replace(/(?:\+|00)?\d[\d \-./]{5,}\d/g, ' ').replace(/[\s\-–—:،,]+$/, ''));
     const people = new Set([...list.filter((x) => hasNum(x.t)).map((x) => x.t), ...rawLines.filter((l) => /^\s*[📞☎📱📲]/u.test(l)).map(clean)].map((x) => x.replace(/(?:\+|00)?\d[\d \-./]{5,}\d/g, ' ').trim()));   // «رقم + اسم شخص»: جهة اتصال لا اسم محل
@@ -387,7 +390,9 @@ export function adKit({ listings, cats, areas, parseMap, day }) {
       const q = c ? parseMap(`${c[1]},${c[2]}`) : pc && !PUBLIC_CODES.test(pc[1]) ? parseMap(pc[1]) : { lat: null };
       if (q.lat != null) pin = { lat: near6(q.lat), lng: near6(q.lng) };
     }
-    const area = areaOf(address);
+    // «اسم المنطقة: …» أو «الحي: …» سطر مستقل
+    const zone = /(?:^|\n)[^\p{L}\n]*(?:اسم المنطقة|المنطقة|الحي)[ \t*]*[:：][ \t*]*([^\n(]+)/u.exec(txt);
+    const area = areaOf(address) || (zone ? areaOf(`حي ${zone[1]}`) : '');
     const courier = /[أا]مانات/.test(txt) && /بوصلك|توصيل|دليفري/.test(txt) && cats.find((c) => c.name === 'خدمات توصيل');
     if (courier && !stated) { name = name || 'خدمة توصيل طلبات'; }
     return { name, sure, phones, four, address, area, branches, map_url, website, pin, category_id: courier ? courier.id : categoryOf(name, [...free, ...lines.filter((l) => PROMO.test(l))].join(' ').replace(/(?:المنطقة\s+الصناعي[ةه]|(?<=حما[ةه]\s)الصناع[ةه])/g, ' ').replace(/(?:صناعة|صنع)\s+[\u0621-\u064A]+(?:ي|ية|يه)(?![\u0621-\u064A])/g, ' ')), raw: txt.trim(), ocr };
