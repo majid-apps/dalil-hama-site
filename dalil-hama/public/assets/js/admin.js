@@ -3216,6 +3216,8 @@ function areaKeys() {
     // «شارع صلاح الدين» يُذكر «صلاح الدين» وحده (لا حي بهذا الاسم: قاعدة مجيد)
     const st = k.replace(/^(شارع|حي) /, '');
     if (st !== k && st.length >= 5) keys.push([a.name, st]);
+    // «حي شيخ عنبر» بلا «ال» = «الشيخ عنبر»
+    if (k.startsWith('ال') && k.includes(' ')) keys.push([a.name, `حي ${k.slice(2)}`], [a.name, `بحي ${k.slice(2)}`]);
   }
   const dahia = (A.areas || []).find((a) => normalize(a.name) === normalize('ضاحية أبي الفداء'));
   if (dahia) keys.push([dahia.name, normalize('الضاحية')]); // «الضاحية» وحدها = ضاحية أبي الفداء (قاعدة مجيد 23/11)
