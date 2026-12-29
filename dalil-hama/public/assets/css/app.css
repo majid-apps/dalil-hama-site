@@ -546,14 +546,10 @@ select.input { appearance: none; -webkit-appearance: none; background-image: url
 
 body.compact #prog-home { display: none !important; }
 
-/* الواجهة المختصرة (طلب مجيد 29/12): الشعار والتعريف سطر لكل منهما، وأزرار البرامج صف واحد يُسحب، والتصنيفات السريعة تحت الطوارئ */
+/* الواجهة المختصرة (طلب مجيد 29/12): الشعار والتعريف سطر لكل منهما، والتصنيفات السريعة تحت الطوارئ */
 .hero .tagline, .hero .lead { white-space: nowrap; }
 .hero .tagline { font-size: clamp(12px, 3.75vw, 22px); }
 .hero .lead { font-size: clamp(11px, 3.4vw, 16px); }
-#prog-home { display: flex; gap: 8px; max-width: 460px; margin: 12px auto 0; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
-#prog-home::-webkit-scrollbar { display: none; }
-#prog-home > div { display: contents !important; }
-#prog-home a.btn { flex: 0 0 auto !important; white-space: nowrap; font-size: 13px !important; padding-inline: 8px !important; scroll-snap-align: start; }
-@media (max-width: 379px) { #prog-home a.btn { font-size: 12px !important; padding-inline: 6px !important; } }
+#prog-home { display: flex; flex-wrap: wrap; gap: 8px; max-width: 460px; margin: 12px auto 0; }
 .quick.in-page { margin-top: 12px; }
 .quick.in-page .chip-hero { background: var(--surface); border-color: var(--line); color: var(--ink); }
