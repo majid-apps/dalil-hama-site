@@ -3,10 +3,10 @@
 // site: أزراره في الدليل. admin: شاشته في الإدارة، وview اسمها ومكانها. css: تنسيق أزراره (ومثله سطر <link> في index.html). lazy: ملف يحمّله site.js عند الضغط، ويُحفظ مسبقاً ليعمل دون إنترنت. owner: زره في صفحة صاحب الرقم (skip: تصنيفات لا تبيع، فلا يظهر لها).
 // هذا الملف يُستورد بلا ?v= فيُتحقق منه مع كل فتح، ويقرؤه sw.js ليحفظ ملفات البرامج دون إنترنت: أبقِ الروابط نصوصاً صريحة.
 export const PROGRAMS = {
-  darb: { site: '/darb/site.js?v=5', admin: '/darb/admin.js?v=13' },
-  shahn: { site: '/shahn/site.js?v=5', admin: '/shahn/admin.js?v=13' },
-  amal: { site: '/amal/site.js?v=10', admin: '/amal/admin.js?v=14' },
-  souq: { site: '/souq/site.js?v=9', admin: '/souq/admin.js?v=15' },
+  darb: { site: '/darb/site.js?v=5', admin: '/darb/admin.js?v=14' },
+  shahn: { site: '/shahn/site.js?v=5', admin: '/shahn/admin.js?v=14' },
+  amal: { site: '/amal/site.js?v=10', admin: '/amal/admin.js?v=15' },
+  souq: { site: '/souq/site.js?v=9', admin: '/souq/admin.js?v=16' },
   match: { admin: '/match/admin.js?v=4', view: ['match', 'المطابقات', 'check'] },
   paste: { admin: '/paste/admin.js?v=1', view: ['paste', 'لصق جماعي', 'plus'] },
   fajr: { site: '/fajr/site.js?v=3', css: '/fajr/site.css?v=3', admin: '/fajr/admin.js?v=1', view: ['fajr', 'فرسان الفجر', 'moon'] },
