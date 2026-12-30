@@ -127,18 +127,29 @@ export function hit(m, query) {
 
 const title = (board, a) => (board === 'darb' || board === 'shahn' ? `من ${a.from} إلى ${a.to}` : a.title);
 const detail = (a) => [a.area, a.goods, a.price ? `${Number(a.price).toLocaleString('en-US')} ل.س` : '', a.note].filter(Boolean).join('، ');
+// ما يقال لكل طرف: من نحن، ولماذا وصلته الرسالة
+const WHY = {
+  souq: { want: 'وجدنا من يعرض ما تبحث عنه', offer: 'وجدنا من يبحث عما تعرضه' },
+  lost: { want: 'وجدنا إعلاناً عن شيء وُجد، وقد يكون هو ما فقدته', offer: 'وجدنا من يبحث عن شيء فقده، وقد يكون هو ما وجدته' },
+  darb: { want: 'وجدنا سيارة قد تناسب مشوارك', offer: 'وجدنا من يبحث عن مقعد على طريقك' },
+  shahn: { want: 'وجدنا سيارة قد تنقل بضاعتك', offer: 'وجدنا بضاعة تحتاج إلى نقل على طريقك' },
+  amal: { want: 'وجدنا من يبحث عن عمل وقد يناسب طلبك', offer: 'وجدنا صاحب عمل قد يناسبك طلبه' },
+};
+const intro = `السلام عليكم ورحمة الله،\nمعك إدارة «دليل حماة»، دليل أرقام وعناوين حماة، وفيه إعلانات البيع والشراء والعمل والمشاوير ونقل البضائع.`;
+const outro = (board) => `تنبيه: المطابقة مبنية على نص الإعلانين، فاسأل عن التفاصيل (الحالة والسعر والمكان والموعد) قبل الاتفاق. الدليل يعرّف الطرفين ببعضهما فقط ولا يضمن أياً منهما، فلا تدفع مبلغاً قبل أن ترى وتتأكد.\n\nإذا تم الأمر، أو أردت تعديل إعلانك أو حذفه، أو لا تريد هذه الرسائل، رد علينا هنا.\n\nالإعلانات كلها: ${SITE}${BOARDS[board].page}`;
+const mineOf = (board, me) => (title(board, me) === 'من حماة المدينة إلى حماة المدينة' ? (me.note || '').slice(0, 60) : title(board, me));
+const infoOf = (board, a) => [title(board, a), detail(a)].filter((x) => x && x !== 'من حماة المدينة إلى حماة المدينة').join('\n');
+
 /** رسالة لأحد الطرفين فيها إعلان الآخر ورقمه */
 export function message(m, side) {
-  const me = m[side]; const other = m[side === 'want' ? 'offer' : 'want'];
-  const mine = title(m.board, me) === 'من حماة المدينة إلى حماة المدينة' ? (me.note || '').slice(0, 60) : title(m.board, me);
-  const info = [title(m.board, other), detail(other)].filter((x) => x && x !== 'من حماة المدينة إلى حماة المدينة').join('\n');
-  return `السلام عليكم، معك إدارة دليل حماة.\nبخصوص إعلانك «${mine}»: يوجد إعلان قد يناسبك (${BOARDS[m.board][side === 'want' ? 'offer' : 'want']}):\n${info}\nللتواصل: ${other.phone}\n\n${SITE}${BOARDS[m.board].page}`;
+  const other = m[side === 'want' ? 'offer' : 'want'];
+  return `${intro}\n\nنكتب لك بخصوص إعلانك «${mineOf(m.board, m[side])}»: ${WHY[m.board][side]}.\n\n📌 الإعلان (${BOARDS[m.board][side === 'want' ? 'offer' : 'want']}):\n${infoOf(m.board, other)}\n📞 للتواصل معه مباشرة: ${other.phone}\n\n${outro(m.board)}`;
 }
 /** رسالة واحدة لصاحب طلب فيها كل ما يقابله */
 export function messageAll(list) {
   const { board, want } = list[0];
-  const lines = list.map((m) => `• ${title(board, m.offer)}: ${m.offer.phone}`).join('\n');
-  return `السلام عليكم، معك إدارة دليل حماة.\nبخصوص إعلانك «${title(board, want)}»: هذه إعلانات قد تناسبك:\n${lines}\n\n${SITE}${BOARDS[board].page}`;
+  const lines = list.map((m, i) => `📌 ${i + 1}) ${infoOf(board, m.offer) || title(board, m.offer)}\n📞 ${m.offer.phone}`).join('\n\n');
+  return `${intro}\n\nنكتب لك بخصوص إعلانك «${mineOf(board, want)}»: وجدنا أكثر من إعلان قد يناسبك، وتواصلك مع أصحابها مباشرة:\n\n${lines}\n\n${outro(board)}`;
 }
 
 export function mount(kit) {
