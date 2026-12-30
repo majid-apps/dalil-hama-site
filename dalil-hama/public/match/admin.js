@@ -14,7 +14,9 @@ export const BOARDS = {
 // كلمات لا تدل على شيء بعينه
 const STOP = new Set(('للبيع بيع شراء للشراء اشتري نشتري ايجار للايجار اجار للاجار استئجار مطلوب مفقود موجود ضايع ضاع وجدنا لقينا بدي محتاج بحاجه يبحث ابحث عن عمل شغل وظيفه عامل عمال موظف موظفين شاب شباب بنت بنات صبيه سيده '
   + 'مع من الي علي في او ثم كل غير جديد جديده مستعمل مستعمله نظيف نظيفه نضيف بحاله ممتازه ممتاز جيده جيد شبه اصلي سعر السعر للتواصل تواصل واتساب واتس خاص حماه المدينه سوريه سوريا يلزمنا يلزم لدينا يوجد متوفر قطع قطعه نوع صغير صغيره كبير كبيره محل').split(' ').map(normalize));
+// واو العطف تلتصق بالكلمة («وعجانة»): تُحسب الكلمة بها ودونها
 export const words = (...s) => new Set(normalize(s.filter(Boolean).join(' ')).split(' ')
+  .flatMap((w) => (w.length > 3 && w[0] === 'و' ? [w, w.slice(1)] : [w]))
   .map((w) => w.replace(/^(?:وال|بال|لل|ال)(?=..)/, '').replace(/(?:ات|ين|ون)(?=$)/, '').replace(/ه$/, ''))
   .filter((w) => w.length > 2 && !STOP.has(w) && !/^\d+$/.test(w)));
 const shared = (a, b) => [...a].filter((w) => b.has(w));
@@ -44,6 +46,9 @@ function route(w, o) {
 const ESTATE = [/شق[ةه]|طابق/, /محل|دكان/, /(?<![\u0621-\u064A])(?:بيت|دار|منزل|حوش|فيلا)(?![\u0621-\u064A])/, /[أا]رض|محضر|مزرع/, /مكتب/, /مستودع|قبو/, /غرف[ةه]/];
 // من طلب حياً بعينه لا يقابله إلا عرض يذكره
 const sameArea = (w, o) => w.area === 'حماة المدينة' || normalize(`${o.area} ${o.title} ${o.note || ''}`).includes(normalize(w.area));
+// «عدة مطعم» تقابل طلب العجانة والمخمر والفرن ولو لم تشترك معه بكلمة
+const KITCHEN = /عده (?:مطعم|مطاعم|فرن|افران|معجنات|حلويات)|عجان|مخمر|خفاق/;
+const kitchen = (a) => KITCHEN.test(normalize(`${a.title} ${a.note || ''}`));
 function goods(w, o) {
   const rent = (d) => d === 'rent' || d === 'loan';
   if (rent(w.deal) !== rent(o.deal)) return '';
@@ -56,7 +61,8 @@ function goods(w, o) {
   // العنوان وحده: الملاحظة تجرّ كلمات عارضة. والخردة لا تُعرض على من يطلب غرضاً يستعمله
   if (/خرد/.test(o.title) && !/خرد/.test(w.title)) return '';
   const hit = shared(words(w.title), words(o.title));
-  return hit.length ? `كلمة مشتركة: ${hit.join('، ')}` : '';
+  if (hit.length) return `كلمة مشتركة: ${hit.join('، ')}`;
+  return kitchen(w) && kitchen(o) ? 'معدات مطاعم وأفران' : '';
 }
 const thing = (w, o) => { const hit = shared(words(w.title, w.note), words(o.title, o.note)); return hit.length ? `كلمة مشتركة: ${hit.join('، ')}` : ''; };
 
