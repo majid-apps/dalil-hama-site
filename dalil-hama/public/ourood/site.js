@@ -16,7 +16,7 @@ export function mount(kit) {
   const pair = '.card:has(.ofr-line + div > .btn-primary)';
   document.head.insertAdjacentHTML('beforeend', `<style>.card:has(.ofr-line) div:has(> .goods-ask){display:none}
     ${pair}{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}${pair}>*{grid-column:1/-1}${pair}>.ofr-line,${pair}>.ofr-line+div{grid-column:auto}
-    ${pair}>div>.btn{font-size:13.5px;padding-inline:6px;min-width:0;gap:4px}
+    ${pair}>.ofr-line+div>.btn{font-size:13.5px;padding-inline:6px;min-width:0;gap:4px}
     .ofr-col{display:flex;flex-direction:column;align-items:stretch;gap:3px}.ofr-col>.near-top{height:28px;justify-content:center;font-size:13.5px}
     .ofr-col>.ofr-top{background:#b4232a;color:#fff;box-shadow:none;border:0}</style>`);
   const header = () => {
