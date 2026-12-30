@@ -17,7 +17,7 @@ export function mount(kit) {
   document.head.insertAdjacentHTML('beforeend', `<style>.card:has(.ofr-line) div:has(> .goods-ask){display:none}
     ${pair}{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}${pair}>*{grid-column:1/-1}${pair}>.ofr-line,${pair}>.ofr-line+div{grid-column:auto}
     ${pair}>.ofr-line+div>.btn{font-size:13.5px;padding-inline:6px;min-width:0;gap:4px}
-    .ofr-top{display:flex;flex-direction:column;align-items:center;justify-content:center;width:clamp(46px,calc(100vw - 317px),76px);height:44px;flex:none;border:0;border-radius:12px;background:#b4232a;color:#fff;font:700 13px/1.25 var(--font);padding:0}
+    .ofr-top{display:flex;flex-direction:column;align-items:center;justify-content:center;width:46px;height:44px;flex:none;border:0;border-radius:12px;background:#b4232a;color:#fff;font:700 13px/1.25 var(--font);padding:0}
     @media (max-width:400px){.topbar .wrap{gap:6px}.topnav .near-top{padding:0 8px;font-size:13px}.topnav .icon-btn{width:36px}}</style>`);
   const header = () => {
     const near = document.querySelector('.topnav .near-top'); if (!near) return;
