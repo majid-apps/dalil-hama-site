@@ -12,6 +12,7 @@
 | **فرسان الفجر وحور السحر** | مستودع `majid-apps/fajr-sahar` | قاعدته وخادمه (majid.cfd/fajr) | `public/fajr/`: `site.js` (زرّا بطاقة المسجد، وزر الحور وحده لبطاقة في `settings.fajr_girls`)، `site.css`، `admin.js` (شاشة «الحملة») | القسم 1-ب |
 | **وظائف وأعمال** | `public/amal/` | مخطط `amal` | زرا الرئيسية و`settings.prog_amal` (0093) | القسم 1-ب و`drop/amal.sql` |
 | **سوق حماة (معروض ومطلوب)** | `public/souq/` | مخطط `souq` | زرا الرئيسية و`settings.prog_souq` (0095) | القسم 1-ب و`drop/souq.sql` |
+| **عروض** (طلب مجيد 30/12) | `public/ourood/` | `settings.offers` العامة (بلا مخطط): عروض بتاريخ انتهاء | سطر `programs.js` | حذف المجلد وسطره ومن `SITE_FILES` ومفتاح `offers` |
 | **المطابقات** (طلب وعرض، للإدارة وحدها) | `public/match/` | لا شيء: قراءة من `*_admin('ads')`، وما بُلّغ محفوظ في جهاز الإدارة | سطر `programs.js` | حذف المجلد وسطره ومن `SITE_FILES` |
 | **المسبحة** | مستودع `aposamir/ibn-awf-Tasbih` | مخطط `tasbih` | `public/tasbih/`: `site.js` و`salawat.js` (زر المليارية واختيار المسجد)، `site.css`، `admin.js` (شاشة «المسبحة») | القسم 1-ب و`drop/tasbih.sql` |
 | **اطلب بضاعتك** | `public/asaar/` | مخطط `asaar` و`settings.prices` | `site.js` (أزرار البطاقة)، `admin.js` (طلبات النشر) | القسم 1-ب و`drop/asaar.sql` |
