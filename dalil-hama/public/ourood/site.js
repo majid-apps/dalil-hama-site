@@ -18,8 +18,8 @@ export function mount(kit) {
     ${pair}{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}${pair}>*{grid-column:1/-1}${pair}>.ofr-line,${pair}>.ofr-line+div{grid-column:auto}
     ${pair}>.ofr-line+div>.btn{font-size:13.5px;padding-inline:6px;min-width:0;gap:4px}
     .ofr-top{display:flex;flex-direction:column;align-items:center;justify-content:center;width:46px;height:44px;flex:none;border:0;border-radius:12px;background:#b4232a;color:#fff;font:700 13px/1.25 var(--font);padding:0}
-    @media (max-width:400px){.topbar .wrap{gap:6px}.topnav .near-top{padding:0 8px;font-size:13px}.topnav .icon-btn{width:36px}}
-    @media (max-width:520px){.topbar .brand{font-size:clamp(21px,calc(21px + (100vw - 360px) * .22),28px)}.topbar .brand small{font-size:clamp(12.5px,calc(12.5px + (100vw - 360px) * .08),15px)}}</style>`);
+    @media (max-width:520px){.topbar .wrap{gap:6px}.topnav .near-top{padding:0 8px;font-size:13px}.topnav .icon-btn{width:36px}}
+    @media (max-width:520px){.topbar .brand{white-space:nowrap;font-size:clamp(21px,calc(21px + (100vw - 360px) * .22),28px)}.topbar .brand small{font-size:clamp(12.5px,calc(12.5px + (100vw - 360px) * .08),15px)}}</style>`);
   const header = () => {
     const near = document.querySelector('.topnav .near-top'); if (!near) return;
     const on = live().length > 0; const b = document.querySelector('.ofr-top');
