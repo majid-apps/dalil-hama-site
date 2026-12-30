@@ -36,9 +36,15 @@ export function mount(kit) {
   async function panel(el) {
     const q = location.hash.split('?')[1] || '';   // من «مهام اليوم»: amal
     if (q && !q.startsWith('amal')) return;
+    const here = () => el.isConnected && location.hash.startsWith('#progs') && (location.hash.split('?')[1] || '') === q;   // انتقل إلى بوابة أخرى قبل وصول الرد
     let ads; let banned;
-    try { [{ ads }, { banned }] = await Promise.all([call('ads'), call('list')]); } catch (e) { toast(errMsg(e), true); return; }
-    if (!el.isConnected || !location.hash.startsWith('#progs')) return;
+    try { [{ ads }, { banned }] = await Promise.all([call('ads'), call('list')]); } catch (e) {
+      if (!here()) return;
+      if (!q) { toast(errMsg(e), true); return; }
+      el.innerHTML = `<div class="empty"><h3>تعذّر التحميل</h3><p>${esc(errMsg(e))}</p><button class="btn btn-soft" type="button">إعادة المحاولة</button></div>`;
+      el.querySelector('button').onclick = () => panel(el); return;
+    }
+    if (!here()) return;
     el.querySelector('#amal-ads')?.remove();
     const box = document.createElement('details');
     box.id = 'amal-ads'; box.className = 'panel';

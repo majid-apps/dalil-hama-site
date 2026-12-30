@@ -1,6 +1,6 @@
 // دليل حماة — لوحة الإدارة
 import {
-  request, ApiError, esc, fmtNum, store, debounce, normalizePhone, toLatinDigits, formatPhone, isMobile, waHref, telHref, timeAgo, normalize, safeUrl, distance,
+  request, ApiError, esc, fmtNum, store, debounce, normalizePhone, toLatinDigits, formatPhone, isMobile, intlNumber, waHref, telHref, timeAgo, normalize, safeUrl, distance,
 } from './core.js';
 import { SearchIndex } from './search.js';
 import { PROGRAMS, loadPrograms, PROG_GROUPS } from './programs.js';
@@ -14,7 +14,9 @@ const PAGE = 60;
 const PEND_PAGE = 40;
 
 /** خانة الموقع تحمل رابطين على الأكثر تفصلهما مسافة */
-const siteUrls = (v) => String(v || '').split(/\s+/).map(safeUrl).filter(Boolean);
+const siteUrls = (v) => String(v || '').split(/\s+/).map(webUrl).filter(Boolean);
+/** رابط له اسم موقع بنقطة: «bad» و«كلام» كانت تُحفظ «https://bad/» */
+function webUrl(v) { const u = safeUrl(v); return u && new URL(u).hostname.includes('.') ? u : ''; }
 
 /** رقم قصير (رباعي) قبله مجيد: سطر يبدأ بـ«✅ رقم رباعي» في admin_note يُخرج البطاقة من «أرقام غير اعتيادية» ومن تنبيه الحفظ */
 const ODD_OK = '✅ رقم رباعي';
@@ -148,8 +150,9 @@ function toast(msg, bad = false) {
 
 function errMsg(e) {
   const m = (e && e.message) || '';
-  if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) return 'النت بطيء ولم يصل الرد. أعد الضغط على «حفظ».';
+  if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) return 'النت بطيء ولم يصل الرد. أعد المحاولة.';
   if (/duplicate key/.test(m)) return 'القيمة موجودة مسبقاً';
+  if (/violates check constraint|value too long/.test(m)) return 'قيمة غير مقبولة: قصيرة جداً أو أطول من المسموح';
   if (/violates foreign key/.test(m)) return 'لا يمكن الحذف لارتباطه ببيانات أخرى';
   if (/forbidden|permission denied|42501/.test(m)) return 'لا تملك صلاحية هذا الإجراء';
   if (/Failed to fetch|NetworkError|Load failed/.test(m)) return 'تعذّر الاتصال بالخادم';
@@ -325,6 +328,18 @@ function upsertMany(rows) {
   cache.later();
 }
 function upsertLocal(row) { upsertMany([row]); }
+/** يعدّل بطاقة ويحدّث نسختها هنا. الخادم يعيد لا شيء إن حُذفت من جهاز آخر، فلا يُقال «تم» */
+async function patchCard(id, body, opts = {}) {
+  const [row] = await rest(`listings?id=eq.${id}`, { method: 'PATCH', body, headers: rep, ...opts });
+  if (!row) { removeMany([id]); throw new Error('البطاقة لم تعد موجودة (حُذفت من جهاز آخر)'); }
+  upsertLocal(row);
+  return row;
+}
+/** أحدث نسخة من القاعدة قبل دمج أو ضمّ: ما عُدّل من جهاز آخر أو من صاحبه لا يُكتب فوقه */
+async function freshRows(...ids) {
+  upsertMany(await rest(`listings?select=*&id=in.(${ids.join(',')})`).then((rows) => { const gone = ids.filter((id) => !rows.some((x) => x.id === id)); if (gone.length) { removeMany(gone); throw new Error('البطاقة لم تعد موجودة (حُذفت من جهاز آخر)'); } return rows; }));
+  return ids.map((id) => A.byId.get(id));
+}
 function removeMany(ids) {
   const gone = new Set(ids);
   A.listings = A.listings.filter((r) => !gone.has(r.id));
@@ -660,7 +675,7 @@ function route() {
   if (dl) v = dl.v === 'rm' || dl.v === 'sig' ? 'cands' : 'listings';
   if (dl && (dl.v === 'rm' || dl.v === 'sig')) A.inboxTab = 'rep';
   if (ALIAS[v]) { if (ALIAS[v][1]) A.inboxTab = ALIAS[v][1]; v = ALIAS[v][0]; }
-  if (v === 'diag') { P.hook('shown', v); $('#back').hidden = false; $('#subs').hidden = true; $('#fab').hidden = true; return viewDiag($('#content')); }
+  if (v === 'diag') { P.hook('shown', v); $('#back').hidden = false; $('#subs').hidden = true; $('#fab').hidden = true; delete $('#content').dataset.at; return viewDiag($('#content')); }
   const def = VIEWS.find((x) => x[0] === v) || VIEWS[0];
   $$('#nav a').forEach((a) => (a.dataset.view === def[0] ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   const place = placeOf(def[0]); const { tab } = place;
@@ -675,7 +690,8 @@ function route() {
   window.scrollTo(0, 0);
   typed = false;
   Object.assign($('#content'), { onclick: null, onchange: null, oninput: null }); // مستمعات الشاشة السابقة لا تبقى تعمل في التالية
-  fn($('#content'));
+  const c = $('#content'); const same = c.dataset.at === location.hash; c.dataset.at = location.hash;   // same: تحديث الشاشة نفسها، فيبقى ما فيها حتى يصل الجديد
+  fn(c, same);
   if (dl) {
     // نُرجع العنوان إلى القائمة حتى لا يُعاد فتح النافذة عند التحديث أو الرجوع
     history.replaceState(null, '', dl.v === 'rm' || dl.v === 'sig' ? '#cands' : '#listings');
@@ -875,10 +891,16 @@ async function loadProgs() {
   A.progs = await Promise.all(progList().map((p) => progCall(p, 'list').then((r) => ({ ...p, r: { ...r, asks: lastAsk(r.asks) } })).catch((e) => ({ ...p, err: errMsg(e) }))));
   A.progAsks = A.progs.reduce((n, p) => n + (p.r ? p.r.asks.length : 0), 0);
 }
-async function viewProgs(el) {
-  el.innerHTML = '<p class="muted">جارٍ التحميل…</p>';
+/** الشاشة نفسها تُحدَّث: يبقى ما فيها ظاهراً وتُعطَّل أزراره حتى يصل الجديد، فلا تومض ولا يضيع موضع التمرير */
+const waiting = (el, same) => { if (same) el.querySelectorAll('button').forEach((b) => { b.disabled = true; }); else el.innerHTML = '<p class="muted">جارٍ التحميل…</p>'; };
+async function viewProgs(el, same) {
+  const at = location.hash;
+  waiting(el, same);
+  // تفريع بوابة (progs?souq): إعلاناتها وحدها، بلا انتظار بقية البرامج
+  const solo = P.ids.find((id) => P.mods[id] && P.mods[id].sub && P.mods[id].sub()[0] === at.slice(1).split('=')[0]);
+  if (solo) { P.mods[solo].progs(el); return; }
   await loadProgs();
-  if (!location.hash.startsWith('#progs')) return;
+  if (location.hash !== at) return;
   const askHtml = (p, g) => {
     const same = (g.card_phones || []).includes(g.phone); const wa = (g.card_phones || []).find(isMobile);
     return `<div data-g="${g.id}" data-card="${g.card}" style="border-top:1px solid var(--line);padding-top:12px;margin-top:12px"><h3 style="margin:0 0 6px">${esc(g.card_name)}</h3>
@@ -915,7 +937,7 @@ async function viewProgs(el) {
       if (r.ok) await progKeys(p.id);
       toast(r.ok ? (pw ? (yes ? 'عاد البرنامج إلى العمل' : 'توقف البرنامج') : yes ? 'نُشر. يظهر الزر على البطاقة خلال دقائق' : 'رُفض الطلب') : r.error === 'taken' ? 'البرنامج مفعّل لهذه البطاقة من جهاز آخر' : 'تغيّر هذا الطلب. راجعه من جديد', !r.ok);
     } catch (er) { toast(errMsg(er), true); }
-    viewProgs(el);
+    if (location.hash === at) reroute();
   };
   P.hook('progs', el);   // برنامج من programs.js له مفتاحه: يضيف بطاقته بنفسه
 }
@@ -1105,6 +1127,7 @@ function viewDash(el) {
   const t = { ...hubCounts(), sender: senderReports().length, edit: A.listings.filter(isEdit).length,
     stale: A.listings.filter((r) => isCand(r) && isSent(r) && (sentDays(r) ?? 0) >= STALE_DAYS).length };
   const progTasks = P.hook('task').flat();
+  const statsOpen = !!($('#dash-stats', el) || {}).open;   // التحديث الدوري لا يطوي ما فتحته
   // rank: ترتيب المهمة بين ما ينتظرك؛ 0 عدّاد للعلم (لا يُلوَّن ويبقى آخراً)
   const task = (href, n, label, hint, ic, rank) => `<a class="task${rank && n ? ' on' : ''}" data-rank="${rank}" href="${href}">${I(ic)}<b>${fmtNum(n)}</b><span>${label}<small>${hint}</small></span></a>`;
   el.innerHTML = `
@@ -1128,9 +1151,9 @@ function viewDash(el) {
     </div>
     <div class="more-links">
       <a href="#quality">${I('check')}جودة البيانات</a><a href="#cats">${I('grid')}التصنيفات</a><a href="#areas">${I('pin')}الأحياء</a>
-      <a href="#cands">${I('inbox')}الأرقام الواردة</a><a href="#progs">${I('grid')}البرامج</a>${[...pv('fajr'), ...pv('tasbih')].map(([k, l, ic]) => `<a href="#${k}">${I(ic)}${l}</a>`).join('')}<a href="#settings">${I('settings')}الإعدادات</a><a href="#io">${I('download')}استيراد وتصدير</a><a href="#excl">${I('x')}الأرقام المستبعدة</a><a href="#log">${I('history')}سجل التعديلات</a>${pv('tasbih').map(([k, l, ic]) => `<a href="#${k}">${I(ic)}${l}</a>`).join('')}<a href="#settings">${I('settings')}الإعدادات</a>
+      <a href="#cands">${I('inbox')}الأرقام الواردة</a><a href="#progs">${I('grid')}البرامج</a>${[...pv('fajr'), ...pv('tasbih')].map(([k, l, ic]) => `<a href="#${k}">${I(ic)}${l}</a>`).join('')}<a href="#settings">${I('settings')}الإعدادات</a><a href="#io">${I('download')}استيراد وتصدير</a><a href="#excl">${I('x')}الأرقام المستبعدة</a><a href="#log">${I('history')}سجل التعديلات</a>
     </div>
-    <details class="panel" style="margin-top:12px"><summary><b>📊 الإحصاءات</b></summary>
+    <details class="panel" id="dash-stats" style="margin-top:12px"${statsOpen ? ' open' : ''}><summary><b>📊 الإحصاءات</b></summary>
     <div class="kpis" style="margin-top:12px">
       <a class="kpi ${s.pending ? 'warn' : ''}" href="#pending"><small>طلبات بانتظار المراجعة</small><b>${fmtNum(s.pending)}</b></a>
       <a class="kpi ${s.reports_open ? 'warn' : ''}" href="#reports"><small>بلاغات مفتوحة</small><b>${fmtNum(s.reports_open)}</b></a>
@@ -1182,10 +1205,19 @@ function inboxBadge() {
   const n = inboxTotal(); subBadges();
   $$('[data-count="wared"]').forEach((el) => { el.hidden = !n; el.textContent = fmtNum(n); });
 }
-async function viewInbox(el) {
-  el.innerHTML = '<p class="muted">جارٍ التحميل…</p>';
-  const [{ items, failed }] = await Promise.all([loadInbox(), loadProgs().catch(() => {})]);
-  if (!el.isConnected || !onView('wared')) return;
+/** بطاقة بلا تصنيف لا تظهر في أي قسم: تُفتح ليُختار تصنيفها، وحالتها «منشور» جاهزة للحفظ */
+function needsCat(r) {
+  if (r.category_id) return false;
+  editListing(r.id, { status: 'approved' });
+  toast('اختر تصنيف البطاقة ثم احفظ لتُنشر', true);
+  return true;
+}
+async function viewInbox(el, same) {
+  waiting(el, same);
+  const turn = viewInbox.turn = (viewInbox.turn || 0) + 1;
+  const progs = loadProgs().catch(() => {});   // طلبات البرامج يُكتب رابطها حين تصل، ولا ينتظرها الوارد
+  const { items, failed } = await loadInbox();
+  if (turn !== viewInbox.turn || !el.isConnected || !onView('wared')) return;
   inboxBadge();
   const reports = A.reports.filter((r) => r.status === 'open').length;
   const cards = inboxCards();
@@ -1194,18 +1226,21 @@ async function viewInbox(el) {
   const acts = (x) => `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${x}</div>`;
   const tel = (p) => (p ? `<bdi dir="ltr">${esc(formatPhone(p))}</bdi>` : '');
   const wa = (p) => (p && isMobile(p) ? `<a class="btn btn-soft" target="_blank" rel="noopener" href="${esc(waHref(p))}">${I('wa', 'sm')}واتساب</a>` : '');
-  const links = [A.progAsks ? `<a class="btn btn-primary btn-block" href="#progs?asks">طلبات تفعيل البرامج (${fmtNum(A.progAsks)})</a>` : '',
+  const links = () => [A.progAsks ? `<a class="btn btn-primary btn-block" href="#progs?asks">طلبات تفعيل البرامج (${fmtNum(A.progAsks)})</a>` : '',
     reports ? `<a class="btn btn-primary btn-block" href="#cands?tab=rep">${I('flag', 'sm')}بلاغات مفتوحة (${fmtNum(reports)})</a>` : ''].filter(Boolean).join('');
   const itemBox = (x, i) => box(`<p style="margin:0"><span class="pill">${esc(x.tag)}</span> <b>${esc(x.title)}</b></p>`,
     `<p style="margin:4px 0 0">${x.text ? `${esc(x.text)}<br>` : ''}${tel(x.phone)}</p>${acts(x.acts.map(([k, l, main]) => `<button type="button" class="btn ${main ? 'btn-primary' : 'btn-soft'}" data-in="${i}" data-k="${k}">${esc(l)}</button>`).join('') + wa(x.phone))}`);
   const cardBox = (r) => box(`<p style="margin:0"><span class="pill">${r.source === 'public' ? 'طلب إضافة' : 'بطاقة مرشحة'}</span> <b>${esc(r.name)}</b></p>`,
     `<p style="margin:4px 0 0">${[catName(r.category_id), r.area, r.address].filter(Boolean).map(esc).join('، ')}${(r.phones || []).length ? `<br>${r.phones.map(tel).join(' · ')}` : ''}</p>${acts(`<button type="button" class="btn btn-primary" data-pub="${r.id}">نشر</button><button type="button" class="btn btn-soft" data-edit="${r.id}">${I('edit', 'sm')}تعديل</button><button type="button" class="btn btn-soft" data-no="${r.id}">استبعاد</button>${wa((r.phones || []).find(isMobile))}`)}`);
   el.innerHTML = `${failed ? '<div class="warnbox" style="margin-bottom:10px">تعذّر تحميل بعض البوابات. حدّث الصفحة.</div>' : ''}
-    ${links ? `<div style="display:grid;gap:8px;margin-bottom:10px">${links}</div>` : ''}
+    <div id="in-links" style="display:grid;gap:8px;margin-bottom:10px"></div>
     ${items.map(itemBox).join('')}
     ${cards.slice(0, 30).map(cardBox).join('')}
     ${cards.length > 30 ? '<a class="btn btn-soft btn-block" href="#cands">كل المرشحين</a>' : ''}
-    ${!items.length && !cards.length && !links && !failed ? '<div class="empty"><h3>لا شيء ينتظرك 🎉</h3></div>' : ''}`;
+    <div class="empty" id="in-none" hidden><h3>لا شيء ينتظرك 🎉</h3></div>`;
+  const drawLinks = () => { const l = $('#in-links', el); if (!l || turn !== viewInbox.turn) return; const h = links(); l.innerHTML = h; l.hidden = !h; $('#in-none', el).hidden = !!(items.length || cards.length || h || failed); };
+  drawLinks();
+  progs.then(() => { if (onView('wared')) { drawLinks(); subBadges(); } });
   const again = () => { renderNavCounts(); if (onView('wared')) reroute(); };
   el.onclick = async (e) => {
     const b = e.target.closest('[data-in], [data-pub], [data-no]');
@@ -1220,9 +1255,10 @@ async function viewInbox(el) {
       const r = A.byId.get(Number(d.pub || d.no));
       if (!r) return;
       if (d.no && (r.phones || []).length) { b.disabled = false; excludeListing(r, again); return; }
-      const [row] = await rest(`listings?id=eq.${r.id}`, { method: 'PATCH', body: { status: d.pub ? 'approved' : 'rejected' }, headers: rep });
-      upsertLocal(row); toast(d.pub ? 'تم النشر ✓' : 'تم الاستبعاد'); refreshStats(); again();
-    } catch (er) { toast(errMsg(er), true); b.disabled = false; }
+      if (d.pub && needsCat(r)) { b.disabled = false; return; }
+      await patchCard(r.id, { status: d.pub ? 'approved' : 'rejected' });
+      toast(d.pub ? 'تم النشر ✓' : 'تم الاستبعاد'); refreshStats(); again();
+    } catch (er) { toast(errMsg(er), true); b.disabled = false; if (d.in === undefined && !A.byId.has(Number(d.pub || d.no))) again(); }
   };
 }
 
@@ -1300,6 +1336,9 @@ async function addPublish(x) {
   }
   return !addLeft(x).length;
 }
+/** إعلان لبوابة بلا رقم جوال صالح */
+const badPhone = (x) => addLeft(x).some((k) => k !== 'card') && !isMobile(normalizePhone(toLatinDigits(x.phone)));
+let addBusy = false;   // نشر جارٍ: يبقى معروفاً إن خرجتَ من الشاشة وعدت، فلا يُنشر الإعلان مرتين
 function viewAdd(el) {
   const S = A.add; const dests = addDests();
   const short = Object.fromEntries([...dests.map((d) => [d.key, d.short || d.label]), ['card', '📒 بطاقة في الدليل']]);
@@ -1313,11 +1352,11 @@ function viewAdd(el) {
       <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="add-live"${S.live ? ' checked' : ''}> انشر البطاقات المكتملة فوراً</label></div>
     <div id="add-list" style="display:grid;gap:10px"></div>
     <div id="add-all" style="position:sticky;bottom:76px;margin-top:10px;display:flex;gap:8px"></div>`;
-  const txt = $('#add-txt', el); const list = $('#add-list', el); const st = $('#add-st', el);
+  const txt = $('#add-txt', el); const list = $('#add-list', el);
   txt.value = S.text;
   const item = (x, i) => {
     const left = addLeft(x); const ok = !left.length && Object.keys(x.done).length;
-    const bad = left.some((k) => k !== 'card') && !/^09\d{8}$/.test(x.phone);
+    const bad = badPhone(x);
     const field = (f, t, v, more = '') => `<input class="input" data-f="${f}" placeholder="${t}" value="${esc(v)}" ${more}>`;
     const old = x.old && A.byId.get(x.old);
     return `<div class="panel" data-x="${i}" style="margin:0${ok ? ';opacity:.75' : ''}"><p style="margin:0 0 8px"><b>${i + 1}. ${esc(x.title || 'بلا عنوان')}</b>${old ? `<br><span class="muted">له بطاقة:</span> <a href="#" data-edit="${old.id}">${esc(old.name)}</a>` : ''}</p>
@@ -1332,21 +1371,24 @@ function viewAdd(el) {
         ${x.to.includes('card') ? `<select class="input" data-f="cat" style="grid-column:1/-1"><option value="">— اختر تصنيف البطاقة —</option>${A.cats.map((c) => `<option value="${c.id}"${String(c.id) === String(x.cat) ? ' selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</select>` : ''}</div>
       <details style="margin-top:8px"${bad ? ' open' : ''}><summary>نص الإعلان</summary><textarea class="input" data-f="text" rows="5" style="margin-top:6px">${esc(x.text)}</textarea>
         <button class="btn btn-soft" type="button" data-do="cut" style="margin-top:6px">✂️ اقسمه عند المؤشر</button>${i ? ' <button class="btn btn-soft" type="button" data-do="join" style="margin-top:6px">ادمجه مع السابق</button>' : ''}</details>
-      ${bad ? '<p style="color:var(--danger);margin:8px 0 0">بلا رقم جوال: اكتبه أو احذف الإعلان.</p>' : ''}`}
+      <p data-nophone style="color:var(--danger);margin:8px 0 0"${bad ? '' : ' hidden'}>بلا رقم جوال: اكتبه أو احذف الإعلان.</p>`}
       ${Object.entries(x.done).map(([k, t]) => `<p style="margin:8px 0 0">✅ ${esc(short[k] || k)}: ${esc(t)}</p>`).join('')}${x.err ? `<p style="color:var(--danger);margin:8px 0 0">${esc(x.err)}</p>` : ''}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${ok ? '' : `<button class="btn btn-primary" type="button" data-do="pub"${left.length ? '' : ' disabled'}>انشر</button>
         ${x.to.some((k) => (dests.find((d) => d.key === k) || {}).pics) ? `<label class="btn btn-soft">📷 ${x.files && x.files.length ? `صور: ${x.files.length}` : 'صور'}<input type="file" accept="image/*" multiple hidden data-pics></label>` : ''}`}
         <button class="btn btn-soft" type="button" data-do="del">${ok ? 'إخفاء' : 'حذف'}</button></div></div>`;
   };
+  const say = (t) => { const n = $('#add-st'); if (n) n.textContent = t; };   // الشاشة الحالية، ولو خرجتَ وعدت أثناء العمل
   const draw = () => {
     addSave();
+    if (!list.isConnected) { if (onView('add')) reroute(); return; }
     list.innerHTML = S.items.map(item).join('') + `<datalist id="add-areas">${A.areas.map((a) => `<option value="${esc(a.name)}">`).join('')}</datalist>`;
     const n = S.items.filter((x) => addLeft(x).length).length; const done = S.items.filter((x) => !addLeft(x).length && Object.keys(x.done).length).length;
     $('#add-all', el).innerHTML = (n > 1 ? `<button class="btn btn-gold" type="button" data-all style="flex:1">انشر الكل (${fmtNum(n)})</button>` : '') + (done > 1 ? '<button class="btn btn-soft" type="button" data-hide>أخفِ المنشور</button>' : '');
+    if (addBusy) $$('#add-list button, #add-all button', el).forEach((b) => { b.disabled = true; });
   };
   const split = async () => {
     S.text = txt.value; const raw = S.text.trim(); if (!raw) { toast('الصق نص الإعلان أولاً', true); return; }
-    const go = $('#add-go', el); go.disabled = true; st.textContent = 'جارٍ التوزيع…';
+    const go = $('#add-go', el); go.disabled = true; say('جارٍ التوزيع…');
     try {
       const [R] = await Promise.all([routeLib(), addLoadAds()]);
       const got = []; let twice = 0;
@@ -1355,9 +1397,10 @@ function viewAdd(el) {
         if (x.phone && [...got, ...S.items].some((y) => y.phone === x.phone && y.title === x.title)) twice += 1; else got.push(x);
       }
       S.items = [...got, ...S.items]; S.text = ''; if (txt.isConnected) txt.value = '';
-      st.textContent = got.length ? `${fmtNum(got.length)} إعلان. راجع الأزرار الخضراء ثم انشر.${twice ? ` وتُرك ${fmtNum(twice)} مكرر.` : ''}` : 'لم أجد إعلاناً في النص.';
-    } catch (e) { st.textContent = ''; toast(errMsg(e), true); }
-    go.disabled = false; draw();
+      const msg = got.length ? `${fmtNum(got.length)} إعلان. راجع الأزرار الخضراء ثم انشر.${twice ? ` وتُرك ${fmtNum(twice)} مكرر.` : ''}` : 'لم أجد إعلاناً في النص.';
+      draw(); say(msg);
+    } catch (e) { say(''); toast(errMsg(e), true); }
+    go.disabled = false;
   };
   $('#add-go', el).onclick = split;
   $('#add-live', el).onchange = (e) => { S.live = e.target.checked; addSave(); };
@@ -1366,31 +1409,33 @@ function viewAdd(el) {
     try {
       const { readImage } = await import('./ocr.js?v=13'); await addLoadAds();
       for (const [i, f] of files.entries()) {
-        const { text } = await readImage(f, (s) => { st.textContent = `صورة ${i + 1} من ${files.length}: ${s}`; });
+        const { text } = await readImage(f, (s) => say(`صورة ${i + 1} من ${files.length}: ${s}`));
         S.items.unshift(await addItem((text || '').trim() || 'صورة بلا نص مقروء', [f])); draw();
       }
-      st.textContent = 'راجع ما قُرئ من الصور، ولا سيما الرقم.';
-      if (!st.isConnected && onView('add')) reroute();   // انتقل وعاد أثناء القراءة: تُرسم النتيجة على الشاشة الحالية
-    } catch (er) { st.textContent = ''; toast(errMsg(er), true); }
+      say('راجع ما قُرئ من الصور، ولا سيما الرقم.');
+    } catch (er) { say(''); toast(errMsg(er), true); }
   };
   el.oninput = (e) => {
     if (e.target === txt) { S.text = txt.value; addSave(); return; }
     const f = e.target.dataset.f; const p = e.target.closest('[data-x]'); if (!f || !p) return;
-    S.items[+p.dataset.x][f] = e.target.value; addSave();
+    const x = S.items[+p.dataset.x]; x[f] = e.target.value; addSave();
+    // تنبيه الرقم يتغيّر في مكانه: إعادة رسم القائمة عند الخروج من الخانة كانت تبتلع أول ضغطة على «انشر»
+    if (f === 'phone') { const bad = badPhone(x); e.target.style.borderColor = bad ? 'var(--danger)' : ''; $('[data-nophone]', p).hidden = !bad; }
   };
   el.onchange = (e) => {
     const p = e.target.closest('[data-x]'); if (!p) return; const x = S.items[+p.dataset.x];
-    if ('pics' in e.target.dataset) { x.files = [...e.target.files]; draw(); } else if (e.target.dataset.f === 'phone') draw();
+    if ('pics' in e.target.dataset) { x.files = [...e.target.files]; draw(); }
   };
-  let busy = false;
   const publish = async (xs) => {
-    if (busy) return; busy = true; let ok = 0;
-    list.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-    for (const [i, x] of xs.entries()) { st.textContent = `نشر ${i + 1} من ${xs.length}…`; if (await addPublish(x)) ok += 1; }
-    busy = false; st.textContent = ok === xs.length ? `نُشر ${fmtNum(ok)} ✓` : `نُشر ${fmtNum(ok)} من ${fmtNum(xs.length)}. الباقي عليه ملاحظة حمراء.`;
-    toast(st.textContent, ok < xs.length); refreshStats(); renderNavCounts(); draw();
+    if (addBusy) return; addBusy = true; let ok = 0;
+    $$('#add-list button, #add-all button', el).forEach((b) => { b.disabled = true; });
+    try {
+      for (const [i, x] of xs.entries()) { say(`نشر ${i + 1} من ${xs.length}…`); if (await addPublish(x).catch((e) => { x.err = errMsg(e); return false; })) ok += 1; }
+    } finally { addBusy = false; }
+    const msg = ok === xs.length ? `نُشر ${fmtNum(ok)} ✓` : `نُشر ${fmtNum(ok)} من ${fmtNum(xs.length)}. الباقي عليه ملاحظة حمراء.`;
+    toast(msg, ok < xs.length); refreshStats(); renderNavCounts(); draw(); say(msg);
   };
-  el.onclick = async (e) => {
+  const act = async (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if ('all' in b.dataset) { publish(S.items.filter((x) => addLeft(x).length)); return; }
     if ('hide' in b.dataset) { S.items = S.items.filter((x) => addLeft(x).length || !Object.keys(x.done).length); draw(); return; }
@@ -1406,6 +1451,7 @@ function viewAdd(el) {
       S.items.splice(i, 1, await addItem(t.value.slice(0, at).trim(), x.files), await addItem(t.value.slice(at).trim())); draw();
     }
   };
+  el.onclick = (e) => { act(e).catch((er) => toast(errMsg(er), true)); };
   draw();
   if (S.go) { delete S.go; split(); }
 }
@@ -1474,22 +1520,21 @@ const mergeNote = (keep, drops) => [keep.admin_note, ...drops.map((d) => `🔗 $
 
 /** ضمّ أرقام مرشح إلى بطاقة منشورة (يكمل الناقص فيها) ثم إخفاء المرشح. بلا targetId: نافذة بحث لاختيار البطاقة */
 function attachCand(candId, targetId, done) {
-  const c = A.byId.get(candId);
+  let c = A.byId.get(candId);
   if (!c) return;
   const run = async (tid) => {
-    const t = A.byId.get(tid);
+    let t = A.byId.get(tid);
     if (!t) return;
     const add = (c.phones || []).filter((p) => !(t.phones || []).includes(p));
     if (!(await confirmBox(`ضمّ ${add.length ? `الرقم <b dir="ltr">${esc(add.join(' / '))}</b>` : 'معلومات'} «${esc(c.name)}» إلى البطاقة المنشورة «${esc(t.name)}»؟ سيظهر للزوار، ويُخفى المرشح.`, { ok: 'ضمّ' }))) return;
     try {
-      const [row] = await rest(`listings?id=eq.${t.id}`, { method: 'PATCH', headers: rep, body: {
+      [t, c] = await freshRows(t.id, c.id);
+      await patchCard(t.id, {
         phones: [...new Set([...(t.phones || []), ...(c.phones || [])])],
         area: t.area || c.area, address: t.address || c.address, website: t.website || c.website,
         whatsapp: t.whatsapp || c.whatsapp || null, ...mergeLoc(t, c), admin_note: mergeNote(t, [c]),
-      } });
-      upsertLocal(row);
-      const [hid] = await rest(`listings?id=eq.${c.id}`, { method: 'PATCH', body: dropPatch(c, t.id), headers: rep });
-      upsertLocal(hid);
+      });
+      await patchCard(c.id, dropPatch(c, t.id));
       closeSheet();
       toast('تم الضمّ ✓');
       refreshStats();
@@ -1660,17 +1705,18 @@ async function attachMany(cands) {
   }
   const merged = [];
   const failed = [];
-  for (const [tid, list] of plan) {
-    const t = A.byId.get(tid);
-    const pick = (k) => t[k] ?? list.map((c) => c[k]).find((v) => v != null && v !== '');
+  for (const [tid, cs] of plan) {
+    let list = cs;
     try {
-      const [row] = await rest(`listings?id=eq.${tid}`, { method: 'PATCH', headers: rep, body: {
+      const [t, ...now] = await freshRows(tid, ...cs.map((c) => c.id));
+      list = now;
+      const pick = (k) => t[k] ?? list.map((c) => c[k]).find((v) => v != null && v !== '');
+      await patchCard(tid, {
         phones: [...new Set([...(t.phones || []), ...list.flatMap((c) => c.phones || [])])],
         area: t.area || pick('area'), address: t.address || pick('address'), website: t.website || pick('website'),
         whatsapp: t.whatsapp || pick('whatsapp') || null, ...locOf(list.reduce((k, c) => ({ ...k, ...mergeLoc(k, c) }), t)), admin_note: mergeNote(t, list),
-      } });
-      upsertLocal(row);
-      for (const c of list) { const [hid] = await rest(`listings?id=eq.${c.id}`, { method: 'PATCH', body: dropPatch(c, tid), headers: rep }); upsertLocal(hid); }
+      });
+      for (const c of list) await patchCard(c.id, dropPatch(c, tid));
       merged.push(...list);
     } catch { failed.push(...list); }
   }
@@ -1721,17 +1767,20 @@ function drawCandBulk(box, { curRows, redraw, el }) {
       };
       return;
     }
-    const rows = sel();
+    let rows = sel();
     if (!rows.length) return;
     if (act === 'msg') { messageQueue(rows, redraw); return; }
     try {
       if (act === 'ok') {
+        const bare = rows.filter((r) => !r.category_id).length;   // بلا تصنيف: لا تظهر في أي قسم، فتبقى ليُختار تصنيفها
+        rows = rows.filter((r) => r.category_id);
+        if (!rows.length) { toast('المحدّدون بلا تصنيف: افتح كل بطاقة واختر تصنيفها أولاً', true); return; }
         const noSent = rows.filter((r) => !isSent(r)).length;
-        if (!(await confirmBox(`نشر ${fmtNum(rows.length)} مرشحاً في الدليل؟${noSent ? ` <br><b>تنبيه:</b> ${fmtNum(noSent)} منهم لم تُرسَل لهم رسالة موافقة.` : ''}`, { ok: 'انشر الكل' }))) return;
+        if (!(await confirmBox(`نشر ${fmtNum(rows.length)} مرشحاً في الدليل؟${bare ? ` <br><b>يُترك ${fmtNum(bare)}</b> بلا تصنيف: اختر تصنيفه أولاً.` : ''}${noSent ? ` <br><b>تنبيه:</b> ${fmtNum(noSent)} منهم لم تُرسَل لهم رسالة موافقة.` : ''}`, { ok: 'انشر الكل' }))) return;
         b.disabled = true;
         const t0 = performance.now();
         const n = await approveMany(rows.map((r) => r.id));
-        A.candSel.clear();
+        rows.forEach((r) => A.candSel.delete(r.id));
         toast(`تم نشر ${fmtNum(n)} ✓ (${((performance.now() - t0) / 1000).toFixed(1)} ث)`);
       } else if (act === 'later') {
         if (!(await confirmBox(`نقل ${fmtNum(rows.length)} مرشحاً إلى «قائمة البحث» (يُخفون إلى أن تجد بياناتهم، ويمكن إعادتهم)؟`, { ok: 'انقل' }))) return;
@@ -2149,7 +2198,7 @@ function viewPending(el) {
     toast(msg);
     again();
     rest(`listings?id=eq.${r.id}`, { method: 'PATCH', body, headers: rep })
-      .then(([row]) => { upsertLocal(row); if (body.status) refreshStats(); })
+      .then(([row]) => { if (!row) { removeMany([r.id]); toast('البطاقة لم تعد موجودة (حُذفت من جهاز آخر)', true); again(); return; } upsertLocal(row); if (body.status) refreshStats(); })
       .catch((err) => { upsertLocal(r); toast(`لم يُحفظ: ${errMsg(err)}`, true); again(); });
   };
   el.onchange = (e) => {
@@ -2178,7 +2227,7 @@ function viewPending(el) {
     else if (d.unlater) save(r, unlaterPatch(r), 'أُعيد إلى «لم يُراسَل» ✓');
     else if (d.later) save(r, laterPatch(r), 'نُقل إلى قائمة البحث ✓');
     else if (d.sent) save(r, isSent(r) ? unsentPatch(r) : sentPatch(r), isSent(r) ? 'أُلغيت علامة التواصل' : 'سُجّل التواصل ✓ — انتقل إلى «بانتظار الرد»');
-    else if (d.approve) save(r, { status: 'approved' }, 'تم النشر ✓');
+    else if (d.approve) { if (!needsCat(r)) save(r, { status: 'approved' }, 'تم النشر ✓'); }
     else if ((r.phones || []).length) excludeListing(r, again);
     else save(r, { status: 'rejected' }, 'تم الاستبعاد');
   };
@@ -2287,7 +2336,7 @@ function viewExcluded(el) {
       renderNavCounts();
       viewExcluded(el);
       done.then(() => { if (el.isConnected && $('#ex-form', el)) viewExcluded(el); renderNavCounts(); })
-        .catch((err) => { toast(`لم يُحفظ الاستبعاد: ${errMsg(err)}`, true); if (el.isConnected) viewExcluded(el); });
+        .catch((err) => { toast(`لم يُحفظ الاستبعاد: ${errMsg(err)}`, true); renderNavCounts(); if ($('#ex-form', el)) viewExcluded(el); });
     } catch (err) { toast(errMsg(err), true); }
   });
   el.onclick = async (e) => {
@@ -2305,6 +2354,11 @@ function viewExcluded(el) {
         ]);
         upsertMany(rows);
         setExcluded(ex);
+        for (const x of rows) {
+          const line = x.status === 'rejected' && (x.admin_note || '').split('\n').find((l) => l.startsWith(`${GONE_MARK} ${ph}`));
+          const was = line && Object.keys(STATUS).find((k) => line.endsWith(`(كانت: ${STATUS[k]})`));
+          if (was) await patchCard(x.id, { status: was, ...withoutNote(x, (l) => l === line) });
+        }
         refreshStats();
         cache.later();
         toast(ids && ids.length ? (ids.length === 1 ? 'أُعيد الرقم إلى بطاقته ✓' : `أُعيد الرقم إلى ${fmtNum(ids.length)} بطاقات ✓`) : 'أُعيد السماح بالرقم (بطاقته لم تعد موجودة)');
@@ -2322,7 +2376,7 @@ function viewExcluded(el) {
       setExcluded(A.excluded.filter((x) => x.phone !== ph));
       cache.later();
       toast('أُعيد السماح بالرقم');
-      viewExcluded(el);
+      if ($('#ex-form', el)) viewExcluded(el);
     } catch (err) { toast(errMsg(err), true); }
   };
 }
@@ -2360,7 +2414,7 @@ function viewCands(el) {
   if (tab === 'rep') viewReports(box);
   else if (tab === 'imp') {
     box.innerHTML = '<div class="warnbox" style="margin-bottom:12px">كل ما يُستورد هنا يُضاف «مرشحاً» للمراجعة، ولا يُنشر حتى توافق عليه.</div><div class="panel" style="margin:0"><div id="imp-c"></div></div>';
-    csvImportPanel($('#imp-c', box), { forceCand: true, onDone: () => { A.inboxTab = 'cand'; A.candTab = 'todo'; location.hash = 'cands'; } });
+    csvImportPanel($('#imp-c', box), { forceCand: true, onDone: () => { A.inboxTab = 'cand'; A.candTab = 'todo'; if (location.hash === '#cands') reroute(); else location.hash = 'cands'; } });
   } else {
     box.innerHTML = `<div id="cand-box"></div><details class="hub-help"><summary>${I('info', 'sm')}كيف يعمل المرشحون؟</summary><p>المرشحون أرقام للمراجعة فقط، لا تظهر في الدليل. اضغط «رسالة الموافقة» فيُفتح واتساب وينتقل الرقم وحده إلى «بانتظار الرد». وحين يرد صاحب الرقم ابحث عنه بجزء من رقمه، واضغط «وافق — انشر».</p></details>`;
     viewPending($('#cand-box', box));
@@ -2369,6 +2423,8 @@ function viewCands(el) {
 
 // ─────────────── «الرقم خطأ»: حذف الرقم أو تأكيده (من البلاغات أو من رابط الرسالة #rm) ───────────────
 
+/** بطاقة لها عنوان حُذفت مع آخر رقم لها: السطر يذكر حالتها، فتعود إليها مع «إعادة الرقم لبطاقته» */
+const GONE_MARK = '🗑 حُذفت البطاقة مع آخر رقم لها';
 /** kind: 'delete' يستبعد الرقم وحده (تبقى البطاقة إن بقي فيها رقم) ويغلق بلاغاته | 'ok' الرقم صحيح: يُعاد إظهاره ويُغلق بلاغه */
 async function phoneAction(phone, kind, listingId, after) {
   const ph = normalizePhone(phone);
@@ -2383,10 +2439,8 @@ async function phoneAction(phone, kind, listingId, after) {
     if (kind === 'delete') {
       const { done } = excludePhones([ph], r ? r.name : null);
       await done;
-      if (r && !left) {
-        const [row] = await rest(`listings?id=eq.${r.id}`, { method: 'PATCH', body: { status: 'rejected' }, headers: rep });
-        if (row) upsertLocal(row);
-      }
+      const now = r && A.byId.get(r.id);
+      if (now && !left && now.status !== 'rejected') await patchCard(r.id, { status: 'rejected', ...withNote(now, `${GONE_MARK} ${ph} (كانت: ${STATUS[now.status] || now.status})`) });
       toast(left || !r ? 'حُذف الرقم ✓' : 'حُذف الرقم والبطاقة ✓');
     } else {
       const ids = await rpc('admin_release_phone', { p_phone: ph, p_ok: true });
@@ -2498,6 +2552,8 @@ const LOC_RE = /📍 موقع المحل: (-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)(?: \
 const reportLoc = (r) => { const m = LOC_RE.exec(r.details || ''); return m ? { lat: Number(m[1]), lng: Number(m[2]), acc: m[3] ? Number(m[3]) : null } : null; };
 
 function viewReports(el) {
+  // بعد كل إجراء تُرسم البوابة كلها ليتبع العددُ في مربعها ما بقي؛ ولا شيء إن انتقلتَ إلى شاشة أخرى
+  const again = () => { renderNavCounts(); if (el.isConnected) viewCands($('#content')); };
   const tab = A.reportTab;
   const rows = A.reports.filter((r) => (tab === 'open' ? r.status === 'open' : r.status !== 'open'));
   const nSender = senderReports().length;
@@ -2572,13 +2628,12 @@ function viewReports(el) {
         }
         Object.assign(body, withNote(l0, `✏️ ${dayDam()} اعتُمد تعديل صاحب الرقم (بلاغ #${rp.id}): ${ed.map((c) => `${c.label} «${c.from || '—'}» ← «${c.to || '—'}»`).join('؛ ')}${locP ? `؛ الموقع ${locP.lat},${locP.lng}${l0.lat != null ? ` (القديم ${l0.lat},${l0.lng})` : ''}` : ''}`));
         if (locP) Object.assign(body, ownerLoc(l0, locP));
-        const [row] = await rest(`listings?id=eq.${l0.id}`, { method: 'PATCH', body, headers: rep });
-        upsertLocal(row);
+        await patchCard(l0.id, body);
         if (rp.status === 'open') await rest(`reports?id=eq.${rp.id}`, { method: 'PATCH', body: { status: 'resolved', resolved_at: new Date().toISOString() }, headers: { Prefer: 'return=minimal' } });
         A.reports = await rest(reportsQuery());
         toast('طُبّق التعديل على البطاقة ✓');
-        renderNavCounts();
-        viewReports(el);
+        refreshStats();
+        again();
       } catch (err) { ae.disabled = false; toast(`لم يُحفظ: ${errMsg(err)}`, true); }
       return;
     }
@@ -2592,10 +2647,9 @@ function viewReports(el) {
       sl.disabled = true;
       try {
         const note = `📍 ${dayDam()} موقع من صاحب الرقم (بلاغ #${rp.id}${g.acc != null ? `، دقة ±${g.acc} م` : ''})${l0.lat != null ? `؛ القديم ${l0.lat},${l0.lng}` : ''}`;
-        const [row] = await rest(`listings?id=eq.${l0.id}`, { method: 'PATCH', body: { ...ownerLoc(l0, g), ...withNote(l0, note) }, headers: rep });
-        upsertLocal(row);
+        await patchCard(l0.id, { ...ownerLoc(l0, g), ...withNote(l0, note) });
         toast('اعتُمد الموقع ✓ — أغلق البلاغ بـ«تمت المعالجة» إن انتهى');
-        viewReports(el);
+        again();
       } catch (err) { sl.disabled = false; toast(`لم يُحفظ: ${errMsg(err)}`, true); }
       return;
     }
@@ -2609,7 +2663,7 @@ function viewReports(el) {
         await rpc('admin_confirm_signal', { p_listing: rp.listing_id, p_phone: rp.phone, p_kind: { owner_ok: 'ok', owner_edit: 'edit', wrong_number: 'rm' }[rp.kind] });
         A.reports = await rest(reportsQuery());
         toast('📱 عُلّم البلاغ مؤكَّداً من صاحب الرقم ✓');
-        viewReports(el);
+        again();
       } catch (err) { cf.disabled = false; toast(`لم يكتمل: ${errMsg(err)}`, true); }
       return;
     }
@@ -2625,14 +2679,13 @@ function viewReports(el) {
         A.reports = reps;
         toast('وُثّق النشاط ✓');
         refreshStats();
-        renderNavCounts();
-        viewReports(el);
+        again();
       } catch (err) { vf.disabled = false; toast(`لم يكتمل: ${errMsg(err)}`, true); }
       return;
     }
     if (rmp || okp) {
       const rep0 = A.reports.find((x) => x.id === Number((rmp || okp).dataset.rmphone || (rmp || okp).dataset.okphone));
-      if (rep0 && rep0.phone) phoneAction(rep0.phone, rmp ? 'delete' : 'ok', rep0.listing_id, () => viewReports(el));
+      if (rep0 && rep0.phone) phoneAction(rep0.phone, rmp ? 'delete' : 'ok', rep0.listing_id, again);
       return;
     }
     try {
@@ -2645,16 +2698,17 @@ function viewReports(el) {
         const pend = l1 && to === 'resolved' ? [...reportEdits(rp0).filter((c) => !editApplied(c, l1)).map(editText), ...(g1 && !(l1.lat === g1.lat && l1.lng === g1.lng) ? ['📍 موقع المحل'] : [])] : [];
         if (pend.length && !(await confirmBox(`في هذا البلاغ ما لم يُطبَّق على البطاقة بعد:<br>${pend.join('<br>')}<br><br>«تمت المعالجة» يغلق البلاغ فقط ولا يغيّر البطاقة. لتطبيقه اضغط «اعتماد التعديل» أو «اعتماد الموقع». هل تغلقه دون تطبيق؟`, { ok: 'أغلق دون تطبيق' }))) return;
         const [row] = await rest(`reports?id=eq.${res.dataset.res}`, { method: 'PATCH', body: { status: to, resolved_at: to === 'open' ? null : new Date().toISOString() }, headers: rep });
+        if (!row) throw new Error('البلاغ لم يعد موجوداً');
         A.reports = A.reports.map((x) => (x.id === row.id ? row : x));
         toast('تم التحديث');
         refreshStats();
-        viewReports(el);
+        again();
       }
       if (hide) {
-        const [row] = await rest(`listings?id=eq.${hide.dataset.hide}`, { method: 'PATCH', body: { status: 'hidden' }, headers: rep });
-        upsertLocal(row);
+        await patchCard(Number(hide.dataset.hide), { status: 'hidden' });
         toast('تم إخفاء النشاط من الدليل');
-        viewReports(el);
+        refreshStats();
+        again();
       }
     } catch (err) { toast(errMsg(err), true); }
   };
@@ -2737,6 +2791,7 @@ function viewListings(el) {
     // تأكيد قبل التنفيذ (لمسة خاطئة في القائمة كانت تغيّر كل المحدّد)، وعلى دفعات فلا يطول الرابط
     const bulkPatch = async (sel, body, what, msg) => {
       if (!sel.value) return;
+      if (body.status === 'approved' && ids.some((id) => !(A.byId.get(id) || {}).category_id)) { sel.value = ''; toast('بين المحدّد بطاقات بلا تصنيف: انقلها إلى تصنيف أولاً ثم انشرها', true); return; }
       if (!(await confirmBox(`${what} «<b>${esc(sel.selectedOptions[0].textContent)}</b>» لـ${fmtNum(ids.length)} نشاطاً؟`, { ok: 'تنفيذ' }))) { sel.value = ''; return; }
       try {
         for (const part of chunk(ids, 150)) {
@@ -2815,7 +2870,7 @@ async function deleteListing(id) {
 
 function editListing(id, preset = {}) {
   const r = id ? A.byId.get(id) : { name: '', category_id: null, phones: [], tags: [], status: 'pending', featured: false, verified: false, no_whatsapp: false, ...preset };
-  if (!r) return;
+  if (!r) { toast('هذه البطاقة لم تعد موجودة', true); return; }
   const phones = (r.phones && r.phones.length ? r.phones : ['']);
   const [hrs, hrsX = ''] = ((A.settings.hours || {})[id] || '').split(';'); // «09:00-21:00;5» أو «24»
   const [hrsO = '', hrsC = ''] = hrs === '24' ? [] : hrs.split('-');
@@ -2824,7 +2879,7 @@ function editListing(id, preset = {}) {
     <div class="form-grid two">
       <label class="field full"><span>الاسم <i>*</i></span><input class="input" name="name" required maxlength="160" value="${esc(r.name)}"></label>
       <label class="field"><span>التصنيف</span><input class="input sel-filter" type="search" autocomplete="off" placeholder="ابحث في التصنيفات…" aria-label="ابحث في التصنيفات" style="margin-bottom:6px"><select class="input" name="category_id"><option value="">بلا تصنيف</option>${A.cats.map((c) => `<option value="${c.id}"${r.category_id === c.id ? ' selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</select></label>
-      <label class="field"><span>الحالة</span><select class="input" name="status">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${r.status === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label class="field"><span>الحالة</span><select class="input" name="status">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${(preset.status || r.status) === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
       <div class="field full"><span>الأرقام <em>(الأول هو الأساسي)</em></span><div class="phones-edit" id="phones">${phones.map((p) => phoneInput(p)).join('')}</div>
         <button class="btn btn-ghost" type="button" id="add-phone" style="justify-self:start">${I('plus', 'sm')}رقم آخر</button></div>
       <label class="field"><span>رقم واتساب مختلف <em>(اختياري)</em></span><input class="input" name="whatsapp" dir="ltr" value="${esc(r.whatsapp || '')}" placeholder="تلقائياً: أول رقم جوال"></label>
@@ -2992,7 +3047,7 @@ function editListing(id, preset = {}) {
       whatsapp: normalizePhone(fd.get('whatsapp')) || null,
       area: fd.get('area') || null,
       address: fd.get('address').trim() || null,
-      map_url: safeUrl(fd.get('map_url')) || null,
+      map_url: webUrl(fd.get('map_url')) || null,
       lat: num(fd.get('lat')),
       lng: num(fd.get('lng')),
       website: siteUrls(`${fd.get('website')} ${fd.get('website2')}`).join(' ') || null,
@@ -3009,12 +3064,13 @@ function editListing(id, preset = {}) {
     if (body.lat !== null && body.lng !== null && (body.lat !== r.lat || body.lng !== r.lng) && body.map_url && body.map_url === safeUrl(r.map_url)) body.map_url = coordsUrl(body.lat, body.lng);
     const stop = (t) => { err.textContent = t; err.hidden = false; err.scrollIntoView({ block: 'center' }); };
     if (body.name.length < 2) return stop('الاسم مطلوب.');
+    if (body.status === 'approved' && !body.category_id) return stop('اختر تصنيف البطاقة قبل نشرها: بلا تصنيف لا تظهر في أي قسم.');
     // حقل مكتوب لم يُفهم كان يُحفظ فارغاً أو بالقيمة القديمة دون علمك
     const ctext = fd.get('coords').trim();
     if (!pc && ctext && !/(-?\d{1,3}\.\d{3,})[\s,،]+(-?\d{1,3}\.\d{3,})/.test(ctext)) return stop('الإحداثيات غير مفهومة. اكتبها هكذا: 35.142378,36.776854 أو أفرغ الحقل.');
     if (!pc && fd.get('map_url').trim() && !body.map_url) return stop('رابط الخريطة غير صالح.');
     const links = `${fd.get('website')} ${fd.get('website2')}`.split(/\s+/).filter(Boolean);
-    if (links.length > 2 || links.some((u) => !safeUrl(u)) || (body.website || '').length > 300) return stop('رابط الموقع الإلكتروني غير صالح (رابطان على الأكثر).');
+    if (links.length > 2 || links.some((u) => !webUrl(u)) || (body.website || '').length > 300) return stop('رابط الموقع الإلكتروني غير صالح (رابطان على الأكثر).');
     if (!fd.get('hrs_24') && !!fd.get('hrs_o') !== !!fd.get('hrs_c')) return stop('أدخل ساعة الفتح والإغلاق معاً أو اتركهما فارغين.');
     // تنبيه عند كل إضافة: رقم حماة القديم 033 يتحوّل تلقائياً إلى 013
     const conv033 = $$('.ph input', form).filter((i) => /^(00963|963|0)?33\d{7}$/.test(toLatinDigits(i.value).replace(/\D/g, '')));
@@ -3109,6 +3165,7 @@ function auditItem(l) {
 
 /** يدمج drop في keep (الأرقام والمعلومات الناقصة)، ينقل بلاغاته إلى keep ثم يُخفيه */
 async function mergeRows(keep, drop) {
+  [keep, drop] = await freshRows(keep.id, drop.id);
   const body = {
     phones: [...new Set([...(keep.phones || []), ...(drop.phones || [])])],
     area: keep.area || drop.area,
@@ -3122,12 +3179,10 @@ async function mergeRows(keep, drop) {
   };
   // الاسم الآخر يبقى قابلاً للبحث في وسوم الباقية
   if (drop.name && normalize(drop.name) !== normalize(keep.name) && !TEMP_NAME.test(drop.name) && !/^نشاط جديد/.test(drop.name)) body.tags = [...new Set([...body.tags, drop.name])];
-  const [row] = await rest(`listings?id=eq.${keep.id}`, { method: 'PATCH', body, headers: rep });
+  const row = await patchCard(keep.id, body);
   await rest(`reports?listing_id=eq.${drop.id}`, { method: 'PATCH', body: { listing_id: keep.id } });
   A.reports = A.reports.map((x) => (x.listing_id === drop.id ? { ...x, listing_id: keep.id } : x));
-  const [hid] = await rest(`listings?id=eq.${drop.id}`, { method: 'PATCH', body: dropPatch(drop, keep.id), headers: rep });
-  upsertLocal(row);
-  upsertLocal(hid);
+  await patchCard(drop.id, dropPatch(drop, keep.id));
   return row;
 }
 
@@ -3859,7 +3914,7 @@ function csvCard(r, catByName) {
   set('phones', ['الأرقام', 'الرقم', 'جوال إضافي', 'أرقام إضافية'], (v) => [...new Set(v.split(/[/،,;|]/).map(normalizePhone).filter(Boolean))]);
   set('area', ['الحي']);
   set('address', ['العنوان']);
-  set('map_url', ['رابط الخريطة', 'الرابط'], (v) => safeUrl(v) || null);
+  set('map_url', ['رابط الخريطة', 'الرابط'], (v) => webUrl(v) || null);
   set('website', ['الموقع الإلكتروني', 'موقع إلكتروني'], (v) => siteUrls(v).slice(0, 2).join(' ') || null);
   set('description', ['نبذة']);
   set('tags', ['وسوم'], (v) => v.split(/[،,]/).map((t) => t.trim()).filter(Boolean));
@@ -4027,7 +4082,9 @@ function viewSettings(el) {
   $('#s-an').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); saveSetting('announcement', { active: fd.has('active'), text: fd.get('text').trim(), link: fd.get('link').trim() }); };
   // اسم مستخدم من «@name» أو رابط (x.com/name · t.me/name) ← name
   const handle = (v) => String(v || '').trim().replace(/^https?:\/\/(www\.)?(x\.com|twitter\.com|t\.me)\//i, '').replace(/^@/, '').split(/[/?#]/)[0].trim();
-  $('#s-ct').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); saveSetting('contact', { whatsapp: fd.get('whatsapp').replace(/\D/g, ''), instagram: fd.get('instagram').replace(/^@/, '').trim(), x: handle(fd.get('x')), telegram: handle(fd.get('telegram')), facebook: fd.get('facebook').trim(), upscrolled: fd.get('upscrolled').trim(), wachannel: fd.get('wachannel').trim(), fbgroup: fd.get('fbgroup').trim() }); };
+  // رقم واتساب الدليل بالصيغة الدولية: 09… أو +963… أو 00963… كلها تصير 9639… (كان «09…» يُحفظ كما هو فلا يفتح الرابط)
+  const intl = (v) => { const p = normalizePhone(v); return isMobile(p) ? intlNumber(p) : toLatinDigits(v).replace(/\D/g, '').replace(/^00/, ''); };
+  $('#s-ct').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); saveSetting('contact', { whatsapp: intl(fd.get('whatsapp')), instagram: fd.get('instagram').replace(/^@/, '').trim(), x: handle(fd.get('x')), telegram: handle(fd.get('telegram')), facebook: fd.get('facebook').trim(), upscrolled: fd.get('upscrolled').trim(), wachannel: fd.get('wachannel').trim(), fbgroup: fd.get('fbgroup').trim() }); };
   // الصيدليات المناوبة: تُخزَّن معرّفاتها في الإعداد العام duty ويعرضها الدليل بين تاريخي البداية والنهاية
   let dutyIds = (duty.ids || []).filter((id) => A.byId.has(id));
   const dutyDraw = () => {
@@ -4076,7 +4133,7 @@ function viewSettings(el) {
   $('#em-rows').onclick = (e) => { const b = e.target.closest('[data-rm]'); if (b) b.closest('.ph').remove(); };
   $('#s-em').onsubmit = (e) => {
     e.preventDefault();
-    const list = $$('#em-rows .ph').map((r) => ({ icon: r.querySelector('[name=icon]').value.trim(), name: r.querySelector('[name=name]').value.trim(), number: r.querySelector('[name=number]').value.trim() })).filter((x) => x.name && x.number);
+    const list = $$('#em-rows .ph').map((r) => ({ icon: r.querySelector('[name=icon]').value.trim(), name: r.querySelector('[name=name]').value.trim(), number: toLatinDigits(r.querySelector('[name=number]').value).trim() })).filter((x) => x.name && x.number);
     saveSetting('emergency', list);
   };
   $('#s-pw').onsubmit = async (e) => {
@@ -4233,7 +4290,12 @@ document.addEventListener('click', (e) => {
 // rowOps(r) وclick(e) لزر في صف البطاقة، task() وquick() في «الإدارة»، dest() وجهات «أضف من رسالة»، progs(el) في «البرامج»، backup() في النسخة الكاملة
 const P = loadPrograms('admin', {
   $, $$, I, A, api, rpc, toast, errMsg, confirmBox, openSheet, closeSheet, filterRows, fmtDate, saveCsv, onView, hubCounts, ownerToken, registerOwnerLink,
-}, (id) => { if (A.me && $('#content') && PROGRAMS[id].view && onView(PROGRAMS[id].view[0])) reroute(); });
+}, (id) => {
+  // ملف وصل متأخراً (شبكة بطيئة): تُعاد شاشته، أو الشاشة التي تعرض ما عنده (الوارد والبرامج…) ما دمت لا تكتب فيها
+  if (!A.me || !$('#content')) return;
+  const { view } = PROGRAMS[id];
+  if (view ? onView(view[0]) : !typed && !sheet && ['wared', 'progs', 'add', 'dash'].some(onView)) reroute();
+});
 
 start();
 

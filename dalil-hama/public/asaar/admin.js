@@ -31,8 +31,8 @@ async function pricesSheet(r) {
 /** «هل تريد إضافة بضاعتك؟»: من ضغطه قد لا يكون صاحب البطاقة، فلا يُنشر شيء قبل موافقة مجيد (migration 0042) */
 let goods = [];
 const loadGoods = () => api('/rest/v1/rpc/admin_goods', { method: 'POST', body: {} }).then((l) => { goods = l || []; return goods.length; });
-async function viewGoods(el) {
-  el.innerHTML = '<p class="muted">جارٍ التحميل…</p>';
+async function viewGoods(el, same) {
+  if (!same) el.innerHTML = '<p class="muted">جارٍ التحميل…</p>';
   try { await loadGoods(); } catch (e) { if (el.isConnected && location.hash.startsWith('#goods')) el.innerHTML = `<div class="empty"><h3>تعذّر التحميل</h3><p>${esc(errMsg(e))}</p></div>`; return; }
   if (!location.hash.startsWith('#goods')) return;   // انتقل إلى شاشة أخرى أثناء التحميل
   el.innerHTML = goods.length ? goods.map((g) => {
@@ -54,7 +54,7 @@ async function viewGoods(el) {
       const r = await api('/rest/v1/rpc/admin_goods_decide', { method: 'POST', body: { p_shop: g.id, p_card: g.card, p_ok: ok } });
       toast(r.ok ? (ok ? 'نُشرت. يظهر الزر على البطاقة خلال دقائق' : 'رُفض الطلب') : r.error === 'taken' ? 'للبطاقة قائمة منشورة من لوحة أخرى' : 'تغيّر هذا الطلب. راجعه من جديد', !r.ok);
     } catch (er) { toast(errMsg(er), true); }
-    viewGoods(el);
+    if (location.hash.startsWith('#goods')) viewGoods(el, true);
   };
 }
 /** بطاقته في شاشة «البرامج»: حاله ومفتاح تشغيله (migration 0075)، كبقية البرامج */
