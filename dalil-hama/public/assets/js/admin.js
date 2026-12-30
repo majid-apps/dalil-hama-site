@@ -113,7 +113,7 @@ async function api(path, opts = {}, retry = true) {
     const out = await request(path, { ...opts, token });
     perf.push({ at: new Date(), m: opts.method || 'GET', path: path.replace('/rest/v1/', '').slice(0, 60), ms: Math.round(performance.now() - t0), ok: true });
     // إعلان بوابة أضيف من أي شاشة: يُخبر البرامج (المطابقات)
-    const ad = out && out.ok && /\/rpc\/(souq|amal|darb|shahn)_add$/.exec(path);
+    const ad = !opts.quiet && out && out.ok && /\/rpc\/(souq|amal|darb|shahn)_add$/.exec(path);
     if (ad) P.hook('added', ad[1], out.id);
     return out;
   } catch (e) {
@@ -536,6 +536,7 @@ const VIEWS = [
   ['wared', 'الوارد', 'inbox'],
   ['add', 'أضف إعلانات', 'plus'],
   ...pv('match'),
+  ...pv('paste'),
   ...pv('fajr'),
   ['cands', 'الأرقام الواردة', 'inbox'],
   ['listings', 'البرنامج العام', 'list'],
@@ -557,7 +558,7 @@ const VIEWS = [
 // GROUPS: تفريعات البوابة في شريط أعلى الشاشة [الرابط، الاسم]، وأولها جذر البوابة. البرامج تضيف تفريعها بـ sub().
 const TABS = [['wared', 'الدليل', 'list'], ...pv('fajr'), ...pv('tasbih'), ['dash', 'الإدارة', 'settings']];
 const GROUPS = {
-  wared: () => [['wared', 'الوارد'], ['cands', 'المرشحون والبلاغات'], ...pv('match').map(([k, l]) => [k, l]), ['add', 'أضف'], ['listings', 'البطاقات'], ...P.hook('sub'), ['areas', 'الأحياء'], ['cats', 'التصنيفات']],
+  wared: () => [['wared', 'الوارد'], ['cands', 'المرشحون والبلاغات'], ...pv('match').map(([k, l]) => [k, l]), ['add', 'أضف'], ...pv('paste').map(([k, l]) => [k, l]), ['listings', 'البطاقات'], ...P.hook('sub'), ['areas', 'الأحياء'], ['cats', 'التصنيفات']],
   dash: () => [['dash', 'الرئيسية'], ['progs', 'البرامج'], ...pv('asaar').map(([k, l]) => [k, l]), ['quality', 'جودة البيانات'], ['io', 'استيراد وتصدير'], ['excl', 'الأرقام المستبعدة'], ['log', 'سجل التعديلات'], ['settings', 'الإعدادات']],
 };
 /** بوابة الشاشة الحالية وتفريعها: { tab, subs, at } */
@@ -3579,7 +3580,7 @@ const markBackup = () => store.set(BACKUP_KEY, Date.now());
 /** أيام منذ آخر نسخة أُخذت من هذا الجهاز (null = لم تؤخذ بعد) */
 const backupAgeDays = () => { const t = Number(store.get(BACKUP_KEY)); return t ? Math.max(0, Math.floor((Date.now() - t) / 86400000)) : null; };
 // ملفات الواجهة (public/) التي تدخل النسخة الكاملة كما يخدمها الموقع الآن؛ عند إضافة ملف إلى public أضفه هنا (sitemap.xml يولّده السيرفر فلا يدخل)
-const SITE_FILES = ['match/admin.js', 
+const SITE_FILES = ['match/admin.js', 'paste/admin.js',
   '404.html',
   'admin/index.html',
   'admin/manifest.webmanifest',
