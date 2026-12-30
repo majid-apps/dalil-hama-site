@@ -66,7 +66,24 @@ function route(w, o) {
   return hit.length ? `المنطقة: ${hit.join('، ')}` : '';
 }
 
-const ESTATE = [/شق[ةه]|طابق/, /محل|دكان/, /(?<![\u0621-\u064A])(?:بيت|دار|منزل|حوش|فيلا)(?![\u0621-\u064A])/, /[أا]رض|محضر|مزرع/, /مكتب/, /مستودع|قبو/, /غرف[ةه]/];
+// نوع العقار من أول كلمة تدل عليه: «مكتب طابق رابع» مكتب لا شقة، و«شقة» و«بيت» و«منزل» سكن واحد
+const ESTATE = [/شق[ةه]|طابق|(?<![\u0621-\u064A])(?:بيت|دار|منزل|حوش|فيلا)(?![\u0621-\u064A])/, /محل|دكان/, /[أا]رض|محضر|مزرع/, /مكتب/, /مستودع|قبو/, /غرف[ةه]/];
+const estateKind = (t) => ESTATE.map((re, i) => [t.search(re), i]).filter(([at]) => at >= 0).sort((a, b) => a[0] - b[0])[0]?.[1] ?? -1;
+// فروق جوهرية وحدها (طلب مجيد 30/12: دون تشديد). من يشتري المستعمل لا يُعرض عليه محل أو تفصيل أو جديد
+const USED = /مستعمل|من البيت|بدها شغل|نشتري/;
+const NEW = /^(?:تفصيل|تسويق|معرض)|معرض |مفروشات|(?<![\u0621-\u064A])جديد/;
+const CARPET = [/ستاو/, /تسعاو/, /طنعشاو/];
+function differs(w, o) {
+  const wt = normalize(`${w.title} ${w.note || ''}`); const ot = normalize(`${o.title} ${o.note || ''}`);
+  if (USED.test(wt) && NEW.test(normalize(o.title))) return true;
+  if (/سجاد/.test(wt)) {
+    const sizes = (t) => CARPET.map((re) => re.test(t));
+    const q = sizes(wt); const h = sizes(ot);
+    if (q.includes(true) && h.includes(true) && !q.some((x, i) => x && h[i])) return true;
+    if (/صوف/.test(wt) && /مخمل/.test(ot) && !/صوف/.test(ot)) return true;
+  }
+  return /براد واجه/.test(wt) && !/واجه/.test(ot);
+}
 // من طلب حياً بعينه لا يقابله إلا عرض يذكره
 const sameArea = (w, o) => w.area === 'حماة المدينة' || normalize(`${o.area} ${o.title} ${o.note || ''}`).includes(normalize(w.area));
 // «عدة مطعم» تقابل طلب العجانة والمخمر والفرن ولو لم تشترك معه بكلمة
@@ -77,10 +94,11 @@ function goods(w, o) {
   if (rent(w.deal) !== rent(o.deal)) return '';
   if (w.cat !== o.cat && w.cat !== 'other' && o.cat !== 'other') return '';
   if (w.cat === 'estate' || o.cat === 'estate') {
-    const kind = (a) => ESTATE.findIndex((re) => re.test(a.title));
+    const kind = (a) => estateKind(a.title);
     const k = kind(w);
     return k >= 0 && k === kind(o) && sameArea(w, o) ? `عقار من النوع نفسه، ${o.area}` : '';
   }
+  if (differs(w, o)) return '';
   // الغرض نفسه لا أي كلمة مشتركة. والخردة لا تُعرض على من يطلب غرضاً يستعمله
   const wt = normalize(w.title); const ot = normalize(o.title);
   if (/خرد/.test(ot) && !/خرد/.test(wt)) return '';

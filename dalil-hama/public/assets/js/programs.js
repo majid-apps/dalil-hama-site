@@ -7,7 +7,7 @@ export const PROGRAMS = {
   shahn: { site: '/shahn/site.js?v=5', admin: '/shahn/admin.js?v=15' },
   amal: { site: '/amal/site.js?v=10', admin: '/amal/admin.js?v=15' },
   souq: { site: '/souq/site.js?v=9', admin: '/souq/admin.js?v=17' },
-  match: { admin: '/match/admin.js?v=7', view: ['match', 'المطابقات', 'check'] },
+  match: { admin: '/match/admin.js?v=8', view: ['match', 'المطابقات', 'check'] },
   paste: { admin: '/paste/admin.js?v=1', view: ['paste', 'لصق جماعي', 'plus'] },
   fajr: { site: '/fajr/site.js?v=3', css: '/fajr/site.css?v=3', admin: '/fajr/admin.js?v=1', view: ['fajr', 'فرسان الفجر', 'moon'] },
   tasbih: { site: '/tasbih/site.js?v=2', css: '/tasbih/site.css?v=4', lazy: '/tasbih/salawat.js?v=7', admin: '/tasbih/admin.js?v=4', view: ['tasbih', 'المسبحة', 'heart'] },
