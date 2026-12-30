@@ -135,22 +135,21 @@ const WHY = {
   shahn: { want: 'وجدنا سيارة قد تنقل بضاعتك', offer: 'وجدنا بضاعة تحتاج إلى نقل على طريقك' },
   amal: { want: 'وجدنا من يبحث عن عمل وقد يناسب طلبك', offer: 'وجدنا صاحب عمل قد يناسبك طلبه' },
 };
-const intro = `السلام عليكم ورحمة الله،\nمعك دليل حماة «بين يديك»، دليل خدمي يسهّل الحصول على أرقام وعناوين نشاطات حماة، وأضفنا فيه إعلانات للبيع والشراء والإيجار، والعمل والوظائف، ورفيق السفر، ونقل البضائع.`;
-const SERVICES = `⭐ خدماتنا الرئيسية:\n📖 أرقام وعناوين حماة والصيدليات المناوبة\n🛒 البيع والشراء والإيجار\n💼 العمل والوظائف\n🚗 رفيق الدرب والسفر\n🚚 اشحنلي لنقل البضائع`;
-const outro = (board) => `تنبيه: المطابقة مبنية على نص الإعلانين، فاسأل عن التفاصيل (الحالة والسعر والمكان والموعد) قبل الاتفاق، ولا تدفع مبلغاً قبل أن ترى وتتأكد.\nالدليل يعرّف الطرفين ببعضهما فقط، ولا يطلب الأجر إلا من الله ﷻ.\n\n${SERVICES}\n\nإذا تم الأمر، أو أردت تعديل إعلانك أو حذفه، أو لا تريد هذه الرسائل، رد علينا هنا.\n\n🔗 ${SITE}${BOARDS[board].page}`;
+const intro = `السلام عليكم ورحمة الله،\nمعك دليل حماة «بين يديك»، دليل خدمي يسهّل الحصول على أرقام وعناوين نشاطات حماة.`;
+const outro = `تنبيه: المطابقة مبنية على نص الإعلانين، فاسأل عن التفاصيل.\n\nالدليل يعرّف الطرفين ببعضهما فقط، ولا يطلب الأجر إلا من الله ﷻ.\n\n⭐ بعض من خدماتنا الأخرى:\n📖 أرقام وعناوين حماة والصيدليات المناوبة\n🛒 البيع والشراء والإيجار\n💼 العمل والوظائف\n🚗 رفيق الدرب والسفر\n🚚 اشحنلي لنقل البضائع\n\n🔗 ${SITE}/`;
 const mineOf = (board, me) => (title(board, me) === 'من حماة المدينة إلى حماة المدينة' ? (me.note || '').slice(0, 60) : title(board, me));
 const infoOf = (board, a) => [title(board, a), detail(a)].filter((x) => x && x !== 'من حماة المدينة إلى حماة المدينة').join('\n');
 
 /** رسالة لأحد الطرفين فيها إعلان الآخر ورقمه */
 export function message(m, side) {
   const other = m[side === 'want' ? 'offer' : 'want'];
-  return `${intro}\n\nنكتب لك بخصوص إعلانك «${mineOf(m.board, m[side])}»: ${WHY[m.board][side]}.\n\n📌 الإعلان (${BOARDS[m.board][side === 'want' ? 'offer' : 'want']}):\n${infoOf(m.board, other)}\n📞 للتواصل معه مباشرة: ${other.phone}\n\n${outro(m.board)}`;
+  return `${intro}\n\nنكتب لك بخصوص إعلانك «${mineOf(m.board, m[side])}»: ${WHY[m.board][side]}.\n\n📌 الإعلان (${BOARDS[m.board][side === 'want' ? 'offer' : 'want']}):\n${infoOf(m.board, other)}\n📞 للتواصل معه مباشرة: ${other.phone}\n\n${outro}`;
 }
 /** رسالة واحدة لصاحب طلب فيها كل ما يقابله */
 export function messageAll(list) {
   const { board, want } = list[0];
   const lines = list.map((m, i) => `📌 ${i + 1}) ${infoOf(board, m.offer) || title(board, m.offer)}\n📞 ${m.offer.phone}`).join('\n\n');
-  return `${intro}\n\nنكتب لك بخصوص إعلانك «${mineOf(board, want)}»: وجدنا أكثر من إعلان قد يناسبك، وتواصلك مع أصحابها مباشرة:\n\n${lines}\n\n${outro(board)}`;
+  return `${intro}\n\nنكتب لك بخصوص إعلانك «${mineOf(board, want)}»: وجدنا أكثر من إعلان قد يناسبك، وتواصلك مع أصحابها مباشرة:\n\n${lines}\n\n${outro}`;
 }
 
 export function mount(kit) {
