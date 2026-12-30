@@ -1,6 +1,6 @@
 // «المطابقات» في إدارة الدليل (طلب مجيد 30/12): يقرن كل طلب بالعرض المناسب من إعلانات البوابات، لتبلّغ الطرفين بواتساب.
 // قراءة فقط من دوال الإدارة (souq وdarb وshahn وamal) بلا جدول ولا دالة جديدة. ما بُلّغ أو تُجوهل يُحفظ في هذا الجهاز.
-import { esc, formatPhone, normalize, telHref, waHref } from '/assets/js/core.js';
+import { esc, formatPhone, normalize, telHref, toLatinDigits, waHref } from '/assets/js/core.js';
 
 const SITE = 'https://dalil-hama.majid.cfd';
 export const BOARDS = {
@@ -87,6 +87,13 @@ export function findMatches({ souq = [], darb = [], shahn = [], amal = [] }) {
   return out.sort((a, b) => at(b) - at(a));
 }
 
+// البحث: كل كلمات السؤال في أحد الإعلانين (الغرض والمكان والملاحظة والرقم)
+const plain = (s) => normalize(toLatinDigits(s));
+export function hit(m, query) {
+  const text = plain([m.want, m.offer].map((a) => [a.title, a.from, a.to, a.area, a.goods, a.note, a.phone].filter(Boolean).join(' ')).join(' '));
+  return plain(query).split(' ').every((w) => text.includes(w));
+}
+
 const title = (board, a) => (board === 'darb' || board === 'shahn' ? `من ${a.from} إلى ${a.to}` : a.title);
 const detail = (a) => [a.area, a.goods, a.price ? `${Number(a.price).toLocaleString('en-US')} ل.س` : '', a.note].filter(Boolean).join('، ');
 /** رسالة لأحد الطرفين فيها إعلان الآخر ورقمه */
@@ -165,7 +172,7 @@ export function mount(kit) {
     box.onclick = (e) => act(e, list, draw);
   }
 
-  let tab = '';
+  let tab = ''; let query = '';
   async function view(el) {
     let all;
     try { all = await load(true); } catch (e) {
@@ -180,12 +187,26 @@ export function mount(kit) {
       const chip = (k, label, n) => `<button class="btn ${tab === k ? 'btn-primary' : 'btn-soft'}" type="button" data-tab="${k}">${label} (${n})</button>`;
       const ask = 'Notification' in window && Notification.permission === 'default';
       el.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${chip('', 'الكل', todo.length)}${Object.entries(BOARDS).map(([k, b]) => chip(k, b.label, todo.filter((m) => m.board === k).length)).join('')}</div>
+        <input class="input" type="search" data-q placeholder="ابحث: غرض أو حي أو رقم" value="${esc(query)}" style="margin-bottom:10px">
+        <p class="muted" data-none hidden>لا نتيجة لهذا البحث.</p>
         ${ask ? '<p><button class="btn btn-gold" type="button" data-notify>🔔 فعّل إشعار الجهاز</button></p>' : ''}
         <p class="muted" style="font-size:13px">المطابقة بالكلمات والمكان، فاقرأ الإعلانين قبل المراسلة. الرسالة تُفتح في واتساب ولك أن تعدّلها.</p>
         ${list.map((m) => card(m, s)).join('') || '<div class="empty"><h3>لا مطابقات الآن</h3></div>'}
         ${old.length ? `<details class="panel"><summary><b>المنتهية (${old.length})</b></summary>${old.map((m) => card(m, s)).join('')}</details>` : ''}`;
+      filter();
+    };
+    // يخفي ما لا يوافق البحث دون إعادة رسم، فلا تضيع لوحة المفاتيح
+    const filter = () => {
+      let n = 0;
+      for (const c of el.querySelectorAll('[data-key]')) {
+        const m = all.find((x) => x.key === c.dataset.key);
+        c.hidden = !hit(m, query); if (!c.hidden) n++;
+      }
+      const old = el.querySelector('details'); if (old && query) old.open = true;
+      const none = el.querySelector('[data-none]'); if (none) none.hidden = !query || n > 0;
     };
     draw();
+    el.oninput = (e) => { if (e.target.matches('[data-q]')) { query = e.target.value; filter(); } };
     el.onclick = (e) => {
       const t = e.target.closest('[data-tab]');
       if (t) { tab = t.dataset.tab; draw(); return; }
