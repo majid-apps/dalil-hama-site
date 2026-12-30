@@ -1,14 +1,28 @@
 // «عروض» (طلب مجيد 30/12): عروض المحلات بتاريخ انتهاء، من settings.offers = { items: [{ id, c: رقم البطاقة, t, d, u: 'YYYY-MM-DD' }] }.
 // زر صغير في الشريط العلوي بين اسم الدليل و«الأقرب إليك»، وزر على البطاقة التي لها عرض يحل محل دعوة «اعرض بضاعتك» فلا تكبر البطاقة. المنتهي (بعد يوم u بتوقيت دمشق) لا يظهر. بلا قاعدة ولا صفحة مستقلة.
-import { esc } from '/assets/js/core.js';
+import { esc, rpc } from '/assets/js/core.js';
 
 export function mount(kit) {
   const today = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
   const live = () => (((kit.settings() || {}).offers || {}).items || []).filter((o) => o && o.t && o.u >= today() && kit.item(o.c));
   const of = (id) => live().filter((o) => o.c === id);
   const day = (u) => u.split('-').reverse().join('/');
+  // صورة العرض (اختيارية): o.s = رقم إعلان سوق حماة الذي رُفعت صورته. تُطلب عند ظهور العرض على الشاشة وحده، فلا يثقل الموقع.
+  const pics = new Map();
+  const picOf = (id) => {
+    if (!pics.has(id)) pics.set(id, rpc('sq_pic', { p_id: id, p_n: 0 }).then((r) => (r && r.ok && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(r.pic) ? r.pic : ''), () => { pics.delete(id); return ''; }));
+    return pics.get(id);
+  };
+  const eye = new IntersectionObserver((list) => list.forEach(async ({ isIntersecting, target }) => {
+    if (!isIntersecting) return;
+    eye.unobserve(target);
+    const src = await picOf(Number(target.dataset.ofrPic));
+    if (src) target.src = src; else target.remove();
+  }), { rootMargin: '200px' });
+  new MutationObserver(() => document.querySelectorAll('img[data-ofr-pic]:not([data-seen])').forEach((im) => { im.dataset.seen = '1'; eye.observe(im); }))
+    .observe(document.body, { childList: true, subtree: true });
   const one = (o, link) => `<div style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;overflow-wrap:anywhere">
-    <b>${esc(o.t)}</b>${o.d ? `<p style="margin:6px 0 0;white-space:pre-line">${esc(o.d)}</p>` : ''}
+    ${o.s ? `<img data-ofr-pic="${Number(o.s)}" alt="${esc(o.t)}" style="display:block;width:100%;aspect-ratio:1;object-fit:contain;background:var(--line);border-radius:10px;margin-bottom:10px">` : ''}<b>${esc(o.t)}</b>${o.d ? `<p style="margin:6px 0 0;white-space:pre-line">${esc(o.d)}</p>` : ''}
     <p class="muted" style="margin:6px 0 0">ينتهي ${day(o.u)}</p>${link ? `<a class="btn btn-soft btn-block" style="margin-top:8px" href="/?l=${o.c}">${esc(kit.item(o.c).n)}</a>` : ''}</div>`;
   const btn = (key, text) => `<button class="btn btn-block" type="button" data-ofr="${key}" style="background:#b4232a;color:#fff">${text}</button>`;
 
