@@ -26,11 +26,21 @@ export function mount(kit) {
     else if (!on && b) b.remove();
   };
 
+  // تبويبات نافذة العروض بتصنيف البطاقة: لا يظهر تبويب فارغ، ولا شريط أصلاً إن كانت كلها من نوع واحد
+  const TABS = [['🍽 طعام', [7, 8, 9, 11, 62, 104, 114]], ['🛒 بقاليات وسنترات', [10, 20, 109]], ['🛋 مفروشات وكهربائيات', [16, 17]], ['👕 ألبسة', [12]], ['🚗 سيارات', [22, 23, 24, 115]], ['✨ غيرها', null]];
+  const tabOf = (o) => { const c = kit.item(o.c).c; const i = TABS.findIndex((t) => t[1] && t[1].includes(c)); return i < 0 ? TABS.length - 1 : i; };
+  const sheet = (list, tab = -1) => {
+    const used = TABS.map((t, i) => i).filter((i) => list.some((o) => tabOf(o) === i));
+    const chip = (i, text) => `<button class="btn ${i === tab ? 'btn-primary' : 'btn-soft'}" type="button" data-ofr-tab="${i}" style="flex:none">${text}</button>`;
+    const sh = kit.showSheet('ofr', '🔥 عروض', (used.length > 1 ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${chip(-1, 'الكل')}${used.map((i) => chip(i, TABS[i][0])).join('')}</div>` : '')
+      + (list.filter((o) => tab < 0 || tabOf(o) === tab).map((o) => one(o, true)).join('') || '<p class="muted">لا عروض الآن.</p>'));
+    sh.querySelectorAll('[data-ofr-tab]').forEach((b) => { b.onclick = () => sheet(list, Number(b.dataset.ofrTab)); });
+  };
+
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-ofr]'); if (!b) return;
     e.preventDefault(); e.stopPropagation();
-    const id = Number(b.dataset.ofr); const list = id ? of(id) : live();
-    kit.showSheet('ofr', '🔥 عروض', list.map((o) => one(o, true)).join('') || '<p class="muted">لا عروض الآن.</p>');
+    const id = Number(b.dataset.ofr); sheet(id ? of(id) : live());
   }, true);
 
   return {
