@@ -1412,7 +1412,7 @@ function viewAdd(el) {
   $('#add-img', el).onchange = async (e) => {
     const files = [...e.target.files]; e.target.value = '';
     try {
-      const { readImage } = await import('./ocr.js?v=14'); await addLoadAds();
+      const { readImage } = await import('./ocr.js?v=15'); await addLoadAds();
       for (const [i, f] of files.entries()) {
         const { text } = await readImage(f, (s) => say(`صورة ${i + 1} من ${files.length}: ${s}`));
         S.items.unshift(await addItem((text || '').trim() || 'صورة بلا نص مقروء', [f])); draw();
@@ -1811,7 +1811,7 @@ function drawCandBulk(box, { curRows, redraw, el }) {
 let kitP = null; let kitRev = -1; let nearP = null; let nearAt = 0;
 /** عدة القراءة على بيانات هذه اللحظة، وشبكة المعالم (تُبنى مرة كل 10 دقائق: من البطاقات المنشورة وحدها كما يراها الزائر) */
 async function adTools() {
-  const { adKit } = await import('./ad.js?v=14');
+  const { adKit } = await import('./ad.js?v=15');
   if (!kitP || kitRev !== A.rev) { kitRev = A.rev; kitP = adKit({ listings: A.listings, cats: A.cats, areas: A.areas, parseMap, day: dayDam() }); }
   if (!nearP || Date.now() - nearAt > 600000) {
     nearAt = Date.now();
@@ -2045,7 +2045,7 @@ function adBoxInit(root, redraw) {
     if (adBusy.n) { toast('انتظر انتهاء القراءة الجارية', true); return; }
     adBusy.n = 1; let added = 0;
     try {
-      const [{ readImage }, { adPhones }] = await Promise.all([import('./ocr.js?v=14'), import('./ad.js?v=14')]);
+      const [{ readImage }, { adPhones }] = await Promise.all([import('./ocr.js?v=15'), import('./ad.js?v=15')]);
       for (const [i, f] of files.entries()) {
         const tag = files.length > 1 ? `صورة ${i + 1} من ${files.length}: ` : '';
         let text = ''; let a = null; let err = ''; let doubt = [];
@@ -4207,7 +4207,7 @@ function emRow(e) {
 
 // ─────────────── أضف من رسالة / أرسل بطاقة إلى مكانها ───────────────
 // أول سطر فيه غرض: بلا تحية ولا دعاء ولا رموز
-const HELLO = /^(?:(?:و?السلام عليكم(?: و ?رحمة الله)?(?: وبركاته)?|يا ?[أا]?جبار|يا ?رزاق|يا ?كريم|يا ?رب|بسم الله(?: الرحمن الرحيم)?|مرحبا|صلوا على (?:النبي|محمد)|للبيع)[\s،.!…:-]*)+/;
+const HELLO = /^(?:(?:و?السلام عليكم(?: و ?رحمة الله)?(?: وبركاته)?|يا ?[أا]?جبار|يا ?رزاق|يا ?كريم|يا ?رب|بسم الله(?: الرحمن الرحيم)?|مرحبا|صلوا على (?:النبي|محمد)|و?بالله نستعين|العرض رقم \d+|حماة(?=\s*$)|للبيع)[\s،.!…:-]*)+/;
 const titleOf = (t) => t.split('\n').map((l) => l.replace(/[^\p{L}\p{M}\p{N}\s+،.\/()-]+/gu, ' ').replace(/(?:\+|00)?\d[\d ]{7,}.*$/, '').replace(/[\uFE00-\uFE0F]/g, '').replace(/(?:ال|لل)?تواصل(?: ع| على)?[\s.]*$/, '').replace(/\s+/g, ' ').trim().replace(HELLO, '').trim()).find((l) => l.length > 1)?.slice(0, 60) || '';
 // الوجهات: بطاقة مرشح، وكل ما تعرضه البرامج في dest() (label وfields وadd). id = بطاقة موجودة تملأ الخانات.
 function sendDialog(id, text) {
