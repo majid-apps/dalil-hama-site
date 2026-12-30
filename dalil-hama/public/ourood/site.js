@@ -1,5 +1,5 @@
 // «عروض» (طلب مجيد 30/12): عروض المحلات بتاريخ انتهاء، من settings.offers = { items: [{ id, c: رقم البطاقة, t, d, u: 'YYYY-MM-DD' }] }.
-// زر صغير في الشريط العلوي تحت «الأقرب إليك»، وزر على البطاقة التي لها عرض يحل محل دعوة «اعرض بضاعتك» فلا تكبر البطاقة. المنتهي (بعد يوم u بتوقيت دمشق) لا يظهر. بلا قاعدة ولا صفحة مستقلة.
+// زر صغير في الشريط العلوي بين اسم الدليل و«الأقرب إليك»، وزر على البطاقة التي لها عرض يحل محل دعوة «اعرض بضاعتك» فلا تكبر البطاقة. المنتهي (بعد يوم u بتوقيت دمشق) لا يظهر. بلا قاعدة ولا صفحة مستقلة.
 import { esc } from '/assets/js/core.js';
 
 export function mount(kit) {
@@ -17,15 +17,13 @@ export function mount(kit) {
   document.head.insertAdjacentHTML('beforeend', `<style>.card:has(.ofr-line) div:has(> .goods-ask){display:none}
     ${pair}{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}${pair}>*{grid-column:1/-1}${pair}>.ofr-line,${pair}>.ofr-line+div{grid-column:auto}
     ${pair}>.ofr-line+div>.btn{font-size:13.5px;padding-inline:6px;min-width:0;gap:4px}
-    .ofr-col{display:flex;flex-direction:column;align-items:stretch;gap:3px}.ofr-col>.near-top{height:28px;justify-content:center;font-size:13.5px}
-    .ofr-col>.ofr-top{background:#b4232a;color:#fff;box-shadow:none;border:0}</style>`);
+    .ofr-top{display:flex;flex-direction:column;align-items:center;justify-content:center;width:44px;height:40px;flex:none;border:0;border-radius:12px;background:#b4232a;color:#fff;font:700 11.5px/1.2 var(--font);padding:0}
+    @media (max-width:400px){.topbar .wrap{gap:6px}.topbar .brand{gap:6px;font-size:19px}.topbar .brand small{font-size:11.5px}.topnav .near-top{padding:0 8px;font-size:13px}.topnav .icon-btn{width:36px}}</style>`);
   const header = () => {
     const near = document.querySelector('.topnav .near-top'); if (!near) return;
-    let col = near.closest('.ofr-col'); const on = live().length > 0;
-    if (on && !col) {
-      col = document.createElement('span'); col.className = 'ofr-col'; near.before(col); col.append(near);
-      col.insertAdjacentHTML('beforeend', '<button class="near-top ofr-top" type="button" data-ofr="all">🔥 عروض</button>');
-    } else if (!on && col) { col.before(near); col.remove(); }
+    const on = live().length > 0; const b = document.querySelector('.ofr-top');
+    if (on && !b) near.insertAdjacentHTML('beforebegin', '<button class="ofr-top" type="button" data-ofr="all" aria-label="عروض"><span aria-hidden="true">🔥</span>عروض</button>');
+    else if (!on && b) b.remove();
   };
 
   document.addEventListener('click', (e) => {
