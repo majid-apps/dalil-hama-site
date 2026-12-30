@@ -1,0 +1,191 @@
+// «المطابقات» في إدارة الدليل (طلب مجيد 30/12): يقرن كل طلب بالعرض المناسب من إعلانات البوابات، لتبلّغ الطرفين بواتساب.
+// قراءة فقط من دوال الإدارة (souq وdarb وshahn وamal) بلا جدول ولا دالة جديدة. ما بُلّغ أو تُجوهل يُحفظ في هذا الجهاز.
+import { esc, formatPhone, normalize, telHref, waHref } from '/assets/js/core.js';
+
+const SITE = 'https://dalil-hama.majid.cfd';
+export const BOARDS = {
+  souq: { label: '🛒 بيع وشراء وإيجار', page: '/souq/', want: 'صاحب الطلب', offer: 'العارض' },
+  lost: { label: '🔍 مفقود وموجود', page: '/souq/', want: 'صاحب المفقود', offer: 'من وجده' },
+  darb: { label: '🚗 رفيق الدرب', page: '/darb/', want: 'المسافر', offer: 'صاحب السيارة' },
+  shahn: { label: '📦 اشحنلي', page: '/shahn/', want: 'صاحب البضاعة', offer: 'صاحب السيارة' },
+  amal: { label: '💼 عمل', page: '/amal/', want: 'صاحب العمل', offer: 'الباحث عن عمل' },
+};
+
+// كلمات لا تدل على شيء بعينه
+const STOP = new Set(('للبيع بيع شراء للشراء اشتري نشتري ايجار للايجار اجار للاجار استئجار مطلوب مفقود موجود ضايع ضاع وجدنا لقينا بدي محتاج بحاجه يبحث ابحث عن عمل شغل وظيفه عامل عمال موظف موظفين شاب شباب بنت بنات صبيه سيده '
+  + 'مع من الي علي في او ثم كل غير جديد جديده مستعمل مستعمله نظيف نظيفه نضيف بحاله ممتازه ممتاز جيده جيد شبه اصلي سعر السعر للتواصل تواصل واتساب واتس خاص حماه المدينه سوريه سوريا يلزمنا يلزم لدينا يوجد متوفر قطع قطعه نوع صغير صغيره كبير كبيره محل').split(' ').map(normalize));
+export const words = (...s) => new Set(normalize(s.filter(Boolean).join(' ')).split(' ')
+  .map((w) => w.replace(/^(?:وال|بال|لل|ال)(?=..)/, '').replace(/(?:ات|ين|ون)(?=$)/, '').replace(/ه$/, ''))
+  .filter((w) => w.length > 2 && !STOP.has(w) && !/^\d+$/.test(w)));
+const shared = (a, b) => [...a].filter((w) => b.has(w));
+
+// الأماكن خارج المدينة وما يُفهم من النص
+const PLACES = [['مطار', /مطار/], ['دمشق', /دمشق|الشام/], ['حلب', /حلب(?!وني)/], ['بيروت', /بيروت|لبنان/], ['عمّان', /عمان|الاردن/], ['تركيا', /تركيا|معابر|معبر|باب الهوي|اعزاز/],
+  ['حمص', /حمص/], ['طرطوس', /طرطوس/], ['اللاذقية', /اللاذقيه/], ['إدلب', /ادلب/], ['سلمية', /سلميه/], ['مصياف', /مصياف/], ['محردة', /محرده/], ['السقيلبية', /السقيلبيه/]];
+const places = (a) => {
+  const t = normalize(`${a.from} ${a.to} ${a.note || ''}`).replace(/طريق (?:حلب|حمص|دمشق|مصياف|سلميه|محرده)/g, ' ');
+  return new Set(PLACES.filter(([, re]) => re.test(t)).map(([n]) => n));
+};
+/** يعيد سبب التوافق أو '' */
+function route(w, o) {
+  if (!w.daily && !o.daily && w.day && o.day && Math.abs(Date.parse(w.day) - Date.parse(o.day)) > 86400000) return '';
+  const p = places(w); const q = places(o);
+  if (p.size || q.size) {
+    const hit = shared(p, q);
+    // المطار وحده لا يكفي إن سمّى الطرفان مدينتين مختلفتين
+    const cities = (s) => new Set([...s].filter((x) => x !== 'مطار'));
+    if (!hit.length || (cities(p).size && cities(q).size && !shared(cities(p), cities(q)).length)) return '';
+    return `المكان: ${hit.join('، ')}`;
+  }
+  const hit = shared(words(w.from, w.to), words(o.from, o.to));
+  return hit.length ? `المنطقة: ${hit.join('، ')}` : '';
+}
+
+const ESTATE = [/شق[ةه]|طابق/, /محل|دكان/, /(?<![\u0621-\u064A])(?:بيت|دار|منزل|حوش|فيلا)(?![\u0621-\u064A])/, /[أا]رض|محضر|مزرع/, /مكتب/, /مستودع|قبو/, /غرف[ةه]/];
+// من طلب حياً بعينه لا يقابله إلا عرض يذكره
+const sameArea = (w, o) => w.area === 'حماة المدينة' || normalize(`${o.area} ${o.title} ${o.note || ''}`).includes(normalize(w.area));
+function goods(w, o) {
+  const rent = (d) => d === 'rent' || d === 'loan';
+  if (rent(w.deal) !== rent(o.deal)) return '';
+  if (w.cat !== o.cat && w.cat !== 'other' && o.cat !== 'other') return '';
+  if (w.cat === 'estate' || o.cat === 'estate') {
+    const kind = (a) => ESTATE.findIndex((re) => re.test(a.title));
+    const k = kind(w);
+    return k >= 0 && k === kind(o) && sameArea(w, o) ? `عقار من النوع نفسه، ${o.area}` : '';
+  }
+  // العنوان وحده: الملاحظة تجرّ كلمات عارضة. والخردة لا تُعرض على من يطلب غرضاً يستعمله
+  if (/خرد/.test(o.title) && !/خرد/.test(w.title)) return '';
+  const hit = shared(words(w.title), words(o.title));
+  return hit.length ? `كلمة مشتركة: ${hit.join('، ')}` : '';
+}
+const thing = (w, o) => { const hit = shared(words(w.title, w.note), words(o.title, o.note)); return hit.length ? `كلمة مشتركة: ${hit.join('، ')}` : ''; };
+
+/** [{ key, board, why, want, offer }] من قوائم الإعلانات المنشورة، الأحدث أولاً */
+export function findMatches({ souq = [], darb = [], shahn = [], amal = [] }) {
+  const out = [];
+  const pair = (board, list, isWant, isOffer, test) => {
+    const live = list.filter((a) => a.status === 'live');
+    const offers = live.filter(isOffer);
+    for (const w of live.filter(isWant)) for (const o of offers) {
+      if (w.phone === o.phone) continue;
+      const why = test(w, o);
+      if (why) out.push({ key: `${board}:${w.id}:${o.id}`, board, why, want: w, offer: o });
+    }
+  };
+  pair('souq', souq, (a) => a.kind === 'want', (a) => a.kind === 'offer', goods);
+  pair('lost', souq, (a) => a.kind === 'lost' && a.deal === 'lost', (a) => a.kind === 'lost' && a.deal === 'found', thing);
+  pair('darb', darb, (a) => a.kind === 'want', (a) => a.kind === 'offer', route);
+  pair('shahn', shahn, (a) => a.kind === 'load', (a) => a.kind === 'truck', route);
+  pair('amal', amal, (a) => a.kind === 'need', (a) => a.kind === 'seek', thing);
+  const at = (m) => Math.max(Date.parse(m.want.at) || m.want.id, Date.parse(m.offer.at) || m.offer.id);
+  return out.sort((a, b) => at(b) - at(a));
+}
+
+const title = (board, a) => (board === 'darb' || board === 'shahn' ? `من ${a.from} إلى ${a.to}` : a.title);
+const detail = (a) => [a.area, a.goods, a.price ? `${Number(a.price).toLocaleString('en-US')} ل.س` : '', a.note].filter(Boolean).join('، ');
+/** رسالة لأحد الطرفين فيها إعلان الآخر ورقمه */
+export function message(m, side) {
+  const me = m[side]; const other = m[side === 'want' ? 'offer' : 'want'];
+  const mine = title(m.board, me) === 'من حماة المدينة إلى حماة المدينة' ? (me.note || '').slice(0, 60) : title(m.board, me);
+  const info = [title(m.board, other), detail(other)].filter((x) => x && x !== 'من حماة المدينة إلى حماة المدينة').join('\n');
+  return `السلام عليكم، معك إدارة دليل حماة.\nبخصوص إعلانك «${mine}»: يوجد إعلان قد يناسبك (${BOARDS[m.board][side === 'want' ? 'offer' : 'want']}):\n${info}\nللتواصل: ${other.phone}\n\n${SITE}${BOARDS[m.board].page}`;
+}
+
+export function mount(kit) {
+  const { api, toast, errMsg } = kit;
+  const KEY = 'dh:match';
+  const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* التخزين ممتلئ */ } };
+  const marks = () => read(KEY, {});
+  const done = (m, s = marks()[m.key]) => !!s && (s.x || (s.want && s.offer));
+  const mark = (key, what, on = true) => { const all = marks(); all[key] = { ...all[key], [what]: on ? Date.now() : 0 }; write(KEY, all); };
+
+  let cache = null; let at = 0;
+  async function load(fresh) {
+    if (!fresh && cache && Date.now() - at < 30000) return cache;
+    at = Date.now();
+    cache = (async () => {
+      const boards = ['souq', 'darb', 'shahn', 'amal'];
+      // بوابة محذوفة أو متعطلة لا تمنع الباقي
+      const got = await Promise.all(boards.map((b) => api(`/rest/v1/rpc/${b}_admin`, { method: 'POST', body: { p_act: 'ads', p_arg: {} } }).then((r) => r.ads).catch(() => null)));
+      if (got.every((x) => !x)) throw new Error('تعذّر تحميل الإعلانات');
+      return findMatches(Object.fromEntries(boards.map((b, i) => [b, got[i] || []])));
+    })();
+    cache.catch(() => { cache = null; });
+    return cache;
+  }
+  const open = async (fresh) => (await load(fresh)).filter((m) => !done(m));
+
+  const side = (m, k, s) => {
+    const a = m[k]; const sent = s && s[k];
+    return `<div style="margin-top:8px"><p style="margin:0"><small class="muted">${BOARDS[m.board][k]}</small><br><b>${esc(title(m.board, a))}</b>${detail(a) ? `<br><small>${esc(detail(a))}</small>` : ''}</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><a class="btn ${sent ? 'btn-soft' : 'btn-primary'}" data-wa="${k}" href="${esc(waHref(a.phone, message(m, k)))}" target="_blank" rel="noopener">${sent ? '✓ أُرسلت' : `راسل ${BOARDS[m.board][k]}`}</a><a class="btn btn-soft" href="${esc(telHref(a.phone))}"><bdi dir="ltr">${esc(formatPhone(a.phone))}</bdi></a></div></div>`;
+  };
+
+  let tab = '';
+  async function view(el) {
+    let all;
+    try { all = await load(true); } catch (e) {
+      el.innerHTML = `<div class="empty"><h3>تعذّر التحميل</h3><p>${esc(errMsg(e))}</p><button class="btn btn-soft" type="button">إعادة المحاولة</button></div>`;
+      el.querySelector('button').onclick = () => view(el); return;
+    }
+    if (!location.hash.startsWith('#match')) return;
+    const draw = () => {
+      const s = marks();
+      const todo = all.filter((m) => !done(m, s[m.key])); const old = all.filter((m) => done(m, s[m.key]));
+      const list = todo.filter((m) => !tab || m.board === tab);
+      const chip = (k, label, n) => `<button class="btn ${tab === k ? 'btn-primary' : 'btn-soft'}" type="button" data-tab="${k}">${label} (${n})</button>`;
+      const card = (m) => `<div class="panel" data-key="${esc(m.key)}"><p style="margin:0"><b>${BOARDS[m.board].label}</b> · <small class="muted">${esc(m.why)}</small></p>${side(m, 'want', s[m.key])}${side(m, 'offer', s[m.key])}
+        <p style="margin:10px 0 0"><button class="btn btn-ghost" type="button" data-x>${done(m, s[m.key]) ? 'أعدها إلى القائمة' : 'لا تناسب، أخفها'}</button></p></div>`;
+      const ask = 'Notification' in window && Notification.permission === 'default';
+      el.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${chip('', 'الكل', todo.length)}${Object.entries(BOARDS).map(([k, b]) => chip(k, b.label, todo.filter((m) => m.board === k).length)).join('')}</div>
+        ${ask ? '<p><button class="btn btn-gold" type="button" data-notify>🔔 فعّل إشعار الجهاز</button></p>' : ''}
+        <p class="muted" style="font-size:13px">المطابقة بالكلمات والمكان، فاقرأ الإعلانين قبل المراسلة. الرسالة تُفتح في واتساب ولك أن تعدّلها.</p>
+        ${list.map(card).join('') || '<div class="empty"><h3>لا مطابقات الآن</h3></div>'}
+        ${old.length ? `<details class="panel"><summary><b>المنتهية (${old.length})</b></summary>${old.map(card).join('')}</details>` : ''}`;
+    };
+    draw();
+    el.onclick = (e) => {
+      const t = e.target.closest('[data-tab]');
+      if (t) { tab = t.dataset.tab; draw(); return; }
+      if (e.target.closest('[data-notify]')) { Notification.requestPermission().then(() => draw()); return; }
+      const box = e.target.closest('[data-key]'); if (!box) return;
+      const key = box.dataset.key; const wa = e.target.closest('[data-wa]');
+      if (wa) { mark(key, wa.dataset.wa); setTimeout(draw, 300); return; }
+      if (e.target.closest('[data-x]')) {
+        const m = all.find((x) => x.key === key);
+        if (done(m)) { const s = marks(); delete s[key]; write(KEY, s); } else mark(key, 'x');
+        draw();
+      }
+    };
+  }
+
+  // إشعار بالجديد وحده: مرة لكل مطابقة
+  async function announce() {
+    let list; try { list = await open(true); } catch { return; }
+    const seen = new Set(read('dh:match:seen', []));
+    const fresh = list.filter((m) => !seen.has(m.key));
+    if (!fresh.length) return;
+    write('dh:match:seen', [...seen, ...fresh.map((m) => m.key)].slice(-500));
+    const text = fresh.length === 1 ? `${BOARDS[fresh[0].board].label}: ${title(fresh[0].board, fresh[0].want)}` : `${fresh.length} مطابقات جديدة`;
+    toast(`🔔 مطابقة: ${text}`);
+    if ('Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) {
+      navigator.serviceWorker.ready.then((r) => r.showNotification('دليل حماة: طلب وعرض متوافقان', { body: text, tag: 'dh-match', dir: 'rtl', lang: 'ar', icon: '/assets/img/admin-apple-touch.png', data: { url: '/admin/#match' } })).catch(() => {});
+    }
+  }
+  let timer;
+  const ready = () => { announce(); timer = timer || setInterval(announce, 180000); };
+
+  const task = () => [{ href: '#match', n: 0, rank: 1, label: 'مطابقات طلب وعرض', hint: 'بلّغ الطرفين', icon: 'check', load: () => open().then((l) => l.length) }];
+  // بنود «الوارد»: فيدخل عددها في الشارة الحمراء
+  const inbox = () => open(true).then((l) => l.map((m) => ({
+    at: m.want.at || '', tag: 'مطابقة', phone: m.want.phone, title: `${BOARDS[m.board].label}: ${title(m.board, m.want)}`,
+    text: `يقابله: ${title(m.board, m.offer)} · ${m.why}`,
+    acts: [['open', 'افتح وبلّغ', true], ['x', 'لا تناسب']],
+    run: async (k) => {
+      if (k === 'open') { tab = m.board; location.hash = 'match'; return false; }
+      mark(m.key, 'x'); return true;
+    },
+  })));
+  return { view, task, inbox, ready };
+}

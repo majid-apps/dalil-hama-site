@@ -1,5 +1,5 @@
 // عامل الخدمة: يجعل الدليل يعمل بسرعة وحتى دون إنترنت بعد أول زيارة.
-const VERSION = 'dh-v297';
+const VERSION = 'dh-v298';
 /** قارئ صور الإعلانات (نحو 9 ميغابايت): يبقى على الجهاز بين الإصدارات فلا يُنزَّل مع كل تحديث. يتغير الرقم مع ocr.js إن تغيّرت ملفاته */
 const VAULT = 'dh-ocr-1';
 /** شوارع حماة لخريطة الدبوس في الإدارة: تبقى على الجهاز بين الإصدارات. يتغير ?v= في pinmap.js مع تغيّر الملف */
@@ -136,3 +136,13 @@ async function staleWhileRevalidate(req, key = req) {
   }).catch(() => hit);
   return hit || net;
 }
+
+// الضغط على إشعار الإدارة يفتح صفحته
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || '/';
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then((list) => {
+    const c = list.find((x) => new URL(x.url).pathname.startsWith('/admin/'));
+    return c ? c.focus().then(() => c.navigate(url)) : self.clients.openWindow(url);
+  }));
+});
