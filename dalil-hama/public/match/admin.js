@@ -38,6 +38,9 @@ export function items(title) {
 const spelled = (title, stems) => title.split(/\s+/).filter((w) => stems.some((s) => [...words(w.replace(/^و(?=...)/, ''))][0] === s.split(' ')[0])).join('، ') || stems.join('، ');
 // مشترٍ للتالف لا يُعرض عليه الجديد
 const BROKEN = /عاطل|خربان|معطل|محروق|خرد/;
+// «دفعة واحدة»: لا يُعرض على من يطلب قطعة منها
+const LOT = /دفعه واحده|جمله واحده|كامله واحده/;
+const WHOLE = /بضاع|سوبرماركت|ماركت|بقالي/;
 // «عفش بيت» و«أدوات منزلية»: دفعة أغراض لا غرض بعينه
 const HOUSE = /عفش|(?:اغراض|ادوات) منزلي/;
 
@@ -82,6 +85,7 @@ function goods(w, o) {
   const wt = normalize(w.title); const ot = normalize(o.title);
   if (/خرد/.test(ot) && !/خرد/.test(wt)) return '';
   if (BROKEN.test(wt) && !BROKEN.test(normalize(`${o.title} ${o.note || ''}`))) return '';
+  if (LOT.test(normalize(`${o.title} ${o.note || ''}`))) return WHOLE.test(normalize(`${w.title} ${w.note || ''}`)) ? 'البضاعة كاملة' : '';
   // من يجمع أغراض البيوت لا يُعرض عليه محل مفروشات
   if (HOUSE.test(wt)) return HOUSE.test(ot) ? 'أغراض منزلية' : '';
   const hit = shared(items(w.title), items(o.title));
