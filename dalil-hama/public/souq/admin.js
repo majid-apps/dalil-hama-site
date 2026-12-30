@@ -1,5 +1,5 @@
 // «سوق حماة» في إدارة الدليل: ما ينتظر الموافقة أولاً، ثم البقية (حذف، إعادة إظهار، حظر رقم) تحت شاشة «البرامج».
-import { esc, formatPhone, normalizePhone, toLatinDigits } from '/assets/js/core.js';
+import { esc, formatPhone, normalizePhone, toLatinDigits, normalize } from '/assets/js/core.js';
 
 export function mount(kit) {
   const { api, toast, errMsg, confirmBox } = kit;
@@ -10,10 +10,26 @@ export function mount(kit) {
   const KINDS = [['offer', 'معروض (للبيع، للإيجار…)'], ['want', 'مطلوب (للشراء، للاستئجار…)'], ['lost', 'مفقود أو موجود']];
   // النوع والقسم من نص الرسالة
   const DEALS = [['rent', /إيجار|ايجار|آجار|اجار|استئجار|للأجرة/], ['free', /مجان|تبرع|لوجه الله/], ['swap', /تبديل|للبدل|مبادلة/], ['loan', /إعارة|اعارة|استعارة/]];
-  const CATS = [['estate', /بيت|شق[ةه]|منزل|محل|أرض|ارض|عقار|مزرع[ةه]|مستودع|(?:^|\s)(?:دار|حوش|ملحق|دكان|محضر|فيلا|طابو)(?=\s|$)/], ['car', /سيارة|دراجة|موتور|بسكليت/], ['device', /موبايل|جوال|لابتوب|كمبيوتر|شاشة|تلفزيون|راوتر/],
-    ['medical', /كرسي متحرك|سرير مشفى|عكاز|طبي|أكسجين|اكسجين/], ['home', /براد|غسالة|غرفة|كنباي|طقم|فرن|مروحة|مكيف|سجاد/], ['work', /مكنة|ماكينة|معدات|فترينة|رفوف|مولدة/]];
+  // كلمة كاملة (مع ال وو ولل وبال): «منزلية» ليست «منزل»
+  const word = (list) => new RegExp(`(?:^|[\\s(«])(?:و)?(?:ال|لل|بال)?(?:${list})(?=$|[\\s،.,:)»])`);
+  const CATS = [['estate', word('بيت|شق[ةه]|شقتين|منزل|محل|محلين|[أا]رض|عقار|مزرع[ةه]|مستودع|دار|حوش|ملحق|دكان|محضر|فيلا|طابو|مكتب|مكاتب|قبو')], ['car', /سيارة|دراجة|موتور|بسكليت/], ['device', /موبايل|جوال|لابتوب|كمبيوتر|شاشة|تلفزيون|راوتر/],
+    ['medical', /كرسي متحرك|سرير مشفى|عكاز|طبي|أكسجين|اكسجين/], ['home', /براد|غسال|غرف[ةه]|غرف نوم|كنب|كنباي|طقم|فرن|مروحة|مكيف|سجاد|مفروشات|مطابخ|خزان[ةه]|ديوان|دفاي[ةه]|صوبي?[ةه]|مغسل[ةه]|طاول[ةه]|تخت|سرير/], ['work', /مكنة|ماكينة|معدات|فترينة|رفوف|مولدة/]];
   const pick = (list, text, other) => (list.find(([, re]) => re.test(text)) || [other])[0];
-  const add = (kind, v) => api('/rest/v1/rpc/souq_add', { method: 'POST', body: { p: { kind, deal: kind === 'lost' ? (/لقيت|وجدت|وجدنا|عثر|موجود/.test(v.note) && !/مفقود|ضاع|فقد/.test(v.note) ? 'found' : 'lost') : pick(DEALS, `${v.note} ${v.title}`, 'sale'), cat: pick(CATS, `${v.title} ${v.note}`, 'other'), note: v.note, phone: v.phone, title: v.title, area: v.area } } });
+  // الغرض يُحكم به أولاً، ثم نص الرسالة («البيع من بيت» ليس عقاراً)
+  const catOf = (title, note) => pick(CATS, title, '') || pick(CATS, String(note).replace(/من (?:ال)?بيت/g, ''), 'other');
+  const bag = (a) => new Set(normalize(`${a.title} ${a.note}`).split(' ').filter((w) => w.length > 2));
+  /** إعلان منشور للرقم نفسه يشبهه في معظم كلماته */
+  const twin = (ads, p) => ads.find((a) => {
+    if (a.phone !== p.phone || a.deal !== p.deal) return false;
+    const x = bag(a); const y = bag(p);
+    return [...x].filter((w) => y.has(w)).length >= 0.7 * Math.min(x.size, y.size);
+  });
+  const add = async (kind, v) => {
+    const p = { kind, deal: kind === 'lost' ? (/لقيت|وجدت|وجدنا|عثر|موجود/.test(v.note) && !/مفقود|ضاع|فقد/.test(v.note) ? 'found' : 'lost') : pick(DEALS, `${v.note} ${v.title}`, 'sale'), cat: catOf(v.title, v.note), note: v.note, phone: v.phone, title: v.title, area: v.area };
+    const old = twin((await call('ads')).ads, p);
+    if (old && !(await kit.confirmBox(`للرقم إعلان يشبهه: «${old.title}». أتنشره مع ذلك؟`, { ok: 'انشره' }))) return { ok: false, error: 'dup' };
+    return api('/rest/v1/rpc/souq_add', { method: 'POST', body: { p } });
+  };
   // إضافة ما يصل على واتساب بلا شروط (0094): لصق الرسالة يملأ الرقم والملاحظة
   function quick(el, box) {
     const d = document.createElement('details');
@@ -34,7 +50,7 @@ export function mount(kit) {
       const v = { note: f.note.value, phone: normalizePhone(toLatinDigits(f.phone.value)), title: f.title.value, area: f.area.value };
       try {
         const r = await add(f.kind.value, v);
-        if (!r.ok) { toast('تحقق من الرقم والحقول', true); return; }
+        if (!r.ok) { toast(r.error === 'dup' ? 'لم يُنشر: مكرر' : 'تحقق من الرقم والحقول', true); return; }
         toast('نُشر الإعلان'); panel(el);
       } catch (er) { toast(errMsg(er), true); }
     };

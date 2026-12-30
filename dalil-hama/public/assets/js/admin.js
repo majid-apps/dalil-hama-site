@@ -4206,6 +4206,9 @@ function emRow(e) {
 }
 
 // ─────────────── أضف من رسالة / أرسل بطاقة إلى مكانها ───────────────
+// أول سطر فيه غرض: بلا تحية ولا دعاء ولا رموز
+const HELLO = /^(?:(?:و?السلام عليكم(?: و ?رحمة الله)?(?: وبركاته)?|يا ?[أا]?جبار|يا ?رزاق|يا ?كريم|يا ?رب|بسم الله(?: الرحمن الرحيم)?|مرحبا|صلوا على (?:النبي|محمد)|للبيع)[\s،.!…:-]*)+/;
+const titleOf = (t) => t.split('\n').map((l) => l.replace(/[^\p{L}\p{M}\p{N}\s+،.\/()-]+/gu, ' ').replace(/(?:\+|00)?\d[\d ]{7,}.*$/, '').replace(/[\uFE00-\uFE0F]/g, '').replace(/(?:ال|لل)?تواصل(?: ع| على)?[\s.]*$/, '').replace(/\s+/g, ' ').trim().replace(HELLO, '').trim()).find((l) => l.length > 1)?.slice(0, 60) || '';
 // الوجهات: بطاقة مرشح، وكل ما تعرضه البرامج في dest() (label وfields وadd). id = بطاقة موجودة تملأ الخانات.
 function sendDialog(id, text) {
   const r = id ? A.byId.get(id) : null;
@@ -4231,7 +4234,7 @@ function sendDialog(id, text) {
     const t = fe.note.value;
     if (!picked) { const i = dests.findIndex((d) => d.match && d.match.test(t)); fe.dest.value = i < 0 ? '' : String(i); show(); }
     const d = dests[fe.dest.value];
-    if (d && d.fields.includes('title') && !fe.title.dataset.own) fe.title.value = (t.split('\n').find((l) => l.trim()) || '').replace(/(?:\+|00)?\d[\d ]{7,}.*$/, '').trim().slice(0, 60);
+    if (d && d.fields.includes('title') && !fe.title.dataset.own) fe.title.value = titleOf(t);
     const m = t.match(/حي\s+(\S+)/); if (m && !fe.area.dataset.own) fe.area.value = m[1].replace(/[.،,]$/, '');
   };
   for (const k of ['title', 'area']) fe[k].oninput = () => { fe[k].dataset.own = '1'; };
@@ -4267,7 +4270,8 @@ function sendDialog(id, text) {
     if (!/^09\d{8}$/.test(v.phone)) { toast('يلزم رقم جوال 09xxxxxxxx', true); return; }
     const btn = f.querySelector('button'); btn.disabled = true;
     try {
-      if ((await d.add(v)).ok) { toast('نُشر الإعلان ✓'); closeSheet(); } else { toast('تحقق من الرقم والخانات', true); btn.disabled = false; }
+      const r = await d.add(v);
+      if (r.ok) { toast('نُشر الإعلان ✓'); closeSheet(); } else { toast(r.error === 'dup' ? 'لم يُنشر: مكرر' : 'تحقق من الرقم والخانات', true); btn.disabled = false; }
     } catch (er) { toast(errMsg(er), true); btn.disabled = false; }
   };
 }
