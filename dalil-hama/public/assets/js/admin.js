@@ -112,6 +112,9 @@ async function api(path, opts = {}, retry = true) {
   try {
     const out = await request(path, { ...opts, token });
     perf.push({ at: new Date(), m: opts.method || 'GET', path: path.replace('/rest/v1/', '').slice(0, 60), ms: Math.round(performance.now() - t0), ok: true });
+    // إعلان بوابة أضيف من أي شاشة: يُخبر البرامج (المطابقات)
+    const ad = out && out.ok && /\/rpc\/(souq|amal|darb|shahn)_add$/.exec(path);
+    if (ad) P.hook('added', ad[1], out.id);
     return out;
   } catch (e) {
     perf.push({ at: new Date(), m: opts.method || 'GET', path: path.replace('/rest/v1/', '').slice(0, 60), ms: Math.round(performance.now() - t0), ok: false });

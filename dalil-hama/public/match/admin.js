@@ -96,6 +96,12 @@ export function message(m, side) {
   const info = [title(m.board, other), detail(other)].filter((x) => x && x !== 'من حماة المدينة إلى حماة المدينة').join('\n');
   return `السلام عليكم، معك إدارة دليل حماة.\nبخصوص إعلانك «${mine}»: يوجد إعلان قد يناسبك (${BOARDS[m.board][side === 'want' ? 'offer' : 'want']}):\n${info}\nللتواصل: ${other.phone}\n\n${SITE}${BOARDS[m.board].page}`;
 }
+/** رسالة واحدة لصاحب طلب فيها كل ما يقابله */
+export function messageAll(list) {
+  const { board, want } = list[0];
+  const lines = list.map((m) => `• ${title(board, m.offer)}: ${m.offer.phone}`).join('\n');
+  return `السلام عليكم، معك إدارة دليل حماة.\nبخصوص إعلانك «${title(board, want)}»: هذه إعلانات قد تناسبك:\n${lines}\n\n${SITE}${BOARDS[board].page}`;
+}
 
 export function mount(kit) {
   const { api, toast, errMsg } = kit;
@@ -128,6 +134,37 @@ export function mount(kit) {
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><a class="btn ${sent ? 'btn-soft' : 'btn-primary'}" data-wa="${k}" href="${esc(waHref(a.phone, message(m, k)))}" target="_blank" rel="noopener">${sent ? '✓ أُرسلت' : `راسل ${BOARDS[m.board][k]}`}</a><a class="btn btn-soft" href="${esc(telHref(a.phone))}"><bdi dir="ltr">${esc(formatPhone(a.phone))}</bdi></a></div></div>`;
   };
 
+  const card = (m, s) => `<div class="panel" data-key="${esc(m.key)}"><p style="margin:0"><b>${BOARDS[m.board].label}</b> · <small class="muted">${esc(m.why)}</small></p>${side(m, 'want', s[m.key])}${side(m, 'offer', s[m.key])}
+        <p style="margin:10px 0 0"><button class="btn btn-ghost" type="button" data-x>${done(m, s[m.key]) ? 'أعدها إلى القائمة' : 'لا تناسب، أخفها'}</button></p></div>`;
+  /** نقرة على بطاقة مطابقة: صحيح إن لزم إعادة الرسم */
+  const act = (e, all, redraw) => {
+    const box = e.target.closest('[data-key]'); if (!box) return;
+    const key = box.dataset.key; const wa = e.target.closest('[data-wa]');
+    if (wa) { mark(key, wa.dataset.wa); setTimeout(redraw, 300); return; }
+    if (e.target.closest('[data-x]')) {
+      const m = all.find((x) => x.key === key);
+      if (done(m)) { const s = marks(); delete s[key]; write(KEY, s); } else mark(key, 'x');
+      redraw();
+    }
+  };
+
+  // فور إضافة إعلان من الإدارة: تُعرض مطابقاته ورسائلها الجاهزة دون انتظار
+  async function added(board, id) {
+    let all; try { all = await load(true); } catch { return; }
+    const list = all.filter((m) => (m.board === 'lost' ? 'souq' : m.board) === board && (m.want.id === id || m.offer.id === id) && !done(m));
+    if (!list.length) { toast('نُشر، ولا يقابله إعلان الآن'); return; }
+    write('dh:match:seen', [...read('dh:match:seen', []), ...list.map((m) => m.key)].slice(-500));
+    const sh = kit.openSheet(`🔔 وجدنا ${list.length} مطابقة`, '<div data-list></div>');
+    const box = sh.querySelector('[data-list]');
+    const draw = () => {
+      const s = marks();
+      const many = list.length > 1 && list.every((m) => m.want.id === list[0].want.id);
+      box.innerHTML = (many ? `<p><a class="btn btn-primary" href="${esc(waHref(list[0].want.phone, messageAll(list)))}" target="_blank" rel="noopener">راسل ${BOARDS[list[0].board].want} برسالة واحدة فيها الكل</a></p>` : '') + list.map((m) => card(m, s)).join('');
+    };
+    draw();
+    box.onclick = (e) => act(e, list, draw);
+  }
+
   let tab = '';
   async function view(el) {
     let all;
@@ -141,28 +178,19 @@ export function mount(kit) {
       const todo = all.filter((m) => !done(m, s[m.key])); const old = all.filter((m) => done(m, s[m.key]));
       const list = todo.filter((m) => !tab || m.board === tab);
       const chip = (k, label, n) => `<button class="btn ${tab === k ? 'btn-primary' : 'btn-soft'}" type="button" data-tab="${k}">${label} (${n})</button>`;
-      const card = (m) => `<div class="panel" data-key="${esc(m.key)}"><p style="margin:0"><b>${BOARDS[m.board].label}</b> · <small class="muted">${esc(m.why)}</small></p>${side(m, 'want', s[m.key])}${side(m, 'offer', s[m.key])}
-        <p style="margin:10px 0 0"><button class="btn btn-ghost" type="button" data-x>${done(m, s[m.key]) ? 'أعدها إلى القائمة' : 'لا تناسب، أخفها'}</button></p></div>`;
       const ask = 'Notification' in window && Notification.permission === 'default';
       el.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${chip('', 'الكل', todo.length)}${Object.entries(BOARDS).map(([k, b]) => chip(k, b.label, todo.filter((m) => m.board === k).length)).join('')}</div>
         ${ask ? '<p><button class="btn btn-gold" type="button" data-notify>🔔 فعّل إشعار الجهاز</button></p>' : ''}
         <p class="muted" style="font-size:13px">المطابقة بالكلمات والمكان، فاقرأ الإعلانين قبل المراسلة. الرسالة تُفتح في واتساب ولك أن تعدّلها.</p>
-        ${list.map(card).join('') || '<div class="empty"><h3>لا مطابقات الآن</h3></div>'}
-        ${old.length ? `<details class="panel"><summary><b>المنتهية (${old.length})</b></summary>${old.map(card).join('')}</details>` : ''}`;
+        ${list.map((m) => card(m, s)).join('') || '<div class="empty"><h3>لا مطابقات الآن</h3></div>'}
+        ${old.length ? `<details class="panel"><summary><b>المنتهية (${old.length})</b></summary>${old.map((m) => card(m, s)).join('')}</details>` : ''}`;
     };
     draw();
     el.onclick = (e) => {
       const t = e.target.closest('[data-tab]');
       if (t) { tab = t.dataset.tab; draw(); return; }
       if (e.target.closest('[data-notify]')) { Notification.requestPermission().then(() => draw()); return; }
-      const box = e.target.closest('[data-key]'); if (!box) return;
-      const key = box.dataset.key; const wa = e.target.closest('[data-wa]');
-      if (wa) { mark(key, wa.dataset.wa); setTimeout(draw, 300); return; }
-      if (e.target.closest('[data-x]')) {
-        const m = all.find((x) => x.key === key);
-        if (done(m)) { const s = marks(); delete s[key]; write(KEY, s); } else mark(key, 'x');
-        draw();
-      }
+      act(e, all, draw);
     };
   }
 
@@ -193,5 +221,5 @@ export function mount(kit) {
       mark(m.key, 'x'); return true;
     },
   })));
-  return { view, task, inbox, ready };
+  return { view, task, inbox, ready, added };
 }
