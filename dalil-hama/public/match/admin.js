@@ -13,13 +13,33 @@ export const BOARDS = {
 
 // كلمات لا تدل على شيء بعينه
 const STOP = new Set(('للبيع بيع شراء للشراء اشتري نشتري ايجار للايجار اجار للاجار استئجار مطلوب مفقود موجود ضايع ضاع وجدنا لقينا بدي محتاج بحاجه يبحث ابحث عن عمل شغل وظيفه عامل عمال موظف موظفين شاب شباب بنت بنات صبيه سيده '
-  + 'مع من الي علي في او ثم كل غير جديد جديده مستعمل مستعمله نظيف نظيفه نضيف بحاله ممتازه ممتاز جيده جيد شبه اصلي سعر السعر للتواصل تواصل واتساب واتس خاص حماه المدينه سوريه سوريا يلزمنا يلزم لدينا يوجد متوفر قطع قطعه نوع صغير صغيره كبير كبيره محل').split(' ').map(normalize));
+  + 'منشتري مشتري قياس جميع انواع منزل منزلي منزليه بيت ادوات اغراض تسويق طقم كامل كامله خصم عرض عروض قديم قديمه عاطل عاطله مستلزمات مخلفات نحو معلم فني صانع كوادر خبره مع من الي علي في او ثم كل غير جديد جديده مستعمل مستعمله نظيف نظيفه نضيف بحاله ممتازه ممتاز جيده جيد شبه اصلي سعر السعر للتواصل تواصل واتساب واتس خاص حماه المدينه سوريه سوريا يلزمنا يلزم لدينا يوجد متوفر قطع قطعه نوع صغير صغيره كبير كبيره محل').split(' ').map(normalize));
 // واو العطف تلتصق بالكلمة («وعجانة»): تُحسب الكلمة بها ودونها
 export const words = (...s) => new Set(normalize(s.filter(Boolean).join(' ')).split(' ')
   .flatMap((w) => (w.length > 3 && w[0] === 'و' ? [w, w.slice(1)] : [w]))
   .map((w) => w.replace(/^(?:وال|بال|لل|ال)(?=..)/, '').replace(/(?:ات|ين|ون)(?=$)/, '').replace(/ه$/, ''))
   .filter((w) => w.length > 2 && !STOP.has(w) && !/^\d+$/.test(w)));
 const shared = (a, b) => [...a].filter((w) => b.has(w));
+/** الأغراض التي يسمّيها العنوان: أول كلمة دالّة، وما عُطف عليها بالواو («عجانة وفرن»).
+ *  كلمة لاحقة وصفٌ لا غرض: «مغسلة مع خلاط نحاس» ليست نحاساً. و«غرفة نوم» غير «غرفة ضيوف» */
+export function items(title) {
+  const raw = normalize(title).split(' '); const out = new Set(); let first = true;
+  raw.forEach((w, i) => {
+    const joined = w.length > 3 && w[0] === 'و';
+    const k = [...words(joined ? w.slice(1) : w)][0];
+    if (!k || !(first || joined)) return;
+    first = false;
+    const next = k === 'غرف' && [...words(raw[i + 1] || '')][0];
+    out.add(next ? `${k} ${next}` : k);
+  });
+  return out;
+}
+// الكلمة كما كتبها صاحبها، لا جذرها
+const spelled = (title, stems) => title.split(/\s+/).filter((w) => stems.some((s) => [...words(w.replace(/^و(?=...)/, ''))][0] === s.split(' ')[0])).join('، ') || stems.join('، ');
+// مشترٍ للتالف لا يُعرض عليه الجديد
+const BROKEN = /عاطل|خربان|معطل|محروق|خرد/;
+// «عفش بيت» و«أدوات منزلية»: دفعة أغراض لا غرض بعينه
+const HOUSE = /عفش|(?:اغراض|ادوات) منزلي/;
 
 // الأماكن خارج المدينة وما يُفهم من النص
 const PLACES = [['مطار', /مطار/], ['دمشق', /دمشق|الشام/], ['حلب', /حلب(?!وني)/], ['بيروت', /بيروت|لبنان/], ['عمّان', /عمان|الاردن/], ['تركيا', /تركيا|معابر|معبر|باب الهوي|اعزاز/],
@@ -58,13 +78,20 @@ function goods(w, o) {
     const k = kind(w);
     return k >= 0 && k === kind(o) && sameArea(w, o) ? `عقار من النوع نفسه، ${o.area}` : '';
   }
-  // العنوان وحده: الملاحظة تجرّ كلمات عارضة. والخردة لا تُعرض على من يطلب غرضاً يستعمله
-  if (/خرد/.test(o.title) && !/خرد/.test(w.title)) return '';
-  const hit = shared(words(w.title), words(o.title));
-  if (hit.length) return `كلمة مشتركة: ${hit.join('، ')}`;
+  // الغرض نفسه لا أي كلمة مشتركة. والخردة لا تُعرض على من يطلب غرضاً يستعمله
+  const wt = normalize(w.title); const ot = normalize(o.title);
+  if (/خرد/.test(ot) && !/خرد/.test(wt)) return '';
+  if (BROKEN.test(wt) && !BROKEN.test(normalize(`${o.title} ${o.note || ''}`))) return '';
+  // من يجمع أغراض البيوت لا يُعرض عليه محل مفروشات
+  if (HOUSE.test(wt)) return HOUSE.test(ot) ? 'أغراض منزلية' : '';
+  const hit = shared(items(w.title), items(o.title));
+  if (hit.length) return `الغرض: ${spelled(w.title, hit)}`;
   return kitchen(w) && kitchen(o) ? 'معدات مطاعم وأفران' : '';
 }
 const thing = (w, o) => { const hit = shared(words(w.title, w.note), words(o.title, o.note)); return hit.length ? `كلمة مشتركة: ${hit.join('، ')}` : ''; };
+
+// في العمل تكفي الصنعة في العنوانين: «معلم» وحدها لا تجمع النجار بالمليّس
+const trade = (w, o) => { const hit = shared(words(w.title), words(o.title)); return hit.length ? `الصنعة: ${hit.join('، ')}` : ''; };
 
 /** [{ key, board, why, want, offer }] من قوائم الإعلانات المنشورة، الأحدث أولاً */
 export function findMatches({ souq = [], darb = [], shahn = [], amal = [] }) {
@@ -82,7 +109,7 @@ export function findMatches({ souq = [], darb = [], shahn = [], amal = [] }) {
   pair('lost', souq, (a) => a.kind === 'lost' && a.deal === 'lost', (a) => a.kind === 'lost' && a.deal === 'found', thing);
   pair('darb', darb, (a) => a.kind === 'want', (a) => a.kind === 'offer', route);
   pair('shahn', shahn, (a) => a.kind === 'load', (a) => a.kind === 'truck', route);
-  pair('amal', amal, (a) => a.kind === 'need', (a) => a.kind === 'seek', thing);
+  pair('amal', amal, (a) => a.kind === 'need', (a) => a.kind === 'seek', trade);
   const at = (m) => Math.max(Date.parse(m.want.at) || m.want.id, Date.parse(m.offer.at) || m.offer.id);
   return out.sort((a, b) => at(b) - at(a));
 }
