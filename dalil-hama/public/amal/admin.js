@@ -11,6 +11,7 @@ export function mount(kit) {
   function quick(el, box) {
     const d = document.createElement('details');
     d.style.cssText = 'border-top:1px solid var(--line);padding:10px 0';
+    d.dataset.quick = '';
     d.innerHTML = `<summary><b>➕ إضافة إعلان من رسالة</b></summary><form style="display:grid;gap:8px;margin-top:8px">
       <textarea name="note" class="input" rows="3" placeholder="الصق رسالة واتساب"></textarea>
       <select name="kind" class="input">${[['need','مطلوب: إصلاح/عامل/موظف'],['seek','معروض: صنعة/خبرة/ورشة']].map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
@@ -33,6 +34,26 @@ export function mount(kit) {
     };
     box.querySelector('summary').after(d);
   }
+  // بوابات البرنامج في أسفل الشاشة (طلب مجيد 31/12)
+  const GATES = [['need', '👔', 'يطلبون'], ['seek', '🧰', 'يعرضون'], ['add', '➕', 'أضف'], ['match', '🤝', 'مطابقات'], ['more', '⚙️', 'المزيد']];
+  const gateOf = (a) => [a.kind, ...(a.status === 'wait' || a.status === 'hidden' || a.reports ? ['more'] : [])].join(' ');
+  let gate = 'need';
+  function showGates(box, ads) {
+    const paint = () => {
+      let n = 0;
+      for (const r of box.querySelectorAll('[data-gate]')) { const on = r.dataset.gate.split(' ').includes(gate); r.classList.toggle('gate-off', !on); if (on && r.dataset.id) n++; }
+      const search = box.querySelector('input[type=search]'); if (search) search.classList.toggle('gate-off', gate === 'add' || gate === 'more');
+      const quickBox = box.querySelector('[data-quick]'); quickBox.classList.toggle('gate-off', gate !== 'add'); quickBox.open = gate === 'add';
+      box.querySelector('[data-none]').hidden = n > 0 || gate === 'add';
+      box.querySelector('[data-back]').classList.toggle('gate-off', gate !== 'more');
+      kit.gates(GATES.map(([k, ic, l]) => [k, ic, l, k === 'add' || k === 'match' ? 0 : ads.filter((a) => gateOf(a).split(' ').includes(k)).length]), gate, (k) => {
+        if (k === 'match') { location.hash = 'match?b=amal'; return; }
+        gate = k; paint(); window.scrollTo(0, 0);
+      });
+    };
+    box.querySelector('summary').insertAdjacentHTML('afterend', '<p class="muted" data-none hidden>لا شيء هنا.</p>');
+    paint();
+  }
   async function panel(el) {
     const q = location.hash.split('?')[1] || '';   // من «مهام اليوم»: amal
     if (q && !q.startsWith('amal')) return;
@@ -50,13 +71,14 @@ export function mount(kit) {
     box.id = 'amal-ads'; box.className = 'panel';
     const wait = ads.filter((a) => a.status === 'wait').length;
     box.open = !!q || wait > 0;
-    box.innerHTML = `<summary><b>إعلانات وظائف وأعمال (${ads.length})${wait ? ` · ${wait} تنتظر` : ''}</b></summary>${ads.map((a) => `<div data-id="${a.id}" style="border-top:1px solid var(--line);padding:10px 0">
+    box.innerHTML = `<summary><b>إعلانات وظائف وأعمال (${ads.length})${wait ? ` · ${wait} تنتظر` : ''}</b></summary>${ads.map((a) => `<div data-id="${a.id}" data-gate="${gateOf(a)}" style="border-top:1px solid var(--line);padding:10px 0">
         <p>${KIND[a.kind]} (${JOB[a.job]}): <b>${esc(a.title)}</b>، ${esc(a.area)}<br>${a.name ? `${esc(a.name)}، ` : ''}<bdi dir="ltr">${esc(formatPhone(a.phone))}</bdi> · ${STATE[a.status]}${a.reports ? ` · بلاغات ${a.reports}` : ''}${a.note ? `<br>${esc(a.note)}` : ''}</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap">${a.status === 'wait' ? '<button class="btn btn-primary" type="button" data-am="ok">موافقة ونشر</button>' : ''}${a.status === 'hidden' || a.reports ? `<button class="btn btn-soft" type="button" data-am="show">${a.status === 'hidden' ? 'أعد إظهاره' : 'تجاهل البلاغ'}</button>` : ''}<button class="btn btn-soft" type="button" data-am="drop">${a.status === 'wait' ? 'رفض' : 'حذف'}</button><button class="btn btn-soft" type="button" data-am="ban">حظر الرقم</button></div></div>`).join('')}
-      ${q ? `<p style="margin-top:12px"><a class="btn btn-soft" href="#progs">كل البرامج</a></p><style>:has(> #amal-ads) > :not(#amal-ads) { display: none; }</style>` : ''}
-      ${banned.map((p) => `<p data-phone="${esc(p)}" style="border-top:1px solid var(--line);padding-top:10px">محظور <bdi dir="ltr">${esc(formatPhone(p))}</bdi> <button class="btn btn-soft" type="button" data-am="unban">رفع الحظر</button></p>`).join('')}`;
+      ${q ? `<p style="margin-top:12px" data-back><a class="btn btn-soft" href="#progs">كل البرامج</a></p><style>:has(> #amal-ads) > :not(#amal-ads) { display: none; }</style>` : ''}
+      ${banned.map((p) => `<p data-phone="${esc(p)}" data-gate="more" style="border-top:1px solid var(--line);padding-top:10px">محظور <bdi dir="ltr">${esc(formatPhone(p))}</bdi> <button class="btn btn-soft" type="button" data-am="unban">رفع الحظر</button></p>`).join('')}`;
     el.append(box); if (kit.filterRows) kit.filterRows(box);
     quick(el, box);
+    if (q) showGates(box, ads);
     box.onclick = async (e) => {
       const b = e.target.closest('[data-am]'); if (!b) return;
       e.stopPropagation();

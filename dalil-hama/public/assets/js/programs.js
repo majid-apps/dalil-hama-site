@@ -3,12 +3,12 @@
 // site: أزراره في الدليل. admin: شاشته في الإدارة، وview اسمها ومكانها. css: تنسيق أزراره (ومثله سطر <link> في index.html). lazy: ملف يحمّله site.js عند الضغط، ويُحفظ مسبقاً ليعمل دون إنترنت. owner: زره في صفحة صاحب الرقم (skip: تصنيفات لا تبيع، فلا يظهر لها).
 // هذا الملف يُستورد بلا ?v= فيُتحقق منه مع كل فتح، ويقرؤه sw.js ليحفظ ملفات البرامج دون إنترنت: أبقِ الروابط نصوصاً صريحة.
 export const PROGRAMS = {
-  darb: { site: '/darb/site.js?v=6', admin: '/darb/admin.js?v=15' },
-  shahn: { site: '/shahn/site.js?v=5', admin: '/shahn/admin.js?v=15' },
-  amal: { site: '/amal/site.js?v=10', admin: '/amal/admin.js?v=16' },
-  souq: { site: '/souq/site.js?v=9', admin: '/souq/admin.js?v=18' },
+  darb: { site: '/darb/site.js?v=6', admin: '/darb/admin.js?v=16' },
+  shahn: { site: '/shahn/site.js?v=5', admin: '/shahn/admin.js?v=16' },
+  amal: { site: '/amal/site.js?v=10', admin: '/amal/admin.js?v=17' },
+  souq: { site: '/souq/site.js?v=9', admin: '/souq/admin.js?v=19' },
   ourood: { site: '/ourood/site.js?v=15', admin: '/ourood/admin.js?v=6' },
-  match: { admin: '/match/admin.js?v=16', view: ['match', 'المطابقات', 'check'] },
+  match: { admin: '/match/admin.js?v=17', view: ['match', 'المطابقات', 'check'] },
   paste: { admin: '/paste/admin.js?v=2', view: ['paste', 'لصق جماعي', 'plus'] },
   fajr: { site: '/fajr/site.js?v=3', css: '/fajr/site.css?v=3', admin: '/fajr/admin.js?v=1', view: ['fajr', 'فرسان الفجر', 'moon'] },
   tasbih: { site: '/tasbih/site.js?v=2', css: '/tasbih/site.css?v=4', lazy: '/tasbih/salawat.js?v=7', admin: '/tasbih/admin.js?v=4', view: ['tasbih', 'المسبحة', 'heart'] },

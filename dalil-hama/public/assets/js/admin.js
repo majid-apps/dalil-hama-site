@@ -680,7 +680,7 @@ function route() {
   if (dl) v = dl.v === 'rm' || dl.v === 'sig' ? 'cands' : 'listings';
   if (dl && (dl.v === 'rm' || dl.v === 'sig')) A.inboxTab = 'rep';
   if (ALIAS[v]) { if (ALIAS[v][1]) A.inboxTab = ALIAS[v][1]; v = ALIAS[v][0]; }
-  if (v === 'diag') { P.hook('shown', v); $('#back').hidden = false; $('#subs').hidden = true; $('#fab').hidden = true; delete $('#content').dataset.at; return viewDiag($('#content')); }
+  if (v === 'diag') { gates(null); P.hook('shown', v); $('#back').hidden = false; $('#subs').hidden = true; $('#fab').hidden = true; delete $('#content').dataset.at; return viewDiag($('#content')); }
   const def = VIEWS.find((x) => x[0] === v) || VIEWS[0];
   $$('#nav a').forEach((a) => (a.dataset.view === def[0] ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   const place = placeOf(def[0]); const { tab } = place;
@@ -694,6 +694,7 @@ function route() {
   const fn = { wared: viewInbox, add: viewAdd, dash: viewDash, progs: viewProgs, cands: viewCands, listings: viewListings, quality: viewQuality, cats: viewCats, areas: viewAreas, io: viewIO, excl: viewExcluded, log: viewLog, settings: viewSettings }[def[0]] || ((el) => viewProgram(def[0], el));
   window.scrollTo(0, 0);
   typed = false;
+  gates(null);   // بوابات البرنامج السابق
   Object.assign($('#content'), { onclick: null, onchange: null, oninput: null }); // مستمعات الشاشة السابقة لا تبقى تعمل في التالية
   const c = $('#content'); const same = c.dataset.at === location.hash; c.dataset.at = location.hash;   // same: تحديث الشاشة نفسها، فيبقى ما فيها حتى يصل الجديد
   fn(c, same);
@@ -4297,8 +4298,18 @@ document.addEventListener('click', (e) => {
 
 // البرامج المستقلة (programs.js، docs/PROGRAMS.md): كل شاشة في مجلد برنامجها. دوالها: view(el)، shown(الشاشة)، ready()، still()، counts()،
 // rowOps(r) وclick(e) لزر في صف البطاقة، task() وquick() في «الإدارة»، dest() وجهات «أضف من رسالة»، progs(el) في «البرامج»، backup() في النسخة الكاملة
+/** بوابات البرنامج: شريط سفلي فوق شريط الإدارة كشريط «الفرسان» (طلب مجيد 31/12). items: [[مفتاح، أيقونة، اسم، عدد]]، وبلا وسيط يُزال */
+function gates(items, at, pick) {
+  let nav = $('#gates');
+  document.body.classList.toggle('has-gates', !!items);
+  if (!items) { if (nav) nav.remove(); return; }
+  if (!nav) { nav = Object.assign(document.createElement('nav'), { id: 'gates', className: 'gates' }); nav.setAttribute('aria-label', 'بوابات البرنامج'); $('.shell').append(nav); }
+  nav.innerHTML = items.map(([k, ic, l, n]) => `<button type="button" data-g="${k}" aria-current="${k === at}"><span>${ic}</span>${l}${n ? `<b>${fmtNum(n)}</b>` : ''}</button>`).join('');
+  nav.onclick = (e) => { const b = e.target.closest('[data-g]'); if (b) pick(b.dataset.g); };
+}
+
 const P = loadPrograms('admin', {
-  $, $$, I, A, api, rpc, toast, errMsg, confirmBox, openSheet, closeSheet, filterRows, fmtDate, saveCsv, onView, hubCounts, ownerToken, registerOwnerLink,
+  $, $$, I, A, api, rpc, toast, errMsg, confirmBox, openSheet, closeSheet, filterRows, fmtDate, saveCsv, onView, hubCounts, ownerToken, registerOwnerLink, gates,
 }, (id) => {
   // ملف وصل متأخراً (شبكة بطيئة): تُعاد شاشته، أو الشاشة التي تعرض ما عنده (الوارد والبرامج…) ما دمت لا تكتب فيها
   if (!A.me || !$('#content')) return;

@@ -9,6 +9,7 @@ export function mount(kit) {
   function quick(el, box) {
     const d = document.createElement('details');
     d.style.cssText = 'border-top:1px solid var(--line);padding:10px 0';
+    d.dataset.quick = '';
     d.innerHTML = `<summary><b>➕ إضافة إعلان من رسالة</b></summary><form style="display:grid;gap:8px;margin-top:8px">
       <textarea name="note" class="input" rows="3" placeholder="الصق رسالة واتساب"></textarea>
       <select name="kind" class="input">${[['truck','صندوقي فاضي'],['load','عندي بضاعة']].map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
@@ -31,6 +32,26 @@ export function mount(kit) {
     };
     box.querySelector('summary').after(d);
   }
+  // بوابات البرنامج في أسفل الشاشة (طلب مجيد 31/12)
+  const GATES = [['truck', '🚚', 'سيارات'], ['load', '📦', 'بضائع'], ['add', '➕', 'أضف'], ['match', '🤝', 'مطابقات'], ['more', '⚙️', 'المزيد']];
+  const gateOf = (a) => [a.kind, ...(a.status === 'wait' || a.status === 'hidden' || a.reports ? ['more'] : [])].join(' ');
+  let gate = 'truck';
+  function showGates(box, ads) {
+    const paint = () => {
+      let n = 0;
+      for (const r of box.querySelectorAll('[data-gate]')) { const on = r.dataset.gate.split(' ').includes(gate); r.classList.toggle('gate-off', !on); if (on && r.dataset.id) n++; }
+      const search = box.querySelector('input[type=search]'); if (search) search.classList.toggle('gate-off', gate === 'add' || gate === 'more');
+      const quickBox = box.querySelector('[data-quick]'); quickBox.classList.toggle('gate-off', gate !== 'add'); quickBox.open = gate === 'add';
+      box.querySelector('[data-none]').hidden = n > 0 || gate === 'add';
+      box.querySelector('[data-back]').classList.toggle('gate-off', gate !== 'more');
+      kit.gates(GATES.map(([k, ic, l]) => [k, ic, l, k === 'add' || k === 'match' ? 0 : ads.filter((a) => gateOf(a).split(' ').includes(k)).length]), gate, (k) => {
+        if (k === 'match') { location.hash = 'match?b=shahn'; return; }
+        gate = k; paint(); window.scrollTo(0, 0);
+      });
+    };
+    box.querySelector('summary').insertAdjacentHTML('afterend', '<p class="muted" data-none hidden>لا شيء هنا.</p>');
+    paint();
+  }
   async function panel(el) {
     const q = location.hash.split('?')[1] || '';   // من «مهام اليوم»: shahn أو shahn=r (البلاغات وحدها)
     if (q && !q.startsWith('shahn')) return;
@@ -50,13 +71,14 @@ export function mount(kit) {
     const hidden = ads.filter((a) => a.status === 'hidden').length;
     box.open = solo || hidden > 0;
     const list = flagged ? ads.filter((a) => a.reports || a.status === 'hidden') : ads;
-    box.innerHTML = `<summary><b>إعلانات اشحنلي (${ads.length})${hidden ? ` · ${hidden} مخفي ببلاغات` : ''}</b></summary>${flagged && !list.length ? '<p style="margin-top:10px">لا بلاغات.</p>' : ''}${list.map((a) => `<div data-id="${a.id}" style="border-top:1px solid var(--line);padding:10px 0">
+    box.innerHTML = `<summary><b>إعلانات اشحنلي (${ads.length})${hidden ? ` · ${hidden} مخفي ببلاغات` : ''}</b></summary>${flagged && !list.length ? '<p style="margin-top:10px">لا بلاغات.</p>' : ''}${list.map((a) => `<div data-id="${a.id}" data-gate="${gateOf(a)}" style="border-top:1px solid var(--line);padding:10px 0">
         <p>${KIND[a.kind]}: ${esc(a.from)} ← ${esc(a.to)}، <bdi dir="ltr">${esc(formatPhone(a.phone))}</bdi>${a.reports ? ` · بلاغات ${a.reports}` : ''}${a.goods ? `<br>${esc(a.goods)}` : ''}${a.note ? `<br>${esc(a.note)}` : ''}</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap">${a.status === 'hidden' || a.reports ? `<button class="btn btn-soft" type="button" data-sn="show">${a.status === 'hidden' ? 'أعد إظهاره' : 'تجاهل البلاغ'}</button>` : ''}<button class="btn btn-soft" type="button" data-sn="drop">حذف</button><button class="btn btn-soft" type="button" data-sn="ban">حظر الرقم</button></div></div>`).join('')}
-      ${solo ? `<p style="margin-top:12px"><a class="btn btn-soft" href="#progs">كل البرامج</a></p><style>:has(> #shahn-ads) > :not(#shahn-ads) { display: none; }</style>` : ''}
-      ${(flagged ? [] : banned).map((p) => `<p data-phone="${esc(p)}" style="border-top:1px solid var(--line);padding-top:10px">محظور <bdi dir="ltr">${esc(formatPhone(p))}</bdi> <button class="btn btn-soft" type="button" data-sn="unban">رفع الحظر</button></p>`).join('')}`;
+      ${solo ? `<p style="margin-top:12px" data-back><a class="btn btn-soft" href="#progs">كل البرامج</a></p><style>:has(> #shahn-ads) > :not(#shahn-ads) { display: none; }</style>` : ''}
+      ${(flagged ? [] : banned).map((p) => `<p data-phone="${esc(p)}" data-gate="more" style="border-top:1px solid var(--line);padding-top:10px">محظور <bdi dir="ltr">${esc(formatPhone(p))}</bdi> <button class="btn btn-soft" type="button" data-sn="unban">رفع الحظر</button></p>`).join('')}`;
     el.append(box); if (kit.filterRows) kit.filterRows(box);
     quick(el, box);
+    if (solo && !flagged) showGates(box, ads);
     box.onclick = async (e) => {
       const b = e.target.closest('[data-sn]'); if (!b) return;
       e.stopPropagation();

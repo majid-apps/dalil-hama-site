@@ -36,6 +36,7 @@ export function mount(kit) {
   function quick(el, box) {
     const d = document.createElement('details');
     d.style.cssText = 'border-top:1px solid var(--line);padding:10px 0';
+    d.dataset.quick = '';
     d.innerHTML = `<summary><b>➕ إضافة إعلان من رسالة</b></summary><form style="display:grid;gap:8px;margin-top:8px">
       <textarea name="note" class="input" rows="3" placeholder="الصق رسالة واتساب"></textarea>
       <select name="kind" class="input">${KINDS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
@@ -60,6 +61,36 @@ export function mount(kit) {
   }
   const picLib = () => import('./pics.js?v=1');
   const pic = (id, n) => api('/rest/v1/rpc/sq_pic', { method: 'POST', body: { p_id: id, p_n: n } });
+  const CAT = { estate: 'عقار', car: 'سيارات', device: 'أجهزة', home: 'منزل', medical: 'طبي', work: 'عدة وعمل', other: 'غيرها' };
+  /** لا دالة تعديل في القاعدة: يُنشر الإعلان من جديد في مكانه الصحيح، ثم تُنقل صوره وعرضه، ثم يُحذف القديم */
+  async function moveAd(a, kind, cat) {
+    const r = await api('/rest/v1/rpc/souq_add', { method: 'POST', body: { p: { kind, cat, deal: kind === 'lost' ? (a.deal === 'found' ? 'found' : 'lost') : (['lost', 'found'].includes(a.deal) ? 'sale' : a.deal), title: a.title, area: a.area, note: a.price ? `${a.note || ''} السعر ${Number(a.price).toLocaleString('en-US')} ل.س`.trim() : a.note, phone: a.phone } } });
+    if (!r.ok) throw new Error('bad');
+    try {
+      for (const n of a.pics || []) {
+        const got = await pic(a.id, n); const data = got && (got.pic || got);
+        if (typeof data !== 'string' || !(await api('/rest/v1/rpc/sq_pic_put', { method: 'POST', body: { p: { id: r.id, n, pic: data } } })).ok) throw new Error('pic');
+      }
+      const [s] = await api('/rest/v1/settings?key=eq.offers&select=value');
+      const items = (s && s.value && s.value.items) || [];
+      if (items.some((o) => o.s === a.id)) await api('/rest/v1/settings?on_conflict=key', { method: 'POST', body: { key: 'offers', value: { items: items.map((o) => (o.s === a.id ? { ...o, s: r.id } : o)) }, is_public: true }, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' } });
+    } catch (er) { await call('drop', { id: r.id }); throw er; }
+    await call('drop', { id: a.id });
+  }
+  function askMove(a, done) {
+    const d = document.createElement('dialog');
+    d.style.cssText = 'width:min(94vw,420px);border:0;border-radius:14px;padding:14px';
+    const opt = (map, on) => Object.entries(map).map(([v, t]) => `<option value="${v}"${v === on ? ' selected' : ''}>${t}</option>`).join('');
+    d.innerHTML = `<form method="dialog" style="display:grid;gap:8px"><b>${esc(a.title)}</b><label>النوع<select name="kind" class="input">${opt(KIND, a.kind)}</select></label><label>القسم<select name="cat" class="input">${opt(CAT, a.cat)}</select></label>
+      <button class="btn btn-primary" value="ok">انقله</button><button class="btn btn-soft" value="">إلغاء</button></form>`;
+    d.addEventListener('close', async () => {
+      const f = d.querySelector('form'); const kind = f.kind.value; const cat = f.cat.value; const ok = d.returnValue === 'ok'; d.remove();
+      if (!ok || (kind === a.kind && cat === a.cat)) return;
+      try { await moveAd(a, kind, cat); toast('نُقل إلى مكانه'); } catch (er) { toast(errMsg(er), true); }
+      done();
+    });
+    document.body.append(d); d.showModal();
+  }
   async function viewPics(a) {
     const { showPics } = await picLib();
     const d = document.createElement('dialog');
@@ -97,6 +128,26 @@ export function mount(kit) {
     };
     inp.click();
   }
+  // بوابات البرنامج في أسفل الشاشة (طلب مجيد 31/12)
+  const GATES = [['offer', '🏷️', 'معروض'], ['want', '🙋', 'مطلوب'], ['lost', '🔍', 'مفقود'], ['add', '➕', 'أضف'], ['match', '🤝', 'مطابقات'], ['more', '⚙️', 'المزيد']];
+  const gateOf = (a) => [a.kind, ...(a.status === 'wait' || a.status === 'hidden' || a.reports ? ['more'] : [])].join(' ');
+  let gate = 'offer';
+  function showGates(box, ads) {
+    const paint = () => {
+      let n = 0;
+      for (const r of box.querySelectorAll('[data-gate]')) { const on = r.dataset.gate.split(' ').includes(gate); r.classList.toggle('gate-off', !on); if (on && r.dataset.id) n++; }
+      const search = box.querySelector('input[type=search]'); if (search) search.classList.toggle('gate-off', gate === 'add' || gate === 'more');
+      const quickBox = box.querySelector('[data-quick]'); quickBox.classList.toggle('gate-off', gate !== 'add'); quickBox.open = gate === 'add';
+      box.querySelector('[data-none]').hidden = n > 0 || gate === 'add';
+      box.querySelector('[data-back]').classList.toggle('gate-off', gate !== 'more');
+      kit.gates(GATES.map(([k, ic, l]) => [k, ic, l, k === 'add' || k === 'match' ? 0 : ads.filter((a) => gateOf(a).split(' ').includes(k)).length]), gate, (k) => {
+        if (k === 'match') { location.hash = 'match?b=souq'; return; }
+        gate = k; paint(); window.scrollTo(0, 0);
+      });
+    };
+    box.querySelector('summary').insertAdjacentHTML('afterend', '<p class="muted" data-none hidden>لا شيء هنا.</p>');
+    paint();
+  }
   async function panel(el) {
     const q = location.hash.split('?')[1] || '';   // من «مهام اليوم»: souq
     if (q && !q.startsWith('souq')) return;
@@ -114,17 +165,19 @@ export function mount(kit) {
     box.id = 'souq-ads'; box.className = 'panel';
     const wait = ads.filter((a) => a.status === 'wait').length;
     box.open = !!q || wait > 0;
-    box.innerHTML = `<summary><b>إعلانات سوق حماة (${ads.length})${wait ? ` · ${wait} تنتظر` : ''}</b></summary>${ads.map((a) => `<div data-id="${a.id}" style="border-top:1px solid var(--line);padding:10px 0">
+    box.innerHTML = `<summary><b>إعلانات سوق حماة (${ads.length})${wait ? ` · ${wait} تنتظر` : ''}</b></summary>${ads.map((a) => `<div data-id="${a.id}" data-gate="${gateOf(a)}" style="border-top:1px solid var(--line);padding:10px 0">
         <p>${KIND[a.kind]} (${DEAL[a.deal]}): <b>${esc(a.title)}</b>، ${esc(a.area)}<br>${a.name ? `${esc(a.name)}، ` : ''}<bdi dir="ltr">${esc(formatPhone(a.phone))}</bdi> · ${STATE[a.status]}${a.reports ? ` · بلاغات ${a.reports}` : ''}${a.price ? `<br>السعر ${Number(a.price).toLocaleString('en-US')} ل.س` : ''}${a.note ? `<br>${esc(a.note)}` : ''}</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-soft" type="button" data-sq="addpic">📷 أضف صور</button>${a.pics && a.pics.length ? `<button class="btn btn-soft" type="button" data-sq="pics">الصور (${a.pics.length})</button>` : ''}${a.status === 'wait' ? '<button class="btn btn-primary" type="button" data-sq="ok">موافقة ونشر</button>' : ''}${a.status === 'hidden' || a.reports ? `<button class="btn btn-soft" type="button" data-sq="show">${a.status === 'hidden' ? 'أعد إظهاره' : 'تجاهل البلاغ'}</button>` : ''}<button class="btn btn-soft" type="button" data-sq="drop">${a.status === 'wait' ? 'رفض' : 'حذف'}</button><button class="btn btn-soft" type="button" data-sq="ban">حظر الرقم</button></div></div>`).join('')}
-      ${q ? `<p style="margin-top:12px"><a class="btn btn-soft" href="#progs">كل البرامج</a></p><style>:has(> #souq-ads) > :not(#souq-ads) { display: none; }</style>` : ''}
-      ${banned.map((p) => `<p data-phone="${esc(p)}" style="border-top:1px solid var(--line);padding-top:10px">محظور <bdi dir="ltr">${esc(formatPhone(p))}</bdi> <button class="btn btn-soft" type="button" data-sq="unban">رفع الحظر</button></p>`).join('')}`;
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-soft" type="button" data-sq="move">✏️ صحّح مكانه</button><button class="btn btn-soft" type="button" data-sq="addpic">📷 أضف صور</button>${a.pics && a.pics.length ? `<button class="btn btn-soft" type="button" data-sq="pics">الصور (${a.pics.length})</button>` : ''}${a.status === 'wait' ? '<button class="btn btn-primary" type="button" data-sq="ok">موافقة ونشر</button>' : ''}${a.status === 'hidden' || a.reports ? `<button class="btn btn-soft" type="button" data-sq="show">${a.status === 'hidden' ? 'أعد إظهاره' : 'تجاهل البلاغ'}</button>` : ''}<button class="btn btn-soft" type="button" data-sq="drop">${a.status === 'wait' ? 'رفض' : 'حذف'}</button><button class="btn btn-soft" type="button" data-sq="ban">حظر الرقم</button></div></div>`).join('')}
+      ${q ? `<p style="margin-top:12px" data-back><a class="btn btn-soft" href="#progs">كل البرامج</a></p><style>:has(> #souq-ads) > :not(#souq-ads) { display: none; }</style>` : ''}
+      ${banned.map((p) => `<p data-phone="${esc(p)}" data-gate="more" style="border-top:1px solid var(--line);padding-top:10px">محظور <bdi dir="ltr">${esc(formatPhone(p))}</bdi> <button class="btn btn-soft" type="button" data-sq="unban">رفع الحظر</button></p>`).join('')}`;
     el.append(box); if (kit.filterRows) kit.filterRows(box);
     quick(el, box);
+    if (q) showGates(box, ads);
     box.onclick = async (e) => {
       const b = e.target.closest('[data-sq]'); if (!b) return;
       e.stopPropagation();
       const what = b.dataset.sq;
+      if (what === 'move') { askMove(ads.find((x) => x.id === Number(b.closest('[data-id]').dataset.id)), () => panel(el)); return; }
       if (what === 'addpic' || what === 'pics') {
         const ad = ads.find((x) => x.id === Number(b.closest('[data-id]').dataset.id));
         if (what === 'pics') viewPics(ad); else pickPics(ad, () => panel(el));

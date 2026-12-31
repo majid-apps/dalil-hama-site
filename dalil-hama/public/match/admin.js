@@ -426,15 +426,18 @@ export function mount(kit) {
       el.querySelector('button').onclick = () => view(el); return;
     }
     if (!location.hash.startsWith('#match')) return;
+    const from = new URLSearchParams(location.hash.split('?')[1] || '').get('b');   // من بوابة «مطابقات» في أحد البرامج
+    if (from !== null) { tab = from; history.replaceState(null, '', '#match'); }
+    const GATES = [['', '🤝', 'الكل'], ['souq', '🛒', 'السوق'], ['lost', '🔍', 'مفقود'], ['darb', '🚗', 'الدرب'], ['shahn', '📦', 'اشحنلي'], ['amal', '💼', 'العمل']];
     let shown = []; const order = [];
     const draw = () => {
+      if (!location.hash.startsWith('#match')) return;
       const todo = keep(todoOf(all), order); const old = cards(all.filter((m) => isDone(m, log)));
       shown = [...todo, ...old];
       const list = todo.filter((m) => !tab || m.board === tab);
-      const chip = (k, label, n) => `<button class="btn ${tab === k ? 'btn-primary' : 'btn-soft'}" type="button" data-tab="${k}">${label} (${n})</button>`;
+      kit.gates(GATES.map(([k, ic, l]) => [k, ic, l, todo.filter((m) => !k || m.board === k).length]), tab, (k) => { tab = k; draw(); window.scrollTo(0, 0); });
       const ask = 'Notification' in window && Notification.permission === 'default';
-      el.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${chip('', 'الكل', todo.length)}${Object.entries(BOARDS).map(([k, b]) => chip(k, b.label, todo.filter((m) => m.board === k).length)).join('')}</div>
-        <input class="input" type="search" data-q placeholder="ابحث: غرض أو حي أو رقم" value="${esc(query)}" style="margin-bottom:10px">
+      el.innerHTML = `<input class="input" type="search" data-q placeholder="ابحث: غرض أو حي أو رقم" value="${esc(query)}" style="margin-bottom:10px">
         <p class="muted" data-none hidden>لا نتيجة لهذا البحث.</p>
         ${ask ? '<p><button class="btn btn-gold" type="button" data-notify>🔔 فعّل إشعار الجهاز</button></p>' : ''}
         <p class="muted" style="font-size:13px">المطابقة بالكلمات والمكان، فاقرأ الإعلانين قبل المراسلة. الرسالة تُفتح في واتساب ولك أن تعدّلها.</p>
@@ -456,8 +459,6 @@ export function mount(kit) {
     draw();
     el.oninput = (e) => { if (e.target.matches('[data-q]')) { query = e.target.value; filter(); } };
     el.onclick = (e) => {
-      const t = e.target.closest('[data-tab]');
-      if (t) { tab = t.dataset.tab; draw(); return; }
       if (e.target.closest('[data-notify]')) { Notification.requestPermission().then(() => draw()); return; }
       act(e, () => shown, draw);
     };
