@@ -107,16 +107,18 @@ const textOf = (a) => normalize(toLatinDigits(`${a.title} ${a.note || ''}`));
 function unfit(w, o) {
   const wt = textOf(w); const ot = textOf(o);
   if (estateKind(w.title) === 0) {
-    if (/قبو|ملحق/.test(normalize(o.title)) && !/قبو|ملحق/.test(wt)) return true;
+    if ((/(?<!فوق ال)قبو/.test(ot) || /ملحق/.test(normalize(o.title))) && !/قبو|ملحق/.test(wt)) return true;
     if (/طالبات/.test(ot) !== /طالبات/.test(wt)) return true;
     const need = rooms(wt); const has = rooms(ot); const f = floor(wt); const g = floor(ot);
-    if (need && has && !(has >= need && has <= need + 1)) return true;
-    if (f >= 0 && g >= 0 && f !== g) return true;
+    if (need && has && !(has >= need && (has <= need + 1 || /علي الاقل|فما فوق/.test(wt)))) return true;
+    if (f >= 0 && f !== g) return true;   // من سمّى الطابق لا يقابله عرض لا يذكره
+    if (/صالون/.test(wt) && !/صالون|صاله/.test(ot) && has) return true;
     if (f >= 1 && /عربي/.test(ot)) return true;
     // عرض بلا تفاصيل لا يقابل طلباً محدداً
     if ((need || f >= 0) && !has && !(f >= 0 && f === g)) return true;
-    if (/مفروش/.test(wt) && !/مفروش|فرش/.test(ot)) return true;
+    if (/مفروش/.test(wt) !== /مفروش/.test(ot)) return true;
     if (/ع[ظض]م|هيكل/.test(wt) && !/ع[ظض]م|هيكل|سبر/.test(ot)) return true;
+    if (/(?:علي ال|^| )ع[ظض]م/.test(ot) && !/ع[ظض]م|هيكل/.test(wt)) return true;
   }
   // الطريق المسمّى يلزم، والمساحة بالدونم قريبة من المطلوب
   const road = wt.match(/طريق (\S+)/); if (road && !ot.includes(road[1])) return true;
@@ -134,7 +136,8 @@ const sameArea = (w, o) => w.area === 'حماة المدينة' || normalize(`${
 const KITCHEN = /عده (?:مطعم|مطاعم|فرن|افران|معجنات|حلويات)|عجان|مخمر|خفاق/;
 const kitchen = (a) => KITCHEN.test(normalize(`${a.title} ${a.note || ''}`));
 // قاموس الأغراض: الشيء الواحد بأسمائه، فـ«دواوين» تقابل «ديوانان» و«جرة غاز» غير «غاز» الطبخ
-const THINGS = [['غرفة نوم', /غرف\S* (?:\S+ )?نوم/], ['غرفة ضيوف', /غرف\S* ضيوف|نوم وضيوف/], ['ديوان', /ديوان|دواوين/], ['خزانة', /خزان[هة](?! احذيه)|خزاين/],
+const THINGS = [['غرفة نوم', /غرف\S* (?:\S+ )?(?:ال)?نوم/], ['غرفة ضيوف', /غرف\S* ضيوف|نوم وضيوف/], ['ديوان', /ديوان|دواوين/], ['خزانة', /خزان[هة](?! (?:احذيه|حديد))|خزاين|(?:^|\s)و?(?:ال)?خزن(?! مطبخ)/], ['خزن مطبخ', /خزن مطبخ/], ['خزانة حديد', /خزان[هة] حديد/],
+  ['ماكينة قهوة', /اكسبريس|اسبريسو|(?:ماكينه|مكنه) (?:ال)?قهوه/], ['ماكينة خياطة', /(?:ماكينه|مكنه) (?:ال)?خياطه/], ['ماكينة تغليف', /تغليف|تعبيه/],
   ['جرة غاز', /جر[هة] غاز|جرار غاز/], ['غاز', /(?:^|\s)و?(?:غاز|بوتوغاز)(?= |$)/], ['غسالة', /غسال/], ['فريزة', /فريز/],
   ['براد', /براد/], ['مكيف', /مكيف/], ['كمبيوتر', /كمبيوتر|لابتوب|حاسوب/], ['مولدة', /مولده/], ['أظان نحاس', /اظان|قازان نحاس/], ['أنتيكا', /انتيك/],
   ['سجاد', /(?<!لمامه )(?<!\S)سجاد/], ['بطارية', /بطاري/], ['خردة', /خرد|سكراب/], ['حلابة', /حلاب/], ['تراكتور', /تراكتور|جرار زراعي/], ['أغراض منزلية', /عفش|(?:اغراض|ادوات) منزلي|اغراض (?:ال)?مستعمل/]];
@@ -144,10 +147,18 @@ const things = (t) => THINGS.filter(([n, re]) => re.test(n === 'غاز' ? t.repl
 // من كلامه «برادات محروقة» في الملاحظة لا يريد السليم منها
 const BROKEN_WORD = /\S+ (?:عاطل|خربان|معطل|محروق|تالف)\S*/g;
 // مشتري المستعمل: من البيوت، لا من محل أو تاجر
-const BUYER = /مستعمل|من البيت|بدها شغل|نشتري|^شراء|للشراء|عفش/;
+const BUYER = /مستعمل|من البيت|(?:بدها|بحاجه) شغل|نشتري|^شراء|للشراء|عفش|^مطلوب غرف نوم/;
+const FIRM = /كفال|مكفول|مركز|معرض|محل |عروض|راس السنه|ليومين/;   // بائع تاجر ولو قال «مستعمل»
 const DEALER = /شرك[هة]|انتاج|للمفروشات|(?:ال)?معرض|تفصيل|جمله|وكيل|^غرف نوم|خصم|كفاله|بكل المقاسات|تشكيله/;
 const LIKE_NEW = /اخت الجديد|اخو الجديد|مستعمل/;
-const COLD_SHOW = /واجه|كولا|اجبان|بوظه/;
+const COLD_SHOW = /واجه|كولا|اجبان|بوظه|مكتبه|عرض/;
+// مشتري الحديد والصوف والنحاس تاجر خردة: لا يُعرض عليه جهاز شغال (تدقيق 31/12 الثاني)
+const SCRAP = /خرد|سكراب|حديد|بلاستيك|صوف/;
+const REPAIR = /صيان|بدها شغل|بحاجه شغل|تحتاج/;
+// كلمة عامة لا تكفي وحدها: «ماكينة» التغليف غير «ماكينة» القهوة
+const VAGUE = new Set(['ماكينه', 'مكنه', 'جهاز', 'غرف', 'فرن', 'عده', 'مجموع', 'معدات', 'باب', 'لوح', 'سياره'].map((w) => [...words(w)][0]));
+const headOf = (t) => t.split(/ مع /)[0];   // «طرنبة غسيل مع مولدة» طرنبة لا مولدة
+const style = (t) => [/تركي/.test(t), /حموي/.test(t)];
 function goods(w, o) {
   const rent = (d) => d === 'rent' || d === 'loan';
   if (rent(w.deal) !== rent(o.deal)) return '';
@@ -155,12 +166,13 @@ function goods(w, o) {
     const k = estateKind(w.title);
     return w.cat === o.cat && k >= 0 && k === estateKind(o.title) && sameArea(w, o) && !unfit(w, o) ? `عقار من النوع نفسه، ${o.area}` : '';
   }
-  const wt = normalize(w.title); const ot = normalize(o.title); const wa = textOf(w); const oa = textOf(o);
+  const wt = normalize(w.title); const ot = normalize(o.title); const wa = textOf(w); const oa = textOf(o); const oh = headOf(ot);
   if ((w.cat === 'car') !== (o.cat === 'car')) return '';
   if (FAR.test(normalize(o.area || '')) && !FAR.test(wa.replace(/حمصي\S*/g, ' '))) return '';
   // التالف والخردة لمن يطلبها وحده، ومن يطلب التالف لا يُعرض عليه السليم
   if (BROKEN.test(ot) && !BROKEN.test(wa)) return '';
   if (BROKEN.test(wt) && !BROKEN.test(oa)) return '';
+  if (SCRAP.test(wt) && BUYER.test(wa) && !BROKEN.test(oa) && !SCRAP.test(ot) && !REPAIR.test(oa) && !/نحاس/.test(ot)) return '';
   if (LOT.test(oa)) return WHOLE.test(wa) ? 'البضاعة كاملة' : '';
   if (w.cat === 'car') {
     if (otherModel(w, o)) return '';
@@ -168,34 +180,52 @@ function goods(w, o) {
     return hit.length ? `الغرض: ${spelled(w.title, hit)}` : '';
   }
   if (BUYER.test(wa) && !BROKEN.test(wt) && !LIKE_NEW.test(oa) && (DEALER.test(oa) || SHOP.test(oa) || /جديد/.test(ot))) return '';
-  if (BUYER.test(wa) && o.trader) return '';
+  if (BUYER.test(wa) && /(?:^| )جدد(?: |$)/.test(ot)) return '';
+  if (BUYER.test(wa) && !BROKEN.test(wt) && (o.trader || FIRM.test(oa))) return '';
+  const [wT, wH] = style(wa); const [oT, oH] = style(oa); if (wT !== wH && oT !== oH && wT !== oT) return '';
+  if (/براد/.test(ot) && COLD_SHOW.test(ot) && !COLD_SHOW.test(wa)) return '';
   if (differs(w, o) && !COLD_SHOW.test(ot)) return '';
   if (/براد واجه/.test(wt) && !/واجه|كولا|اجبان/.test(ot)) return '';
   const wants = things(`${wt} | ${normalize(toLatinDigits(w.note || '')).replace(BROKEN.test(wt) ? /$^/ : BROKEN_WORD, ' ')}`);
-  const hit = shared(new Set(wants.length ? wants : things(wa)), new Set(things(BROKEN.test(ot) ? oa : ot)));
+  const hit = shared(new Set(wants.length ? wants : things(wa)), new Set(things(BROKEN.test(ot) ? oa : oh)));
   if (hit.length) return `الغرض: ${hit.join('، ')}`;
-  if (kitchen(w) && kitchen(o)) return 'معدات مطاعم وأفران';
+  if (kitchen(w) && kitchen(o) && /عجان|مخمر|خفاق|(?:ال)?فرن|افران|معجنات|حلويات/.test(oa)) return 'معدات مطاعم وأفران';
   // ما ليس في القاموس: الغرض الذي يسمّيه العنوان
   if (things(wa).length || (w.cat !== o.cat && w.cat !== 'other' && o.cat !== 'other')) return '';
   const same = shared(items(w.title), items(o.title));
-  return same.length ? `الغرض: ${spelled(w.title, same)}` : '';
+  if (!same.length || (same.every((x) => VAGUE.has(x)) && shared(words(w.title, w.note), words(o.title)).length <= same.length)) return '';
+  return `الغرض: ${spelled(w.title, same)}`;
 }
-const thing = (w, o) => { const hit = shared(words(w.title, w.note), words(o.title, o.note)); return hit.length ? `كلمة مشتركة: ${hit.join('، ')}` : ''; };
+// المفقود والموجود: نوع الغرض نفسه من العنوان، لا كلمة عابرة في الشرح
+const LOST_KIND = [['موبايل', /موبايل|جوال|تلفون|هاتف|بوكو|ايفون|سامسونج/], ['محفظة أو جزدان', /جزدان|محفظ|شنط|شنت|حقيب/], ['أوراق', /هوي[هة]|جواز|اوراق|دفتر|شهاد|رخص/], ['مفاتيح', /مفتاح|مفاتيح/],
+  ['دراجة أو متور', /متور|دراج|موتور|بسكليت/], ['ذهب', /ذهب|خاتم|اسوار|سوار|حلق|عقد/], ['مال', /مبلغ|مال|مصاري|نقود/], ['حيوان', /قط[هة]|كلب|طير|حمام|ببغاء|خروف/], ['شخص', /طفل|ولد|بنت|رجل|امرا/]];
+const lostKind = (a) => (LOST_KIND.find(([, re]) => re.test(normalize(a.title))) || [''])[0];
+const thing = (w, o) => {
+  const k = lostKind(w); const q = lostKind(o);
+  if (k || q) return k === q ? `الغرض: ${k}` : '';
+  const hit = shared(words(w.title), words(o.title)); return hit.length ? `كلمة مشتركة: ${hit.join('، ')}` : '';
+};
 
 // العمل: طالب العامل يقابله من يبحث عن وظيفة، لا ورشة أو محل يعرض خدمته (كلاهما عارض)
 const SERVICE = /ورش[هة]|تفصيل|صالون (?!حلاقه)|مركز|تركيب|تعهد|جاهزون|تشطيب|تمديد|ديكور|تسويق|صيانه/;
 const JOBS = [['حراسة', /حراس|ناطور|نطار/], ['سائق وتوصيل', /سايق|توصيل|شوفير/], ['معجنات وفرن', /معجنات|لحم بعجين|خباز|(?:^|\s)فرن/], ['خياطة', /خياط|درزه|حبكه/],
-  ['نجارة أثاث', /نجار(?! باطون)|موبيليا/], ['باطون', /باطون/], ['قصاب ومشاوي', /قصاب|شك كباب|مشاوي|ملحمه/], ['حلاقة', /حلاق/], ['تمريض', /ممرض|تمريض/], ['تدريس', /مدرس|معلمه/], ['مبيعات', /مبيعات|كاشير/]];
+  ['نجارة أثاث', /نجار(?! باطون)|موبيليا/], ['نجارة باطون', /نجار\S* (?:ال)?باطون/], ['صب باطون', /صب\S* (?:ال)?باطون|عمال باطون/], ['حدادة', /حداد/], ['ميكانيك', /ميكانيك/], ['كهرباء', /كهرب/], ['دهان', /دهان/], ['بلاط', /بلاط|سيراميك/], ['تنظيف', /تنظيف/], ['عتالة', /عتال|تحميل/], ['قصاب ومشاوي', /قصاب|شك كباب|مشاوي|ملحمه/], ['حلاقة', /حلاق/], ['تمريض', /ممرض|تمريض/], ['تدريس', /مدرس|معلمه/], ['مبيعات', /مبيعات|كاشير/]];
+const PLAIN = new Set(['صب باطون', 'تنظيف', 'عتالة']);   // يكفيه من يقبل أي عمل
 const jobs = (t) => JOBS.filter(([, re]) => re.test(t)).map(([n]) => n);
 function trade(w, o) {
   const wt = textOf(w); const ot = textOf(o);
   if (/عايله/.test(normalize(o.title)) && /شاب|شبان|شباب/.test(normalize(w.title))) return '';
   if (SERVICE.test(ot) && !/ورش[هة]/.test(normalize(w.title))) return '';
-  const hit = shared(new Set(jobs(wt)), new Set(jobs(ot)));
+  // ما في عنوان الطلب هو العمل المطلوب، والشرح لمن لم يسمّ عنوانُه عملاً
+  const need = jobs(normalize(w.title)).length ? jobs(normalize(w.title)) : jobs(wt);
+  // من يطلب معلماً أو خبرة لا يقابله من لا يذكرها
+  const skilled = /معلم(?!ه)|خبره|شيف/;
+  if (skilled.test(wt) && !skilled.test(ot)) return '';
+  const hit = shared(new Set(need), new Set(jobs(ot)));
   if (hit.length) return `العمل: ${hit.join('، ')}`;
-  if (/اي (?:شغل|عمل)/.test(ot) && /^(?:مطلوب )?(?:شاب|شبان|شباب|عمال|عامل)/.test(normalize(w.title)) && !/خبره/.test(wt)) return 'يقبل أي عمل';
+  if (/اي (?:شغل|عمل)/.test(ot) && !/صالون|حلاق/.test(ot) && need.every((j) => PLAIN.has(j)) && /^(?:مطلوب )?(?:شاب|شبان|شباب|عمال|عامل)/.test(normalize(w.title))) return 'يقبل أي عمل';
   const same = shared(words(w.title), words(o.title));
-  return same.length && !jobs(wt).length ? `العمل: ${same.join('، ')}` : '';
+  return same.length && !need.length ? `العمل: ${same.join('، ')}` : '';
 }
 
 // إعلان وُضع في الجهة الخطأ لا يُقابَل: عرض عنوانه «مطلوب»، وطلب عنوانه «للبيع»، ومسوّق يعرض خدمته
@@ -206,8 +236,9 @@ const misplacedOffer = (a) => ASKS.test(normalize(a.title)) || /^تسويق/.tes
 /** أزواج الطلب والعرض [{ key, board, why, want, offer }] من الإعلانات المنشورة، الأحدث أولاً، وزوج واحد لكل رقمين */
 export function findPairs({ souq = [], darb = [], shahn = [], amal = [] }) {
   const out = [];
-  // من له ستة أغراض معروضة فأكثر تاجر لا صاحب بيت
+  // من له ستة أغراض معروضة، أو ثلاثة من النوع نفسه، تاجر لا صاحب بيت
   const count = {}; for (const a of souq) if (a.status === 'live' && a.kind === 'offer' && a.cat !== 'estate') count[a.phone] = (count[a.phone] || 0) + 1;
+  const same = {}; for (const a of souq) if (a.status === 'live' && a.kind === 'offer') for (const t of things(normalize(a.title))) { const k = `${a.phone}:${t}`; same[k] = (same[k] || 0) + 1; if (same[k] >= 3) count[a.phone] = 9; }
   const goodsAds = souq.map((a) => ({ ...a, trader: count[a.phone] >= 6 }));
   const pair = (board, list, isWant, isOffer, test) => {
     const live = list.filter((a) => a.status === 'live');
@@ -232,7 +263,7 @@ export function findPairs({ souq = [], darb = [], shahn = [], amal = [] }) {
 export function cards(pairs) {
   const by = new Map();
   for (const m of pairs) { const k = `${m.board}:${m.want.id}`; if (by.has(k)) by.get(k).all.push(m); else by.set(k, { ...m, key: k, all: [m] }); }
-  return [...by.values()].map((c) => (c.all.length > 1 ? { ...c, why: `${c.why} · ومعه ${Math.min(c.all.length, MAX) - 1} غيره في رسالة صاحب الطلب` } : c));
+  return [...by.values()].map((c) => (c.all.length > 1 ? { ...c, why: `${c.why} · ومعه ${c.all.length - 1} غيره` } : c));
 }
 export const findMatches = (ads) => cards(findPairs(ads));
 
@@ -243,15 +274,17 @@ export function hit(m, query) {
   return plain(query).split(' ').every((w) => text.includes(w));
 }
 
-// الضغط على «راسل» أو «لا تناسب» يُنهي البطاقة كلها نهائياً (طلب مجيد 31/12)، ولو أُعيد نشر أحد الإعلانين.
-// السجل { 'd:لوحة:رقم الطالب:رقم العارض' أو 'p:رقم أُرسل له': وقت }، والوقت السالب إلغاء. الأحدث يغلب عند الدمج بين الأجهزة.
+// لكل طرف رسالته (طلب مجيد 31/12): «راسل» يُنهي ذلك الطرف وحده ويبقى الآخر، ولا تنتهي البطاقة إلا بمراسلة الطرفين أو بـ«لا تناسب».
+// السجل { 's:want|offer:لوحة:رقم الطالب:رقم العارض': أُرسل للطرف، 'd:…': أُخفي الزوج، 'p:رقم': رُوسل من قبل }، والقيمة وقت، والسالب إلغاء. الأحدث يغلب عند الدمج بين الأجهزة.
 const MAX = 8;
 export const pairKey = (m) => `${m.board}:${m.want.phone}:${m.offer.phone}`;
-export const isDone = (m, log) => log[`d:${pairKey(m)}`] > 0;
+export const sentTo = (m, k, log) => log[`s:${k}:${pairKey(m)}`] > 0;
+export const isDone = (m, log) => log[`d:${pairKey(m)}`] > 0 || (sentTo(m, 'want', log) && sentTo(m, 'offer', log));
 export const merge = (a, b) => { const out = { ...a }; for (const [k, v] of Object.entries(b || {})) if (Math.abs(v) > Math.abs(out[k] || 0)) out[k] = v; return out; };
 /** ما فيه رقم أُرسل له من قبل يأتي بعد غيره (أولوية ثانية) */
 export function rank(list, log) {
-  const again = (m) => (log[`p:${m.want.phone}`] > 0 ? 2 : log[`p:${m.offer.phone}`] > 0 ? 1 : 0);
+  const half = (m) => (m.all || [m]).some((x) => sentTo(x, 'want', log) || sentTo(x, 'offer', log));   // بقي طرف: تأتي أولاً
+  const again = (m) => (half(m) ? -1 : log[`p:${m.want.phone}`] > 0 ? 2 : log[`p:${m.offer.phone}`] > 0 ? 1 : 0);
   return [...list].sort((a, b) => again(a) - again(b));
 }
 
@@ -302,11 +335,17 @@ export function mount(kit) {
     const value = Object.fromEntries(Object.entries(log).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 4000));
     await api('/rest/v1/settings?on_conflict=key', { method: 'POST', quiet: true, body: { key: 'match_done', value, is_public: false }, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' } });
   }).catch(() => { /* بلا اتصال: يُعاد مع أول ضغطة أو فتح */ }); return saving; };
-  /** ينهي بطاقة كاملة أو يعيدها. to: من ضُغط زره (want أو offer) */
-  const finish = (c, on = true, to = '') => {
+  // العارض الظاهر في البطاقة: أول من لم يُراسل، وبعد مراسلته يظهر الذي يليه
+  const nextOffer = (c) => c.all.find((m) => !sentTo(m, 'offer', log));
+  const unsent = (c) => c.all.filter((m) => !sentTo(m, 'want', log));
+  const send = (c, k) => {
+    const now = Date.now(); const list = k === 'want' ? unsent(c) : [nextOffer(c)].filter(Boolean); if (!list.length) return;
+    put({ [`p:${list[0][k].phone}`]: now, ...Object.fromEntries(list.map((m) => [`s:${k}:${pairKey(m)}`, now])) }); save();
+  };
+  /** «لا تناسب» تُخفي البطاقة كلها، و«أعدها» تعيدها بطرفيها */
+  const hide = (c, on = true) => {
     const now = Date.now() * (on ? 1 : -1);
-    put({ ...Object.fromEntries(c.all.map((m) => [`d:${pairKey(m)}`, now])), ...(to ? { [`p:${c[to].phone}`]: now, [`s:${to}:${pairKey(c)}`]: now } : {}) });
-    save();
+    put(Object.fromEntries(c.all.flatMap((m) => (on ? ['d:'] : ['d:', 's:want:', 's:offer:']).map((k) => [k + pairKey(m), now])))); save();
   };
   // ما أُرسل أو أُخفي في الإصدارات السابقة على هذا الجهاز
   const adopt = (pairs) => {
@@ -341,34 +380,36 @@ export function mount(kit) {
   const todoOf = (pairs) => rank(cards(pairs.filter((m) => !isDone(m, log))), log);
   const open = async (fresh) => todoOf(await load(fresh));
 
-  const side = (m, k) => {
-    const a = m[k]; const sent = log[`s:${k}:${pairKey(m)}`] > 0;
-    return `<div style="margin-top:8px"><p style="margin:0"><small class="muted">${BOARDS[m.board][k]}</small><br><b>${esc(title(m.board, a))}</b>${detail(a) ? `<br><small>${esc(detail(a))}</small>` : ''}</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><a class="btn ${sent ? 'btn-soft' : 'btn-primary'}" data-wa="${k}" href="${esc(waHref(a.phone, k === 'want' && m.all.length > 1 ? messageAll(m.all) : message(m, k)))}" target="_blank" rel="noopener">${sent ? '✓ أُرسلت' : `راسل ${BOARDS[m.board][k]}`}</a><a class="btn btn-soft" href="${esc(telHref(a.phone))}"><bdi dir="ltr">${esc(formatPhone(a.phone))}</bdi></a></div></div>`;
+  const side = (c, k) => {
+    const over = done(c); const list = over ? c.all : unsent(c); const m = k === 'want' ? c : (over ? c : nextOffer(c)); const who = BOARDS[c.board][k];
+    if (!over && (k === 'want' ? !list.length : !m)) return `<p style="margin:8px 0 0"><small class="muted">✓ أُرسلت إلى ${k === 'offer' && c.all.length > 1 ? 'كل العارضين' : who}</small></p>`;
+    const a = m[k]; const left = k === 'offer' && !over ? c.all.filter((x) => !sentTo(x, 'offer', log)).length - 1 : 0;
+    return `<div style="margin-top:8px"><p style="margin:0"><small class="muted">${who}${left ? ` · بقي بعده ${left}` : ''}</small><br><b>${esc(title(m.board, a))}</b>${detail(a) ? `<br><small>${esc(detail(a))}</small>` : ''}</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><a class="btn ${over ? 'btn-soft' : 'btn-primary'}" ${over ? '' : `data-wa="${k}" `}href="${esc(waHref(a.phone, k === 'want' && list.length > 1 ? messageAll(list) : message(k === 'want' ? list[0] : m, k)))}" target="_blank" rel="noopener">${over ? 'راسله ثانية' : `راسل ${who}`}</a><a class="btn btn-soft" href="${esc(telHref(a.phone))}"><bdi dir="ltr">${esc(formatPhone(a.phone))}</bdi></a></div></div>`;
   };
 
   const card = (m) => `<div class="panel" data-key="${esc(m.key)}"><p style="margin:0"><b>${BOARDS[m.board].label}</b> · <small class="muted">${esc(m.why)}</small></p>${side(m, 'want')}${side(m, 'offer')}
         <p style="margin:10px 0 0"><button class="btn btn-ghost" type="button" data-x>${done(m) ? 'أعدها إلى القائمة' : 'لا تناسب، أخفها'}</button></p></div>`;
-  /** نقرة على بطاقة: تختفي في اللحظة نفسها (والرابط يُفتح)، ثم يُعاد الرسم */
+  /** نقرة على بطاقة: «راسل» يُنهي طرفه وحده، ثم يُعاد الرسم بالترتيب نفسه فلا تقفز البطاقة من مكانها */
   const act = (e, list, redraw) => {
     const box = e.target.closest('[data-key]'); if (!box) return;
     const wa = e.target.closest('[data-wa]'); if (!wa && !e.target.closest('[data-x]')) return;
     const c = list().find((x) => x.key === box.dataset.key && done(x) === !!box.closest('details')); if (!c) return;
-    finish(c, wa ? true : !done(c), wa ? wa.dataset.wa : '');
-    box.style.display = 'none';
-    setTimeout(redraw, 300);
+    if (wa) send(c, wa.dataset.wa); else hide(c, !done(c));
+    setTimeout(redraw, wa ? 300 : 0);
   };
+  const keep = (list, order) => { const at = (m) => { const i = order.indexOf(m.key); return i < 0 ? 1e6 : i; }; const out = [...list].sort((a, b) => at(a) - at(b)); order.splice(0, order.length, ...out.map((m) => m.key)); return out; };
 
   // فور إضافة إعلان من الإدارة: تُعرض مطابقاته ورسائلها الجاهزة دون انتظار
   async function added(board, id) {
     let all; try { all = await load(true); } catch { return; }
     const pairs = all.filter((m) => (m.board === 'lost' ? 'souq' : m.board) === board && (m.want.id === id || m.offer.id === id) && !isDone(m, log));
-    let list = todoOf(pairs);
+    const order = []; let list = keep(todoOf(pairs), order);
     if (!list.length) { toast('نُشر، ولا يقابله إعلان الآن'); return; }
     write('dh:match:seen', [...read('dh:match:seen', []), ...list.map((m) => m.key)].slice(-500));
     const sh = kit.openSheet(`🔔 وجدنا ${list.length} مطابقة`, '<div data-list></div>');
     const box = sh.querySelector('[data-list]');
-    const draw = () => { list = todoOf(pairs); box.innerHTML = list.map(card).join('') || '<p class="muted">انتهت المطابقات.</p>'; };
+    const draw = () => { list = keep(todoOf(pairs), order); box.innerHTML = list.map(card).join('') || '<p class="muted">انتهت المطابقات.</p>'; };
     draw();
     box.onclick = (e) => act(e, () => list, draw);
   }
@@ -381,9 +422,9 @@ export function mount(kit) {
       el.querySelector('button').onclick = () => view(el); return;
     }
     if (!location.hash.startsWith('#match')) return;
-    let shown = [];
+    let shown = []; const order = [];
     const draw = () => {
-      const todo = todoOf(all); const old = cards(all.filter((m) => isDone(m, log)));
+      const todo = keep(todoOf(all), order); const old = cards(all.filter((m) => isDone(m, log)));
       shown = [...todo, ...old];
       const list = todo.filter((m) => !tab || m.board === tab);
       const chip = (k, label, n) => `<button class="btn ${tab === k ? 'btn-primary' : 'btn-soft'}" type="button" data-tab="${k}">${label} (${n})</button>`;
@@ -442,7 +483,7 @@ export function mount(kit) {
     acts: [['open', 'افتح وبلّغ', true], ['x', 'لا تناسب']],
     run: async (k) => {
       if (k === 'open') { tab = m.board; location.hash = 'match'; return false; }
-      finish(m); return true;
+      hide(m); return true;
     },
   })));
   return { view, task, inbox, ready, added };
