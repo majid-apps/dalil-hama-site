@@ -54,6 +54,9 @@ const places = (a) => {
 /** يعيد سبب التوافق أو '' */
 function route(w, o) {
   if (!w.daily && !o.daily && w.day && o.day && Math.abs(Date.parse(w.day) - Date.parse(o.day)) > 86400000) return '';
+  // صاحب سيارة يعمل لكل الوجهات أو داخل حماة كلها (طلب مجيد 31/12): يقابل كل مسافر على هذا النطاق
+  if (/جميع|كل المحافظات/.test(o.to)) return 'يعمل لكل الوجهات';
+  if (o.from === 'حماة المدينة' && o.to === 'حماة المدينة' && !w.outer) return 'يعمل داخل حماة';
   const p = places(w); const q = places(o);
   if (p.size || q.size) {
     const hit = shared(p, q);
