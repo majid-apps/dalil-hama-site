@@ -36,7 +36,8 @@ export function mount(kit) {
   // البطاقة التي لها عرض: زر العرض وزر البرنامج مناصفة في سطر واحد، ولا يُخفى زر أي برنامج (طلب مجيد 31/12)
   const next = '.card:has(.ofr-line ~ div > .btn)';
   const prev = '.card:has(> div > .btn-block[data-act="web"])';   // زر برنامج صاحب البطاقة (settings.apps) يأتي قبل العرض
-  document.head.insertAdjacentHTML('beforeend', `<style>${next},${prev}:has(.ofr-line){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:8px}
+  document.head.insertAdjacentHTML('beforeend', `<style>${next},${prev}:has(.ofr-line){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);column-gap:8px}
+    ${prev}:has(.ofr-line){grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
     ${next}>*,${prev}:has(.ofr-line)>*{grid-column:1/-1}
     ${next}>.ofr-line,${next}>.ofr-line~div,${prev}>.ofr-line,${prev}:has(.ofr-line)>div:not(.actions):has(>.btn-block[data-act="web"]){grid-column:auto}
     ${next}>div:not(.actions)>.btn,${prev}:has(.ofr-line)>div:not(.actions)>.btn{height:100%;min-width:0;font-size:13.5px;padding-inline:6px;gap:4px;white-space:normal;line-height:1.35;text-align:center}
