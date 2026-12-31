@@ -167,7 +167,13 @@ export function findMatches({ souq = [], darb = [], shahn = [], amal = [] }) {
   pair('shahn', shahn, (a) => a.kind === 'load', (a) => a.kind === 'truck', route);
   pair('amal', amal, (a) => a.kind === 'need', (a) => a.kind === 'seek', trade);
   const at = (m) => Math.max(Date.parse(m.want.at) || m.want.id, Date.parse(m.offer.at) || m.offer.id);
-  return out.sort((a, b) => at(b) - at(a));
+  // بطاقة واحدة لكل طالب وعارض (مجيد 31/12: «بطاقة مكررة»): يبقى أحدث إعلان، ويُذكر كم له غيره
+  const one = new Map();
+  for (const m of out.sort((a, b) => at(b) - at(a))) {
+    const k = pairKey(m); const first = one.get(k);
+    if (first) first.more.add(m.offer.id); else one.set(k, { ...m, more: new Set() });
+  }
+  return [...one.values()].map(({ more, ...m }) => { more.delete(m.offer.id); return more.size ? { ...m, why: `${m.why} · وللعارض ${more.size} غيره يناسب` } : m; });
 }
 
 // البحث: كل كلمات السؤال في أحد الإعلانين (الغرض والمكان والملاحظة والرقم)
