@@ -2,9 +2,16 @@
 // زر صغير في الشريط العلوي بين اسم الدليل و«الأقرب إليك»، وزر على البطاقة التي لها عرض يحل محل دعوة «اعرض بضاعتك» فلا تكبر البطاقة. المنتهي (بعد يوم u بتوقيت دمشق) لا يظهر. بلا قاعدة ولا صفحة مستقلة.
 import { esc, rpc } from '/assets/js/core.js';
 
+// أصناف الطعام: عرضها يُحذف من القائمة بعد انتهائه (الإدارة تستورد الاثنين)
+export const FOOD = [7, 8, 9, 11, 62, 104, 114];
+// انتهى العرض بتوقيت دمشق: بعد يوم u، أو في يومه عند الساعة h إن ذُكرت
+export function over(o) {
+  const now = new Date(Date.now() + 3 * 3600e3).toISOString();
+  return o.u < now.slice(0, 10) || (o.u === now.slice(0, 10) && Boolean(o.h) && o.h <= now.slice(11, 16));
+}
+
 export function mount(kit) {
-  const today = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
-  const live = () => (((kit.settings() || {}).offers || {}).items || []).filter((o) => o && o.t && o.u >= today() && kit.item(o.c));
+  const live = () => (((kit.settings() || {}).offers || {}).items || []).filter((o) => o && o.t && !over(o) && kit.item(o.c));
   const of = (id) => live().filter((o) => o.c === id);
   const day = (u) => u.split('-').reverse().join('/');
   // صورة العرض (اختيارية): o.s = رقم إعلان سوق حماة الذي رُفعت صورته. تُطلب عند ظهور العرض على الشاشة وحده، فلا يثقل الموقع.
@@ -23,7 +30,7 @@ export function mount(kit) {
     .observe(document.body, { childList: true, subtree: true });
   const one = (o, link) => `<div style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;overflow-wrap:anywhere">
     ${o.s ? `<img data-ofr-pic="${Number(o.s)}" alt="${esc(o.t)}" style="display:block;width:100%;aspect-ratio:1;object-fit:contain;background:var(--line);border-radius:10px;margin-bottom:10px">` : ''}<b>${esc(o.t)}</b>${o.d ? `<p style="margin:6px 0 0;white-space:pre-line">${esc(o.d)}</p>` : ''}
-    <p class="muted" style="margin:6px 0 0">ينتهي ${day(o.u)}</p>${link ? `<a class="btn btn-soft btn-block" style="margin-top:8px" href="/?l=${o.c}">${esc(kit.item(o.c).n)}</a>` : ''}</div>`;
+    <p class="muted" style="margin:6px 0 0">ينتهي ${day(o.u)}${o.h ? ` الساعة ${esc(o.h)}` : ''}</p>${link ? `<a class="btn btn-soft btn-block" style="margin-top:8px" href="/?l=${o.c}">${esc(kit.item(o.c).n)}</a>` : ''}</div>`;
   const btn = (key, text) => `<button class="btn btn-block" type="button" data-ofr="${key}" style="background:#b4232a;color:#fff">${text}</button>`;
 
   // البطاقة التي لها عرض: الزر مكان الدعوة (.goods-ask)، وإن كان لها زر طلب مفعّل فالاثنان في سطر واحد
@@ -41,13 +48,13 @@ export function mount(kit) {
     else if (!on && b) b.remove();
   };
 
-  // تبويبات نافذة العروض بتصنيف البطاقة: لا يظهر تبويب فارغ، ولا شريط أصلاً إن كانت كلها من نوع واحد
-  const TABS = [['🍽 طعام', [7, 8, 9, 11, 62, 104, 114]], ['🛒 بقاليات وسنترات', [10, 20, 109]], ['🛋 مفروشات وكهربائيات', [16, 17]], ['👕 ألبسة', [12]], ['🚗 سيارات', [22, 23, 24, 115]], ['✨ غيرها', null]];
+  // تبويبات نافذة العروض بتصنيف البطاقة: بوابة لكل نوع، تظهر ولو كانت فارغة (طلب مجيد 31/12)
+  const TABS = [['🍽 طعام', FOOD], ['🏠 عقار: بيع وآجار', [32]], ['🚗 سيارات', [22, 23, 24, 115]], ['🍳 أدوات منزلية', [109]], ['🛋 مفروشات', [17]], ['🔌 كهربائيات', [16]], ['👕 ألبسة', [12]], ['🛒 بقاليات وسنترات', [10, 20]], ['✨ غيرها', null]];
   const tabOf = (o) => { const c = kit.item(o.c).c; const i = TABS.findIndex((t) => t[1] && t[1].includes(c)); return i < 0 ? TABS.length - 1 : i; };
   const sheet = (list, tab = -1) => {
-    const used = TABS.map((t, i) => i).filter((i) => list.some((o) => tabOf(o) === i));
+    const used = TABS.map((t, i) => i);   // كل نوع له بوابته ولو كانت فارغة الآن
     const chip = (i, text) => `<button class="btn ${i === tab ? 'btn-primary' : 'btn-soft'}" type="button" data-ofr-tab="${i}" style="flex:none">${text}</button>`;
-    const sh = kit.showSheet('ofr', '🔥 عروض', (used.length > 1 ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${chip(-1, 'الكل')}${used.map((i) => chip(i, TABS[i][0])).join('')}</div>` : '')
+    const sh = kit.showSheet('ofr', '🔥 عروض', `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${chip(-1, 'الكل')}${used.map((i) => chip(i, TABS[i][0])).join('')}</div>`
       + (list.filter((o) => tab < 0 || tabOf(o) === tab).map((o) => one(o, true)).join('') || '<p class="muted">لا عروض الآن.</p>'));
     sh.querySelectorAll('[data-ofr-tab]').forEach((b) => { b.onclick = () => sheet(list, Number(b.dataset.ofrTab)); });
   };
