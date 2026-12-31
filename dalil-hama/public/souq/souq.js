@@ -111,13 +111,18 @@ async function load() {
 async function home() {
   if (!data) box.innerHTML = '<p class="mut">جارٍ التحميل…</p>';
   if (!(await load())) return;
+  // المفقودات داخل «مطلوب» والموجودات داخل «معروض»، لكل منهما زره (طلب مجيد 31/12)
+  const top = want.kind === 'lost' ? (want.deal === 'found' ? 'offer' : 'want') : want.kind;
+  const [sub, subText] = top === 'offer' ? ['found', '🎁 الموجودات (وجدت شيئاً)'] : ['lost', '🔍 المفقودات (أضعت شيئاً)'];
+  const subOn = want.kind === 'lost';
   box.innerHTML = `${head('سوق حماة', false)}
-    <div class="two" style="margin-bottom:12px;grid-template-columns:repeat(3,1fr)">${Object.entries(KIND).map(([k, t]) => `<a class="b${want.kind === k ? ' main' : ''}" href="#${k}" style="padding-inline:4px;font-size:14px">${t}</a>`).join('')}</div>
+    <div class="two" style="margin-bottom:8px">${['offer', 'want'].map((k) => `<a class="b${top === k ? ' main' : ''}" href="#${k}">${KIND[k]}</a>`).join('')}</div>
+    <a class="b full" href="#${subOn ? top : sub}" style="margin-bottom:12px;background:#6b4fa0;border-color:#6b4fa0;color:#fff">${subOn ? `↩ رجوع إلى ${KIND[top]}` : subText}</a>
     <a class="b full" href="#new=${want.kind}" style="margin-bottom:12px">➕ أضف إعلانك</a>
     <a class="b full" href="#dir" style="margin-bottom:12px">📒 المكاتب العقارية ومعارض السيارات</a>
     ${want.kind === 'lost' ? LOST : SAFE}<div id="mine"></div>
     <button class="b full${here ? ' main' : ''}" type="button" id="near" style="margin-bottom:12px">${here ? '📍 مرتبة من الأقرب إليك' : '📍 الأقرب إليّ'}</button>
-    <form class="card" id="find">${chips('deal', [['', 'الكل'], ...Object.entries(DEAL[want.kind])], want.deal)}
+    <form class="card" id="find">${want.kind === 'lost' ? `<input type="hidden" name="deal" value="${esc(want.deal)}">` : chips('deal', [['', 'الكل'], ...Object.entries(DEAL[want.kind])], want.deal)}
       <label>القسم<select name="cat">${opts(CAT, want.cat, 'الكل')}</select></label>
       <label>الحي أو القرية<select name="area">${areas(want.area, 'الكل')}</select></label>
       <label style="margin:0">بحث<input name="q" type="search" maxlength="40" placeholder="براد، بيت، دراجة…" value="${esc(want.q)}"></label></form>
@@ -220,7 +225,9 @@ function route() {
   if (n) { want.kind = n[1]; form(n[1]); return; }
   const s = /^ad=(\d+)$/.exec(h);
   if (s) { one(Number(s[1])); return; }
-  if (KIND[h] && h !== want.kind) want = { ...want, kind: h, deal: '' };
+  if (h === 'found') want = { ...want, kind: 'lost', deal: 'found' };
+  else if (h === 'lost') want = { ...want, kind: 'lost', deal: 'lost' };
+  else if (KIND[h] && h !== want.kind) want = { ...want, kind: h, deal: '' };
   home();
 }
 addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
