@@ -23,6 +23,8 @@ const shared = (a, b) => [...a].filter((w) => b.has(w));
 /** الأغراض التي يسمّيها العنوان: أول كلمة دالّة، وما عُطف عليها بالواو («عجانة وفرن»).
  *  كلمة لاحقة وصفٌ لا غرض: «مغسلة مع خلاط نحاس» ليست نحاساً. و«غرفة نوم» غير «غرفة ضيوف» */
 export function items(title) {
+  // «جرة غاز» غير «الغاز» (الفرن)
+  if (/^جره /.test(normalize(title))) return new Set([/غاز/.test(normalize(title)) ? 'جره غاز' : 'جره']);
   const raw = normalize(title).split(' '); const out = new Set(); let first = true;
   raw.forEach((w, i) => {
     const joined = w.length > 3 && w[0] === 'و';
@@ -37,7 +39,7 @@ export function items(title) {
 // الكلمة كما كتبها صاحبها، لا جذرها
 const spelled = (title, stems) => title.split(/\s+/).filter((w) => stems.some((s) => [...words(w.replace(/^و(?=...)/, ''))][0] === s.split(' ')[0])).join('، ') || stems.join('، ');
 // مشترٍ للتالف لا يُعرض عليه الجديد
-const BROKEN = /عاطل|خربان|معطل|محروق|خرد/;
+const BROKEN = /عاطل|خربان|معطل|محروق|خرد|تالف|سكراب/;
 // «دفعة واحدة»: لا يُعرض على من يطلب قطعة منها
 const LOT = /دفعه واحده|جمله واحده|كامله واحده/;
 const WHOLE = /بضاع|سوبرماركت|ماركت|بقالي/;
@@ -87,6 +89,32 @@ function differs(w, o) {
   }
   return /براد واجه/.test(wt) && !/واجه/.test(ot);
 }
+// تدقيق 31/12: مشتري المستعمل لا يُعرض عليه عرض محل، ولا ما هو خارج المحافظة
+const SHOP = /(?<![\u0621-\u064A])(?:ال)?(?:عرض|عروض|تفصيل|معرض|تصافي)|راس السنه|الكميه/;
+const FAR = /حلب|دمشق|حمص|ادلب|طرطوس|اللاذقيه/;
+// السكن المطلوب: عدد الغرف (المذكور أو أكثر بواحدة) والطابق والفرش
+const ROOMS = [[/غرفت(?:ان|ين)/, 2], [/(?:ثلاث|تلات|تلت) غرف/, 3], [/اربع غرف/, 4], [/خمس غرف/, 5]];
+export function rooms(t) {
+  const n = t.match(/(\d+) ?غرف/); if (n) return +n[1];
+  const w = ROOMS.find(([re]) => re.test(t)); if (w) return w[1];
+  return /غرفه/.test(t) ? 1 : 0;
+}
+const textOf = (a) => normalize(toLatinDigits(`${a.title} ${a.note || ''}`));
+function unfit(w, o) {
+  const wt = textOf(w); const ot = textOf(o);
+  if (estateKind(w.title) === 0) {
+    const need = rooms(wt); const has = rooms(ot);
+    if (need && !(has >= need && has <= need + 1)) return true;
+    if (/ارضي/.test(wt) ? !/ارضي/.test(ot) : /طابق اول/.test(wt) && !/ارضي|طابق اول|اول فني/.test(ot)) return true;
+    if (/مفروش/.test(wt) && !/مفروش|فرش/.test(ot)) return true;
+  }
+  // أرض بالدونم لا تقابلها مزرعة أو قطعة بالأمتار
+  return /دونم/.test(wt) && !/دونم/.test(ot) || /ارض/.test(normalize(w.title)) && /مزرع/.test(normalize(o.title));
+}
+// من سمّى طرازاً للسيارة لا يُعرض عليه غيره
+const MODELS = ['سابا', 'ريو', 'افانتي', 'فيرنا', 'سورنتو', 'سانتافي', 'ماكس كروز', 'سيراتو', 'اكسنت', 'النترا', 'لانسر', 'كورولا'];
+const otherModel = (w, o) => { const want = MODELS.filter((m) => textOf(w).includes(m)); return want.length > 0 && !want.some((m) => textOf(o).includes(m)); };
+
 // من طلب حياً بعينه لا يقابله إلا عرض يذكره
 const sameArea = (w, o) => w.area === 'حماة المدينة' || normalize(`${o.area} ${o.title} ${o.note || ''}`).includes(normalize(w.area));
 // «عدة مطعم» تقابل طلب العجانة والمخمر والفرن ولو لم تشترك معه بكلمة
@@ -99,9 +127,11 @@ function goods(w, o) {
   if (w.cat === 'estate' || o.cat === 'estate') {
     const kind = (a) => estateKind(a.title);
     const k = kind(w);
-    return k >= 0 && k === kind(o) && sameArea(w, o) ? `عقار من النوع نفسه، ${o.area}` : '';
+    return k >= 0 && k === kind(o) && sameArea(w, o) && !unfit(w, o) ? `عقار من النوع نفسه، ${o.area}` : '';
   }
-  if (differs(w, o)) return '';
+  if (differs(w, o) || (w.cat === 'car' && otherModel(w, o))) return '';
+  if (USED.test(textOf(w)) && SHOP.test(textOf(o))) return '';
+  if (FAR.test(normalize(o.area || '')) && !FAR.test(textOf(w))) return '';
   // الغرض نفسه لا أي كلمة مشتركة. والخردة لا تُعرض على من يطلب غرضاً يستعمله
   const wt = normalize(w.title); const ot = normalize(o.title);
   if (/خرد/.test(ot) && !/خرد/.test(wt)) return '';
@@ -116,7 +146,8 @@ function goods(w, o) {
 const thing = (w, o) => { const hit = shared(words(w.title, w.note), words(o.title, o.note)); return hit.length ? `كلمة مشتركة: ${hit.join('، ')}` : ''; };
 
 // في العمل تكفي الصنعة في العنوانين: «معلم» وحدها لا تجمع النجار بالمليّس
-const trade = (w, o) => { const hit = shared(words(w.title), words(o.title)); return hit.length ? `الصنعة: ${hit.join('، ')}` : ''; };
+// والنجار الباطون غير نجار الموبيليا
+const trade = (w, o) => { if (/باطون/.test(textOf(w)) !== /باطون/.test(textOf(o))) return ''; const hit = shared(words(w.title), words(o.title)); return hit.length ? `الصنعة: ${hit.join('، ')}` : ''; };
 
 /** [{ key, board, why, want, offer }] من قوائم الإعلانات المنشورة، الأحدث أولاً */
 export function findMatches({ souq = [], darb = [], shahn = [], amal = [] }) {
