@@ -58,8 +58,9 @@ function route(w, o) {
   if (!w.daily && !o.daily && w.day && o.day && Math.abs(Date.parse(w.day) - Date.parse(o.day)) > 86400000) return '';
   // صاحب سيارة يعمل لكل الوجهات أو داخل حماة كلها (طلب مجيد 31/12): يقابل كل مسافر على هذا النطاق
   if (/جميع|كل المحافظات/.test(o.to)) return 'يعمل لكل الوجهات';
-  if (o.from === 'حماة المدينة' && o.to === 'حماة المدينة' && !w.outer) return 'يعمل داخل حماة';
   const p = places(w); const q = places(o);
+  // الخانتان الفارغتان تُحفظان «حماة المدينة»، فمن سمّى مدينة في ملاحظته ليس داخلياً
+  if (o.from === 'حماة المدينة' && o.to === 'حماة المدينة' && !w.outer && !p.size && !q.size) return 'يعمل داخل حماة';
   if (p.size || q.size) {
     const hit = shared(p, q);
     // المطار وحده لا يكفي إن سمّى الطرفان مدينتين مختلفتين
@@ -233,6 +234,8 @@ const ASKS = /^(?:مطلوب|نشتري|شراء|اشتري|بدي|ابحث|يل
 const misplacedWant = (a) => (/للبيع/.test(normalize(a.title)) && !ASKS.test(normalize(a.title))) || /تسويق/.test(normalize(a.title));
 const misplacedOffer = (a) => ASKS.test(normalize(a.title)) || /^تسويق/.test(normalize(a.title));
 
+/** وقت النشر: في السوق والعمل at تاريخ؛ وفي رفيق الدرب واشحنلي دقائق اليوم، فيُقدَّر من تاريخ الانتهاء (30 يوماً) ثم رقم الإعلان */
+const when = (a) => (typeof a.at === 'string' && Date.parse(a.at)) || (a.until ? Date.parse(a.until) - 30 * 86400000 + a.id : a.id);
 /** أزواج الطلب والعرض [{ key, board, why, want, offer }] من الإعلانات المنشورة، الأحدث أولاً، وزوج واحد لكل رقمين */
 export function findPairs({ souq = [], darb = [], shahn = [], amal = [] }) {
   const out = [];
@@ -254,7 +257,7 @@ export function findPairs({ souq = [], darb = [], shahn = [], amal = [] }) {
   pair('darb', darb, (a) => a.kind === 'want', (a) => a.kind === 'offer', route);
   pair('shahn', shahn, (a) => a.kind === 'load', (a) => a.kind === 'truck', route);
   pair('amal', amal, (a) => a.kind === 'need', (a) => a.kind === 'seek', trade);
-  const at = (m) => Math.max(Date.parse(m.want.at) || m.want.id, Date.parse(m.offer.at) || m.offer.id);
+  const at = (m) => Math.max(when(m.want), when(m.offer));
   const one = new Map();
   for (const m of out.sort((a, b) => at(b) - at(a))) if (!one.has(pairKey(m))) one.set(pairKey(m), m);
   return [...one.values()];
@@ -406,7 +409,8 @@ export function mount(kit) {
     const pairs = all.filter((m) => (m.board === 'lost' ? 'souq' : m.board) === board && (m.want.id === id || m.offer.id === id) && !isDone(m, log));
     const order = []; let list = keep(todoOf(pairs), order);
     if (!list.length) { toast('نُشر، ولا يقابله إعلان الآن'); return; }
-    write('dh:match:seen', [...read('dh:match:seen', []), ...list.map((m) => m.key)].slice(-500));
+    write('dh:match:seen', [...read('dh:match:seen', []), ...list.flatMap(keysOf)].slice(-2000));
+    if (document.querySelector('.sheet')) { toast(`🔔 وجدنا ${list.length} مطابقة: انظر «المطابقات»`); return; }
     const sh = kit.openSheet(`🔔 وجدنا ${list.length} مطابقة`, '<div data-list></div>');
     const box = sh.querySelector('[data-list]');
     const draw = () => { list = keep(todoOf(pairs), order); box.innerHTML = list.map(card).join('') || '<p class="muted">انتهت المطابقات.</p>'; };
@@ -459,13 +463,14 @@ export function mount(kit) {
     };
   }
 
+  const keysOf = (c) => c.all.map((x) => x.key);
   // إشعار بالجديد وحده: مرة لكل مطابقة
   async function announce() {
     let list; try { list = await open(true); } catch { return; }
     const seen = new Set(read('dh:match:seen', []));
-    const fresh = list.filter((m) => !seen.has(m.key));
+    const fresh = list.filter((m) => keysOf(m).some((k) => !seen.has(k)));
     if (!fresh.length) return;
-    write('dh:match:seen', [...seen, ...fresh.map((m) => m.key)].slice(-500));
+    write('dh:match:seen', [...seen, ...fresh.flatMap(keysOf)].slice(-2000));
     const text = fresh.length === 1 ? `${BOARDS[fresh[0].board].label}: ${title(fresh[0].board, fresh[0].want)}` : `${fresh.length} مطابقات جديدة`;
     toast(`🔔 مطابقة: ${text}`);
     if ('Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) {
@@ -478,7 +483,7 @@ export function mount(kit) {
   const task = () => [{ href: '#match', n: 0, rank: 1, label: 'مطابقات طلب وعرض', hint: 'بلّغ الطرفين', icon: 'check', load: () => open().then((l) => l.length) }];
   // بنود «الوارد»: فيدخل عددها في الشارة الحمراء
   const inbox = () => open(true).then((l) => l.map((m) => ({
-    at: m.want.at || '', tag: 'مطابقة', phone: m.want.phone, title: `${BOARDS[m.board].label}: ${title(m.board, m.want)}`,
+    at: new Date(when(m.want)).toISOString(), tag: 'مطابقة', phone: m.want.phone, title: `${BOARDS[m.board].label}: ${title(m.board, m.want)}`,
     text: `يقابله: ${title(m.board, m.offer)} · ${m.why}`,
     acts: [['open', 'افتح وبلّغ', true], ['x', 'لا تناسب']],
     run: async (k) => {

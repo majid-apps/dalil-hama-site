@@ -15,7 +15,7 @@ export function prompt(cats = [], areas = []) {
 البوابات (portal وkind):
 - souq (السوق): offer = يبيع أو يؤجر أو يعرض بضاعة، want = يطلب أو يشتري، lost = مفقود أو موجود. deal: sale أو rent أو free أو swap أو loan، وللمفقود lost أو found. cat: estate (عقار) أو car أو device (موبايل وكمبيوتر وشاشة) أو medical أو home (أثاث وأدوات منزلية) أو work (آلات ومعدات مهنية) أو other.
 - amal (العمل): need = مطلوب موظف أو عامل، seek = يبحث عن عمل أو يعرض خدمته.
-- darb (نقل الركاب): offer = صاحب سيارة أو مكتب سفر أو تكسي، want = يبحث عن سيارة. املأ from وto إن ذُكرا.
+- darb (نقل الركاب): offer = صاحب سيارة أو مكتب سفر أو تكسي، want = يبحث عن سيارة. رحلات العمرة والحج ليست darb: ضعها souq بنوع offer وcat other. املأ from وto إن ذُكرا.
 - shahn (نقل البضائع): truck = سيارة نقل أو ورشة نقل عفش، load = بضاعة تحتاج سيارة. املأ from وto إن ذُكرا.
 
 البطاقة (card): فقط إن كان صاحب الإعلان محلاً أو مكتباً أو معرضاً أو معملاً أو ورشة أو طبيباً أو مدرّساً أو صاحب مهنة أو سيارة خدمة. من يبيع غرضه أو بيته الخاص: "card": null.
@@ -54,10 +54,13 @@ export function parse(text, cats = []) {
       }
     }
     for (const a of (it && it.ads) || []) {
-      const b = a.portal; const p = phone(a.phone); const title = txt(a.title, 60); const note = txt(a.note, 300);
+      let b = a.portal; const p = phone(a.phone); const title = txt(a.title, 60); let note = txt(a.note, 300);
+      if (b === 'darb' || b === 'shahn') note = note || title;   // بوابتا النقل بلا عنوان: لا يُنشر إعلان فارغ
+      // العمرة والحج ليست رفيق درب
+      if (b === 'darb' && /(?:^| )(?:ال)?(?:عمره|حج)(?: |$)/.test(normalize(`${title} ${note} ${a.to || ''}`))) { b = 'souq'; a.kind = 'offer'; a.deal = 'sale'; a.cat = 'other'; }
       if (!BOARDS[b] || !KINDS[b].includes(a.kind)) { skipped.push(`${title || note.slice(0, 30)}: بوابة أو نوع غير معروف`); continue; }
       if (!/^09/.test(p)) { skipped.push(`${title || note.slice(0, 30)}: بلا رقم جوال`); continue; }
-      const key = `${b}:${p}:${normalize(title || note)}`;
+      const key = `${b}:${a.kind}:${p}:${normalize(`${title || note} ${a.from || ''} ${a.to || ''}`)}`;
       if (seen.has(key)) continue;
       seen.add(key);
       const body = { kind: a.kind, phone: p, note };
@@ -71,7 +74,7 @@ export function parse(text, cats = []) {
 }
 
 /** أهو منشور من قبل؟ الرقم نفسه مع العنوان نفسه، أو الملاحظة نفسها في بوابتي النقل */
-const same = (b, a, p) => a.phone === p.phone && (b === 'darb' || b === 'shahn' ? normalize(a.note) === normalize(p.note) : normalize(a.title) === normalize(p.title));
+const same = (b, a, p) => a.phone === p.phone && a.kind === p.kind && (b === 'darb' || b === 'shahn' ? normalize(`${a.note} ${a.from || ''} ${a.to || ''}`) === normalize(`${p.note} ${p.from || 'حماة المدينة'} ${p.to || 'حماة المدينة'}`) : normalize(a.title) === normalize(p.title));
 
 export function mount(kit) {
   const { A, api, toast, errMsg } = kit;
@@ -102,7 +105,7 @@ export function mount(kit) {
       const go = e.target.closest('[data-add]');
       if (!go || !got) return;
       go.disabled = true; go.textContent = 'جارٍ الإضافة…';
-      const n = { ads: 0, cards: 0, old: 0 }; const failed = [];
+      const n = { ads: 0, cards: 0, old: 0 }; const failed = []; const left = [];
       const post = (path, body, headers) => api(path, { method: 'POST', body, headers, quiet: true });
       const live = {};
       for (const { portal: b, body } of got.ads) {
@@ -110,8 +113,8 @@ export function mount(kit) {
           live[b] = live[b] || (await post(`/rest/v1/rpc/${b}_admin`, { p_act: 'ads', p_arg: {} })).ads;
           if (live[b].some((a) => same(b, a, body))) { n.old++; continue; }
           const r = await post(`/rest/v1/rpc/${b}_add`, { p: body });
-          if (r.ok) { n.ads++; live[b].push(body); } else failed.push(body.title || body.note.slice(0, 40));
-        } catch (er) { failed.push(`${body.title || body.note.slice(0, 40)}: ${errMsg(er)}`); }
+          if (r.ok) { n.ads++; live[b].push(body); } else { failed.push(body.title || body.note.slice(0, 40)); left.push({ card: null, ads: [{ portal: b, ...body }] }); }
+        } catch (er) { failed.push(`${body.title || body.note.slice(0, 40)}: ${errMsg(er)}`); left.push({ card: null, ads: [{ portal: b, ...body }] }); }
       }
       for (const c of got.cards) {
         try {
@@ -121,9 +124,9 @@ export function mount(kit) {
           if (has) { n.old++; continue; }
           await post('/rest/v1/listings', { ...c, status: 'pending', source: 'admin', admin_note: '📥 لصق جماعي' }, { Prefer: 'return=representation' });
           n.cards++;
-        } catch (er) { failed.push(`${c.name}: ${errMsg(er)}`); }
+        } catch (er) { failed.push(`${c.name}: ${errMsg(er)}`); left.push({ card: { ...c, category: (A.cats.find((x) => x.id === c.category_id) || {}).name }, ads: [] }); }
       }
-      got = null; box.value = '';
+      got = null; box.value = left.length ? JSON.stringify(left) : '';
       out.innerHTML = `<p><b>أُضيف ${n.ads} إعلاناً و${n.cards} مرشحاً.</b> موجود من قبل: ${n.old}.</p>${failed.length ? `<p style="color:var(--danger)">لم يُضف:</p><ul>${failed.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}<p><a class="btn btn-soft" href="#match">انظر المطابقات</a></p>`;
     };
   }

@@ -59,7 +59,9 @@ export function mount(kit) {
             const put = await rpc('sq_pic_put', { p: { id: ad.id, n: 0, pic } });
             if (!put.ok) { await dropAd(o); toast('تعذّر رفع الصورة', true); return; }
           }
-          const next = [...(await read()).filter((x) => !over(x)), o];
+          const all = await read();
+          for (const x of all.filter(over)) await dropAd(x);   // المنتهي لا يترك إعلان صورته منشوراً
+          const next = [...all.filter((x) => !over(x)), o];
           await write(next); A.settings.offers = { items: next }; draw(next); toast('أضيف العرض');
         } catch (er) { toast(errMsg(er), true); }
       };
