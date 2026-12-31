@@ -1,6 +1,6 @@
 // «عروض» في إدارة الدليل (شاشة «البرامج»): إضافة عرض لأي بطاقة بتاريخ انتهاء، وحذفه. يُحفظ في settings.offers العامة.
 import { esc } from '/assets/js/core.js';
-import { FOOD, over } from '/ourood/site.js?v=13';
+import { FOOD, over } from '/ourood/site.js?v=14';
 
 // تصغير الصورة حتى تقبلها القاعدة (65 ألف حرف)
 async function shrink(file) {
