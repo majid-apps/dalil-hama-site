@@ -1524,7 +1524,8 @@ function openAdd() {
       delete fd.consent;
       fd.phone = normalizePhone(fd.phone);
       fd.phone2 = normalizePhone(fd.phone2);
-      fd.map_url = safeUrl(fd.map_url);
+      const xy = String(fd.map_url || '').match(/^\s*(-?\d{1,3}\.\d{3,})[\s,،]+(-?\d{1,3}\.\d{3,})\s*$/); // إحداثيات ملصقة كما هي: كانت تُحذف بصمت
+      fd.map_url = xy ? `https://www.google.com/maps?q=${xy[1]},${xy[2]}` : safeUrl(fd.map_url);
       fd.website = safeUrl(fd.website);
       const res = await rpc('submit_listing', { payload: fd });
       if (!res.ok) {
