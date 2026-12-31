@@ -6,7 +6,7 @@ export const PROGRAMS = {
   darb: { site: '/darb/site.js?v=6', admin: '/darb/admin.js?v=14' },
   shahn: { site: '/shahn/site.js?v=5', admin: '/shahn/admin.js?v=15' },
   amal: { site: '/amal/site.js?v=10', admin: '/amal/admin.js?v=15' },
-  souq: { site: '/souq/site.js?v=9', admin: '/souq/admin.js?v=17' },
+  souq: { site: '/souq/site.js?v=10', admin: '/souq/admin.js?v=17' },
   ourood: { site: '/ourood/site.js?v=13', admin: '/ourood/admin.js?v=3' },
   match: { admin: '/match/admin.js?v=14', view: ['match', 'المطابقات', 'check'] },
   paste: { admin: '/paste/admin.js?v=1', view: ['paste', 'لصق جماعي', 'plus'] },
