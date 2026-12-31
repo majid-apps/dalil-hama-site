@@ -49,12 +49,13 @@ export function mount(kit) {
   };
 
   // تبويبات نافذة العروض بتصنيف البطاقة: بوابة لكل نوع، تظهر ولو كانت فارغة (طلب مجيد 31/12)
-  const TABS = [['🍽 طعام', FOOD], ['🏠 عقار: بيع وآجار', [32]], ['🚗 سيارات', [22, 23, 24, 115]], ['🍳 أدوات منزلية', [109]], ['🛋 مفروشات', [17]], ['🔌 كهربائيات', [16]], ['👕 ألبسة', [12]], ['🛒 بقاليات وسنترات', [10, 20]], ['✨ غيرها', null]];
+  const TABS = [['🍽 طعام', FOOD], ['🏠 عقار وآجار', [32]], ['🚗 سيارات', [22, 23, 24, 115]], ['🍳 أدوات منزلية', [109]], ['🛋 مفروشات', [17]], ['🔌 كهربائيات', [16]], ['👕 ألبسة', [12]], ['🛒 بقاليات', [10, 20]], ['✨ غيرها', null]];
   const tabOf = (o) => { const c = kit.item(o.c).c; const i = TABS.findIndex((t) => t[1] && t[1].includes(c)); return i < 0 ? TABS.length - 1 : i; };
   const sheet = (list, tab = -1) => {
     const used = TABS.map((t, i) => i);   // كل نوع له بوابته ولو كانت فارغة الآن
-    const chip = (i, text) => `<button class="btn ${i === tab ? 'btn-primary' : 'btn-soft'}" type="button" data-ofr-tab="${i}" style="flex:none">${text}</button>`;
-    const sh = kit.showSheet('ofr', '🔥 عروض', `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${chip(-1, 'الكل')}${used.map((i) => chip(i, TABS[i][0])).join('')}</div>`
+    // مربعات متساوية: خمسة في السطر، الرمز فوق الاسم
+    const chip = (i, text) => { const [ic, ...w] = text.split(' '); return `<button class="btn ${i === tab ? 'btn-primary' : 'btn-soft'}" type="button" data-ofr-tab="${i}" style="display:flex;flex-direction:column;justify-content:center;gap:4px;height:72px;min-width:0;padding:4px 2px;font-size:12px;line-height:1.25;white-space:normal;text-align:center"><span aria-hidden="true" style="font-size:22px;line-height:1">${ic}</span><span>${w.join(' ')}</span></button>`; };
+    const sh = kit.showSheet('ofr', '🔥 عروض', `<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:12px">${chip(-1, '🔥 الكل')}${used.map((i) => chip(i, TABS[i][0])).join('')}</div>`
       + (list.filter((o) => tab < 0 || tabOf(o) === tab).map((o) => one(o, true)).join('') || '<p class="muted">لا عروض الآن.</p>'));
     sh.querySelectorAll('[data-ofr-tab]').forEach((b) => { b.onclick = () => sheet(list, Number(b.dataset.ofrTab)); });
   };
