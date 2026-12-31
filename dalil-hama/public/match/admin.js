@@ -1,5 +1,5 @@
 // «المطابقات» في إدارة الدليل (طلب مجيد 30/12): يقرن كل طلب بالعرض المناسب من إعلانات البوابات، لتبلّغ الطرفين بواتساب.
-// قراءة فقط من دوال الإدارة (souq وdarb وshahn وamal) بلا جدول ولا دالة جديدة. ما بُلّغ أو تُجوهل يُحفظ في هذا الجهاز.
+// قراءة فقط من دوال الإدارة (souq وdarb وshahn وamal) بلا جدول ولا دالة جديدة. ما أُرسل أو تُجوهل يُحفظ في هذا الجهاز.
 import { esc, formatPhone, normalize, telHref, toLatinDigits, waHref } from '/assets/js/core.js';
 
 const SITE = 'https://dalil-hama.majid.cfd';
@@ -146,6 +146,16 @@ export function hit(m, query) {
   return plain(query).split(' ').every((w) => text.includes(w));
 }
 
+// مجرد الإرسال لأحد الطرفين يُنهي المطابقة نهائياً (طلب مجيد 31/12)، ولو أُعيد نشر أحد الإعلانين برقم جديد.
+// sent = { pairs: {لوحة:رقم الطالب:رقم العارض}, phones: {رقم أُرسل له} }
+export const pairKey = (m) => `${m.board}:${m.want.phone}:${m.offer.phone}`;
+export const isDone = (m, marks, sent) => { const s = marks[m.key]; return !!(s && (s.x || s.want || s.offer)) || !!sent.pairs[pairKey(m)]; };
+/** ما فيه رقم أُرسل له من قبل يأتي بعد غيره (أولوية ثانية)، ويبقى الأحدث أولاً في كل قسم */
+export function rank(list, sent) {
+  const again = (m) => (sent.phones[m.want.phone] || sent.phones[m.offer.phone] ? 1 : 0);
+  return [...list].sort((a, b) => again(a) - again(b));
+}
+
 const title = (board, a) => (board === 'darb' || board === 'shahn' ? `من ${a.from} إلى ${a.to}` : a.title);
 const detail = (a) => [a.area, a.goods, a.price ? `${Number(a.price).toLocaleString('en-US')} ل.س` : '', a.note].filter(Boolean).join('، ');
 // ما يقال لكل طرف: من نحن، ولماذا وصلته الرسالة
@@ -179,8 +189,21 @@ export function mount(kit) {
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* التخزين ممتلئ */ } };
   const marks = () => read(KEY, {});
-  const done = (m, s = marks()[m.key]) => !!s && (s.x || (s.want && s.offer));
-  const mark = (key, what, on = true) => { const all = marks(); all[key] = { ...all[key], [what]: on ? Date.now() : 0 }; write(KEY, all); };
+  const SENT = 'dh:match:sent';
+  const sentLog = () => ({ pairs: {}, phones: {}, ...read(SENT, {}) });
+  const done = (m) => isDone(m, marks(), sentLog());
+  const mark = (key, what) => { const all = marks(); all[key] = { ...all[key], [what]: Date.now() }; write(KEY, all); };
+  const sentTo = (m, k) => {
+    mark(m.key, k);
+    const log = sentLog(); log.pairs[pairKey(m)] = log.phones[m[k].phone] = Date.now(); write(SENT, log);
+  };
+  // ما أُرسل قبل هذا التعديل (لطرف واحد أو لطرفين) يُنقل إلى سجل الأرقام
+  const adopt = (all) => {
+    const s = marks(); const log = sentLog();
+    for (const m of all) for (const k of ['want', 'offer']) if (s[m.key]?.[k]) { log.pairs[pairKey(m)] = log.phones[m[k].phone] = s[m.key][k]; }
+    write(SENT, log);
+    return all;
+  };
 
   let cache = null; let at = 0;
   async function load(fresh) {
@@ -191,12 +214,12 @@ export function mount(kit) {
       // بوابة محذوفة أو متعطلة لا تمنع الباقي
       const got = await Promise.all(boards.map((b) => api(`/rest/v1/rpc/${b}_admin`, { method: 'POST', body: { p_act: 'ads', p_arg: {} } }).then((r) => r.ads).catch(() => null)));
       if (got.every((x) => !x)) throw new Error('تعذّر تحميل الإعلانات');
-      return findMatches(Object.fromEntries(boards.map((b, i) => [b, got[i] || []])));
+      return adopt(findMatches(Object.fromEntries(boards.map((b, i) => [b, got[i] || []]))));
     })();
     cache.catch(() => { cache = null; });
     return cache;
   }
-  const open = async (fresh) => (await load(fresh)).filter((m) => !done(m));
+  const open = async (fresh) => { const all = await load(fresh); return rank(all.filter((m) => !done(m)), sentLog()); };
 
   const side = (m, k, s) => {
     const a = m[k]; const sent = s && s[k];
@@ -205,15 +228,18 @@ export function mount(kit) {
   };
 
   const card = (m, s) => `<div class="panel" data-key="${esc(m.key)}"><p style="margin:0"><b>${BOARDS[m.board].label}</b> · <small class="muted">${esc(m.why)}</small></p>${side(m, 'want', s[m.key])}${side(m, 'offer', s[m.key])}
-        <p style="margin:10px 0 0"><button class="btn btn-ghost" type="button" data-x>${done(m, s[m.key]) ? 'أعدها إلى القائمة' : 'لا تناسب، أخفها'}</button></p></div>`;
+        <p style="margin:10px 0 0"><button class="btn btn-ghost" type="button" data-x>${done(m) ? 'أعدها إلى القائمة' : 'لا تناسب، أخفها'}</button></p></div>`;
   /** نقرة على بطاقة مطابقة: صحيح إن لزم إعادة الرسم */
   const act = (e, all, redraw) => {
     const box = e.target.closest('[data-key]'); if (!box) return;
     const key = box.dataset.key; const wa = e.target.closest('[data-wa]');
-    if (wa) { mark(key, wa.dataset.wa); setTimeout(redraw, 300); return; }
+    if (wa) { sentTo(all.find((x) => x.key === key), wa.dataset.wa); setTimeout(redraw, 300); return; }
     if (e.target.closest('[data-x]')) {
       const m = all.find((x) => x.key === key);
-      if (done(m)) { const s = marks(); delete s[key]; write(KEY, s); } else mark(key, 'x');
+      if (done(m)) {
+        const s = marks(); delete s[key]; write(KEY, s);
+        const log = sentLog(); delete log.pairs[pairKey(m)]; write(SENT, log);
+      } else mark(key, 'x');
       redraw();
     }
   };
@@ -229,10 +255,14 @@ export function mount(kit) {
     const draw = () => {
       const s = marks();
       const many = list.length > 1 && list.every((m) => m.want.id === list[0].want.id);
-      box.innerHTML = (many ? `<p><a class="btn btn-primary" href="${esc(waHref(list[0].want.phone, messageAll(list)))}" target="_blank" rel="noopener">راسل ${BOARDS[list[0].board].want} برسالة واحدة فيها الكل</a></p>` : '') + list.map((m) => card(m, s)).join('');
+      box.innerHTML = (many ? `<p><a class="btn btn-primary" data-all href="${esc(waHref(list[0].want.phone, messageAll(list)))}" target="_blank" rel="noopener">راسل ${BOARDS[list[0].board].want} برسالة واحدة فيها الكل</a></p>` : '') + list.map((m) => card(m, s)).join('');
     };
     draw();
-    box.onclick = (e) => act(e, list, draw);
+    box.onclick = (e) => {
+      if (!e.target.closest('[data-all]')) { act(e, list, draw); return; }
+      for (const m of list) sentTo(m, 'want');
+      setTimeout(draw, 300);
+    };
   }
 
   let tab = ''; let query = '';
@@ -245,7 +275,7 @@ export function mount(kit) {
     if (!location.hash.startsWith('#match')) return;
     const draw = () => {
       const s = marks();
-      const todo = all.filter((m) => !done(m, s[m.key])); const old = all.filter((m) => done(m, s[m.key]));
+      const todo = rank(all.filter((m) => !done(m)), sentLog()); const old = all.filter((m) => done(m));
       const list = todo.filter((m) => !tab || m.board === tab);
       const chip = (k, label, n) => `<button class="btn ${tab === k ? 'btn-primary' : 'btn-soft'}" type="button" data-tab="${k}">${label} (${n})</button>`;
       const ask = 'Notification' in window && Notification.permission === 'default';
