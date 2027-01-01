@@ -1,6 +1,6 @@
 // «عروض» في إدارة الدليل (شاشة «البرامج»): إضافة عرض لأي بطاقة بتاريخ انتهاء، وحذفه. يُحفظ في settings.offers العامة.
 import { esc } from '/assets/js/core.js';
-import { FOOD, over } from '/ourood/site.js?v=15';
+import { FOOD, over } from '/ourood/site.js?v=16';
 
 // تصغير الصورة حتى تقبلها القاعدة (65 ألف حرف)
 async function shrink(file) {
@@ -23,7 +23,7 @@ export function mount(kit) {
   const nameOf = (c) => (A.byId.get(c) || {}).name || `#${c}`;
   const rpc = (f, body) => api(`/rest/v1/rpc/${f}`, { method: 'POST', body });
   // إعلان السوق الذي أُنشئ لحمل صورة العرض (o.x) يُحذف مع عرضه
-  const dropAd = async (o) => { if (o && o.x && o.s) await rpc('souq_admin', { p_act: 'drop', p_arg: { id: o.s } }); };
+  const dropAd = async (o) => { if (o && o.x && (o.s || o.a)) await rpc('souq_admin', { p_act: 'drop', p_arg: { id: o.s || o.a } }); };
   // عرض الطعام المنتهي يُحذف من القاعدة عند فتح الشاشة
   const prune = async () => {
     const items = await read();

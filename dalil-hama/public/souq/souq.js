@@ -1,6 +1,6 @@
 // «سوق حماة: معروض ومطلوب» (migration 0095): برنامج مستقل، قواعد فصله في docs/PROGRAMS.md. لا يستورد من الدليل إلا core.js.
 //   /souq/#offer المعروض، /souq/#want المطلوب، #new=offer أو want إعلان جديد، و#ad=رقم إعلان واحد (رابط المشاركة).
-import { rpc, esc, toLatinDigits, store, telHref, isMobile, normalizePhone, waHref, formatPhone, normalize } from '/assets/js/core.js';
+import { rpc, request, esc, toLatinDigits, store, telHref, isMobile, normalizePhone, waHref, formatPhone, normalize } from '/assets/js/core.js';
 import { shrink, showPics } from './pics.js?v=1';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -83,7 +83,7 @@ const SAFE = '<div class="note">لا تدفع عربوناً قبل المعاي
 let mine = [];
 function drawList() {
   const q = normalize(want.q); const city = (n) => n === 'حماة المدينة' || data.areas.some((x) => !x.r && x.n === n);
-  const list = data.ads.filter((a) => a.kind === want.kind && (!want.deal || a.deal === want.deal) && (!want.cat || a.cat === want.cat)
+  const list = data.ads.filter((a) => !data.inOffers.has(a.id) && a.kind === want.kind && (!want.deal || a.deal === want.deal) && (!want.cat || a.cat === want.cat)
     && (!want.area || a.area === want.area || (want.area === 'حماة المدينة' && city(a.area))) && (!q || normalize(`${a.title} ${a.note} ${a.area}`).includes(q)));
   if (here) list.sort((a, b) => dist(a) - dist(b));
   $('#list').innerHTML = list.length ? list.map((a) => card(a)).join('') : '<div class="card"><p class="mut">لا إعلانات هنا بعد.</p></div>';
@@ -97,14 +97,16 @@ async function loadMine() {
 }
 
 async function load() {
-  const my = ++turn; const r = await call('sq_view');
+  const my = ++turn;
+  // إعلان المحل المعروض في «🔥 عروض» لا يتكرر في قائمة السوق (كل إعلان في بوابة واحدة)؛ رابطه المشارك يبقى يعمل
+  const [r, off] = await Promise.all([call('sq_view'), request('/rest/v1/settings?key=eq.offers&select=value').catch(() => [])]);
   if (my !== turn) return false;
   if (!r.ok) {
     box.innerHTML = `${head('سوق حماة', false)}<div class="card"><p>${errText(r.error)}</p>${r.error === 'off' ? '' : '<div class="acts"><button class="b" type="button" id="again">حاول مجدداً</button></div>'}</div>`;
     const b = $('#again'); if (b) b.onclick = route;
     return false;
   }
-  data = r;
+  data = { ...r, inOffers: new Set((((off[0] || {}).value || {}).items || []).map((o) => o.s || o.a)) };
   return true;
 }
 
