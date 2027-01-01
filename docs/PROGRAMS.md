@@ -14,7 +14,7 @@
 | **سوق حماة (معروض ومطلوب)** | `public/souq/` | مخطط `souq` | زرا الرئيسية و`settings.prog_souq` (0095) | القسم 1-ب و`drop/souq.sql` |
 | **عروض** (طلب مجيد 30/12) | `public/ourood/` | `settings.offers` العامة (بلا مخطط): عروض بتاريخ انتهاء | سطر `programs.js` | حذف المجلد وسطره ومن `SITE_FILES` ومفتاح `offers` |
 | **المطابقات** (طلب وعرض، للإدارة وحدها) | `public/match/` | لا شيء: قراءة من `*_admin('ads')`، وما بُلّغ محفوظ في جهاز الإدارة | سطر `programs.js` | حذف المجلد وسطره ومن `SITE_FILES` |
-| **المسبحة** | مستودع `aposamir/ibn-awf-Tasbih` | مخطط `tasbih` | `public/tasbih/`: `site.js` و`salawat.js` (زر المليارية واختيار المسجد)، `site.css`، `admin.js` (شاشة «المسبحة») | القسم 1-ب و`drop/tasbih.sql` |
+| **المسبحة** | مستودع `aposamir/ibn-awf-Tasbih` | مخطط `tasbih` | `public/tasbih/`: `site.js` (زر المليارية بلا اختيار مسجد، وزر «المسبحة» في بطاقة الجامع والمعهد الشرعي، مجيد 1/1)، `site.css`، `admin.js` (شاشة «المسبحة») | القسم 1-ب و`drop/tasbih.sql` |
 | **اطلب بضاعتك** | `public/asaar/` | مخطط `asaar` و`settings.prices` | `site.js` (أزرار البطاقة)، `admin.js` (طلبات النشر) | القسم 1-ب و`drop/asaar.sql` |
 | **لجان الأحياء والمخاتير** | `public/lajna/` | مخطط `lajna` | `settings.prog_lajna` فقط (0079) | القسم 1-ب و`drop/lajna.sql` |
 | **حجز المواعيد / اطلب دواءك / طلب التحاليل / دورك / اطلب قطعة / إصلاح / اطلب خدمتك / احجز يومك / متوفر الآن / شام كاش / سيارات للبيع / اشترك بالنادي** | `public/mawaed/` و`dawa/` و`tahalil/` و`dorak/` و`qita/` و`islah/` و`khidma/` و`hajz/` و`wafir/` و`sham/` و`sayara/` و`nadi/` | مخطط باسم كل منها | `settings.prog_<اسمه>` فقط | القسم 1-ب و`drop/<اسمه>.sql` |
