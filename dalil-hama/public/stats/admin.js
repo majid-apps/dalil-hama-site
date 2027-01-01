@@ -145,8 +145,17 @@ export function mount(kit) {
       <table style="width:100%;border-collapse:collapse"><thead><tr class="muted"><th style="text-align:start;padding:4px 6px">الباب</th><th style="padding:4px 6px">${head}</th><th style="padding:4px 6px">منذ البداية</th></tr></thead><tbody>
       ${rows.map(([key, name, now, , sub]) => `<tr><td style="${cell}${sub ? ';padding-inline-start:22px' : ';font-weight:700'}">${name}</td><td style="${cell};text-align:center">${now === '' ? '' : now === null || now === undefined ? '—' : fmtNum(now)}</td><td style="${cell};text-align:center;font-weight:700;color:var(--brand)">${peak[key] ? fmtNum(peak[key]) : '—'}</td></tr>`).join('')}
       </tbody></table>${hint ? `<p class="muted" style="font-size:13px;margin:8px 0 0">${hint}</p>` : ''}</div>`;
+    // الأساسيات في أعلى الشاشة (طلب مجيد 1/1): رقم كبير لكل منها، ومعه عدد اليوم حيث يُعرف
+    const rowOf = (key) => groups.flatMap((g) => g[1]).find((r) => r[0] === key) || [];
+    const basics = [['t_visit', '👀 زيارات الدليل', true], ['t_search', '🔎 عمليات البحث', true], ['approved', '📇 البطاقات المنشورة'], ['offers', '🔥 العروض السارية'],
+      ['ts_names', '📿 مشتركو المسبحة'], ['ts_total', '📿 مجموع التسبيح'], ['fj_boys', '💪 فرسان الفجر'], ['fj_girls', '🌙 حور السحر']];
+    const tiles = basics.map(([key, label, daily]) => {
+      const [, , now, ever] = rowOf(key); const n = daily ? ever : now;
+      return `<div class="panel" style="margin:0;padding:12px 8px;text-align:center"><div class="muted" style="font-size:13px">${label}</div><div style="font-size:26px;font-weight:700;color:var(--brand)">${n === null || n === undefined ? '—' : fmtNum(n)}</div>${daily && n !== undefined ? `<div class="muted" style="font-size:12px">اليوم ${fmtNum(now)}</div>` : ''}</div>`;
+    }).join('');
     el.innerHTML = `<button class="btn btn-primary btn-block" type="button" data-again>🔄 تحديث الأعداد</button>
       <p class="muted" style="margin:8px 0 0">آخر تحديث: ${new Date().toLocaleTimeString('ar-SY-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px">${tiles}</div>
       <div class="panel" style="margin-top:12px;text-align:center"><div class="muted">العدد الشامل منذ البداية حتى الآن</div>
         <div style="font-size:40px;font-weight:700;color:var(--brand)">${fmtNum(grand)}</div>
         <div class="muted" style="font-size:13px">${parts.map(([k, l]) => `${fmtNum(peak[k] || 0)} ${l}`).join(' + ')}</div></div>
