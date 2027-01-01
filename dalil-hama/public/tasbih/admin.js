@@ -245,8 +245,9 @@ function renderTasbih(el) {
         : `<div class="seg-tabs" role="tablist">${mosques.map((m) => `<button type="button" data-ms="${esc(m.id)}" aria-pressed="${m.id === d.mosque}">${esc(m.name.replace(/^جامع /, ''))} (${fmtNum(m.names)})</button>`).join('')}</div>`}
       <p class="muted" style="margin:10px 0 0;font-size:13px">لكل مسجد أسماؤه وتنافسه الأسبوعي (مساجد حملة الفجر تظهر هنا حين يسبّح فيها أحد). العدّاد العام واحد يجمع المساجد كلها${mosques.length <= 3 ? ` (${mosques.map((m) => `${esc(m.name.replace(/^جامع /, ''))}: ${fmtNum(m.all)}`).join(' · ')})` : ''}.</p></div>` : ''}
     ${sus.length ? `<div class="panel" style="border-color:var(--danger,#b3261e)"><h2 style="color:var(--danger,#b3261e)">🚨 أسماء مشكوك بها (${fmtNum(sus.length)})</h2>
-      <p class="muted" style="margin:-6px 0 10px;font-size:13px">اضغط الاسم لتعديله أو حذفه، أو حدّدها كلها معاً.</p>
-      <div style="display:flex;flex-wrap:wrap;gap:6px">${sus.slice(0, 40).map((x) => `<button type="button" class="pill" data-tn="${esc(x.name)}">${esc(x.name)} <small style="opacity:.7">${esc(tsSuspect(x.name))}</small></button>`).join('')}${sus.length > 40 ? `<span class="muted">و${fmtNum(sus.length - 40)} أخرى</span>` : ''}</div>
+      <p class="muted" style="margin:-6px 0 10px;font-size:13px">عدّل الاسم أو احذفه من زرّيه، أو حدّدها كلها معاً.</p>
+      ${sus.slice(0, 40).map((x) => `<div class="req"><div><b>${esc(x.name)}</b> <small class="muted">${esc(tsSuspect(x.name))} · رصيده ${fmtNum(x.all)}</small></div>
+        <div class="ops"><button class="btn btn-soft" type="button" data-susedit="${esc(x.name)}">${I('edit', 'sm')}تعديل</button><button class="btn btn-danger" type="button" data-susdel="${esc(x.name)}">${I('trash', 'sm')}حذف</button></div></div>`).join('')}${sus.length > 40 ? `<span class="muted">و${fmtNum(sus.length - 40)} أخرى</span>` : ''}
       <div class="ops mt"><button class="btn btn-danger" type="button" id="ts-selsus">${I('trash', 'sm')}تحديد المشكوك بها للحذف</button></div></div>` : ''}
     ${sim.length ? `<div class="panel"><h2>⚠️ أسماء متشابهة (${fmtNum(sim.length)})</h2>
       <p class="muted" style="margin:-6px 0 10px;font-size:13px">قد تكون لشخص واحد كتب اسمه بصيغتين. اختر الاسم الصحيح فيُضمّ إليه الباقي بأرصدتهم، أو «أشخاص مختلفون».</p>
@@ -323,6 +324,8 @@ function renderTasbih(el) {
     if (t.id === 'ts-imp') return $('#ts-file', w).click();
     if (t.id === 'ts-csv') return tsCsv();
     if (t.dataset.tn) return tsNameSheet(t.dataset.tn);
+    if (t.dataset.susedit !== undefined) { tsNameSheet(t.dataset.susedit); return setTimeout(() => { const i = document.querySelector('#tsn-ren input[name="nm"]'); if (i) { i.scrollIntoView({ block: 'center' }); i.focus(); } }, 250); }
+    if (t.dataset.susdel !== undefined) return tsDeleteOne(t.dataset.susdel);
     if (t.dataset.tstab) { TS.tab = t.dataset.tstab; TS.show = TS_STEP; $$('[data-tstab]', w).forEach((b) => b.setAttribute('aria-pressed', String(b === t))); rows.innerHTML = tsRowsHtml(); return; }
     if (t.dataset.wk !== undefined || t.dataset.wkgo) {
       const step = Number(t.dataset.wk);
@@ -384,6 +387,14 @@ function tsTotalSheet() {
     if (!(await confirmBox(`تعيين العدّاد العام إلى <b>${fmtNum(n)}</b>؟`, { ok: 'تعيين' }))) return;
     try { await rpc('admin_tasbih_set_total', { p_n: n }); toast('تم ✓'); closeSheet(); tsLoad(); } catch (err) { toast(errMsg(err), true); }
   };
+}
+
+/** حذف اسم مشكوك به من زرّه (العدّاد العام لا يتغير) */
+async function tsDeleteOne(name) {
+  const x = TS.d.names.find((n) => n.name === name);
+  if (!x) return;
+  if (!(await confirmBox(`حذف «${esc(x.name)}» وكل أرصدته (${fmtNum(x.all)}) نهائياً؟ العدّاد العام لا يتغير.`, { ok: 'حذف نهائي', danger: true }))) return;
+  try { await rpc('admin_tasbih_delete', { p_name: x.name, p_from_total: false, p_mosque: TS.mosque }); toast('حُذف ✓'); tsLoad(); } catch (err) { toast(errMsg(err), true); }
 }
 
 function tsNameSheet(name) {
