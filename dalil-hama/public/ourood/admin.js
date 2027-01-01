@@ -50,7 +50,7 @@ export function mount(kit) {
           }
           const all = await read();
           for (const x of all.filter(over)) await dropAd(x);   // المنتهي لا يترك إعلان صورته منشوراً
-          const next = [...all.filter((x) => !over(x)), o];
+          const next = [...all.filter((x) => !over(x) && !(o.x && x.b === 'souq' && x.r === o.s)), o];
           await write(next); A.settings.offers = { items: next }; draw(next); toast('أضيف العرض');
         } catch (er) { toast(errMsg(er), true); }
       };
