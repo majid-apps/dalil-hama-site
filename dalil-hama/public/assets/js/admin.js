@@ -540,6 +540,7 @@ const VIEWS = [
   ['reports', 'البلاغات', 'flag'],
   ...pv('match'),
   ...pv('paste'),
+  ...pv('stats'),
   ...pv('fajr'),
   ['cands', 'المرشحون', 'inbox'],
   ['listings', 'البرنامج العام', 'list'],
@@ -3583,7 +3584,7 @@ const markBackup = () => store.set(BACKUP_KEY, Date.now());
 /** أيام منذ آخر نسخة أُخذت من هذا الجهاز (null = لم تؤخذ بعد) */
 const backupAgeDays = () => { const t = Number(store.get(BACKUP_KEY)); return t ? Math.max(0, Math.floor((Date.now() - t) / 86400000)) : null; };
 // ملفات الواجهة (public/) التي تدخل النسخة الكاملة كما يخدمها الموقع الآن؛ عند إضافة ملف إلى public أضفه هنا (sitemap.xml يولّده السيرفر فلا يدخل)
-const SITE_FILES = ['match/admin.js', 'paste/admin.js',
+const SITE_FILES = ['match/admin.js', 'paste/admin.js', 'stats/admin.js',
   '404.html',
   'admin/index.html',
   'admin/manifest.webmanifest',
