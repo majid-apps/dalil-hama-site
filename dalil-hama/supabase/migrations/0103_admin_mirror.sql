@@ -1,5 +1,6 @@
 -- دليل حماة — (طلب مجيد 1/1) ما يضيفه المشرف في السوق أو العمل أو رفيق الدرب أو اشحنلي، من أي شاشة أو أداة:
--- يُنشر في بوابته وفي «🔥 عروض» وعلى بطاقة صاحب الرقم معاً، ومن لا بطاقة له تُنشأ له مرشحة. ما ينشره الزوار لا يدخل هنا.
+-- يُنشر في بوابته وفي «🔥 عروض»، وعلى بطاقة صاحب الرقم إن كانت له. لا تُنشأ بطاقة من هنا: البطاقة للنشاط الرسمي وحده
+-- (تضيفها «أضف» أو المشرف)، ومجرد العرض يبقى في «عروض» برقمه. ما ينشره الزوار لا يدخل هنا.
 
 create or replace function private.mirror_admin_ad()
 returns trigger language plpgsql security definer set search_path = public as $$
@@ -15,19 +16,12 @@ begin
     else j->>'title' end, 80);
   select x.id, x.name into card from public.listings x
     where new.phone = any(x.phones) and x.status <> 'rejected' order by (x.status = 'approved') desc, x.id limit 1;
-  if not found then
-    if exists (select 1 from public.excluded_phones e where e.phone = new.phone) then return null; end if;
-    insert into public.listings (name, phones, area, status, source, admin_note)
-    values (left(coalesce(nullif(j->>'title', ''), 'صاحب إعلان ' || new.phone), 160), array[new.phone], nullif(coalesce(j->>'area', j->>'from_a'), ''), 'pending', 'admin',
-      '➕ من إعلان أضافته الإدارة')
-    returning id, name into card;
-  end if;
   insert into public.settings (key, value, is_public) values ('offers', '{"items": []}'::jsonb, true) on conflict (key) do nothing;
   select coalesce(value->'items', '[]'::jsonb) into v_items from public.settings where key = 'offers' for update;
   -- النص نفسه للبطاقة نفسها لا يتكرر
-  if exists (select 1 from jsonb_array_elements(v_items) x where x->>'c' = card.id::text and x->>'t' = v_title and x->>'d' = coalesce(j->>'note', '')) then return null; end if;
+  if exists (select 1 from jsonb_array_elements(v_items) x where (x->>'c' = card.id::text or x->>'p' = new.phone) and x->>'t' = v_title and x->>'d' = coalesce(j->>'note', '')) then return null; end if;
   update public.settings set value = jsonb_set(value, '{items}', v_items || jsonb_build_object(
-      'id', 'b' || b || new.id, 'c', card.id, 'n', card.name, 'p', new.phone, 't', v_title, 'd', coalesce(j->>'note', ''), 'u', (t + 14)::text, 'b', b, 'r', new.id))
+      'id', 'b' || b || new.id, 'c', card.id, 'n', coalesce(card.name, 'صاحب الإعلان'), 'p', new.phone, 't', v_title, 'd', coalesce(j->>'note', ''), 'u', (t + 14)::text, 'b', b, 'r', new.id))
     where key = 'offers';
   return null;
 exception when others then return null;   -- تعذّر العرض أو البطاقة لا يمنع نشر الإعلان

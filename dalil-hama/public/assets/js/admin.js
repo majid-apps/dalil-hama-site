@@ -1338,7 +1338,7 @@ const addLeft = (x) => x.to.filter((k) => !x.done[k]);
 async function addPublish(x) {
   x.err = '';
   const v = { note: (await routeLib()).noteOf(x.text), phone: normalizePhone(toLatinDigits(x.phone)), title: x.title.trim(), area: x.area.trim(), from: x.from.trim(), to: (x.toPlace || '').trim() };
-  for (const key of addLeft(x)) {
+  for (const key of addLeft(x).sort((a, b) => (b === 'card') - (a === 'card'))) {
     try {
       if (key === 'card') {
         const R = await routeLib(); const phones = [...new Set([v.phone, ...R.phonesOf(x.text)])].filter(Boolean);
