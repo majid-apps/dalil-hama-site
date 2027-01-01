@@ -237,13 +237,22 @@ const misplacedOffer = (a) => ASKS.test(normalize(a.title)) || /^تسويق/.tes
 
 /** وقت النشر: في السوق والعمل at تاريخ؛ وفي رفيق الدرب واشحنلي دقائق اليوم، فيُقدَّر من تاريخ الانتهاء (30 يوماً) ثم رقم الإعلان */
 const when = (a) => (typeof a.at === 'string' && Date.parse(a.at)) || (a.until ? Date.parse(a.until) - 30 * 86400000 + a.id : a.id);
+// عرض المحل الجديد (نايس هوم) إعلان لمحله لا يُقابَل (مجيد 1/1): ما له عرض على بطاقة في «عروض»، وليس في إعلانات
+// البطاقة ما يدل على المستعمل. ومحل المستعمل والعقار يبقيان.
+export function shopAds(souq, offers) {
+  const byId = new Map(souq.map((a) => [a.id, a]));
+  const cards = new Map();
+  for (const o of offers) { const a = byId.get(o.s || o.a); if (o.c && a && a.kind === 'offer' && a.cat !== 'estate') cards.set(o.c, [...(cards.get(o.c) || []), a]); }
+  return new Set([...cards.values()].filter((l) => !l.some((a) => /مستعمل|نظيف|من البيت|اخت الجديد|اخو الجديد|شغال|بحاله|مكسور/.test(textOf(a)))).flat().map((a) => a.id));
+}
 /** أزواج الطلب والعرض [{ key, board, why, want, offer }] من الإعلانات المنشورة، الأحدث أولاً، وزوج واحد لكل رقمين */
-export function findPairs({ souq = [], darb = [], shahn = [], amal = [] }) {
+export function findPairs({ souq = [], darb = [], shahn = [], amal = [], offers = [] }) {
   const out = [];
   // من له ستة أغراض معروضة، أو ثلاثة من النوع نفسه، تاجر لا صاحب بيت
   const count = {}; for (const a of souq) if (a.status === 'live' && a.kind === 'offer' && a.cat !== 'estate') count[a.phone] = (count[a.phone] || 0) + 1;
   const same = {}; for (const a of souq) if (a.status === 'live' && a.kind === 'offer') for (const t of things(normalize(a.title))) { const k = `${a.phone}:${t}`; same[k] = (same[k] || 0) + 1; if (same[k] >= 3) count[a.phone] = 9; }
-  const goodsAds = souq.map((a) => ({ ...a, trader: count[a.phone] >= 6 }));
+  const shop = shopAds(souq, offers);
+  const goodsAds = souq.filter((a) => !shop.has(a.id)).map((a) => ({ ...a, trader: count[a.phone] >= 6 }));
   const pair = (board, list, isWant, isOffer, test) => {
     const live = list.filter((a) => a.status === 'live');
     const offers = live.filter((a) => isOffer(a) && !misplacedOffer(a));
@@ -263,18 +272,33 @@ export function findPairs({ souq = [], darb = [], shahn = [], amal = [] }) {
   for (const m of out.sort((a, b) => at(b) - at(a))) if (!one.has(pairKey(m))) one.set(pairKey(m), m);
   return [...one.values()];
 }
-/** بطاقة واحدة لكل طلب، فيها كل ما يقابله: { key, board, why, want, offer (الأحدث), all: [أزواج] } */
-export function cards(pairs) {
-  const by = new Map();
-  for (const m of pairs) { const k = `${m.board}:${m.want.id}`; if (by.has(k)) by.get(k).all.push(m); else by.set(k, { ...m, key: k, all: [m] }); }
-  return [...by.values()].map((c) => (c.all.length > 1 ? { ...c, why: `${c.why} · ومعه ${c.all.length - 1} غيره` } : c));
+/** بطاقة واحدة لمن يقابله عدة أطراف، طالباً كان أو عارضاً (مجيد 1/1):
+ *  { key, board, why, hub: 'want'|'offer', want, offer, all: [أزواج] }؛ hub هو الطرف الواحد ورسالته فيها أرقام الجميع */
+export function cards(pairs, log = {}) {
+  let open = pairs.filter((m) => !isDone(m, log));
+  const closed = pairs.filter((m) => isDone(m, log) && !(log[`d:${pairKey(m)}`] > 0));
+  const out = []; const node = (m, h) => `${m.board}:${h}:${m[h].id}`;
+  while (open.length) {
+    const n = {}; for (const m of open) for (const h of ['want', 'offer']) n[node(m, h)] = (n[node(m, h)] || 0) + 1;
+    // الأكثر مقابلة أولاً، وعند التساوي يُجمع على العارض
+    const [key] = Object.entries(n).sort((a, b) => b[1] - a[1] || (b[0].includes(':offer:') ? 1 : 0) - (a[0].includes(':offer:') ? 1 : 0))[0];
+    const hub = key.includes(':offer:') && n[key] > 1 ? 'offer' : 'want';
+    const first = open.find((m) => node(m, 'want') === key || node(m, 'offer') === key);
+    const k = node(first, hub);
+    const mine = open.filter((m) => node(m, hub) === k);
+    open = open.filter((m) => !mine.includes(m));
+    // من رُوسل من الطرفين يبقى سطره ظاهراً ما دام في البطاقة غيره
+    const all = [...mine, ...closed.filter((m) => node(m, hub) === k)];
+    out.push({ ...first, key: k, hub, all, why: all.length > 1 ? `${first.why} · يقابله ${all.length}` : first.why });
+  }
+  return out.sort((a, b) => pairs.indexOf(a.all[0]) - pairs.indexOf(b.all[0]));
 }
 export const findMatches = (ads) => cards(findPairs(ads));
 
 // البحث: كل كلمات السؤال في أحد الإعلانين (الغرض والمكان والملاحظة والرقم)
 const plain = (s) => normalize(toLatinDigits(s));
 export function hit(m, query) {
-  const text = plain([m.want, ...(m.all || [m]).map((x) => x.offer)].map((a) => [a.title, a.from, a.to, a.area, a.goods, a.note, a.phone].filter(Boolean).join(' ')).join(' '));
+  const text = plain((m.all || [m]).flatMap((x) => [x.want, x.offer]).map((a) => [a.title, a.from, a.to, a.area, a.goods, a.note, a.phone].filter(Boolean).join(' ')).join(' '));
   return plain(query).split(' ').every((w) => text.includes(w));
 }
 
@@ -314,13 +338,14 @@ export function message(m, side) {
   const other = m[side === 'want' ? 'offer' : 'want'];
   return `${intro}\n\nنكتب لك بخصوص إعلانك «${mineOf(m.board, m[side])}»: ${WHY[m.board][side]}.\n\n📌 الإعلان (${BOARDS[m.board][side === 'want' ? 'offer' : 'want']}):\n${infoOf(m.board, other)}\n📞 للتواصل معه مباشرة: ${other.phone}\n\n${outro}`;
 }
-/** رسالة واحدة لصاحب طلب فيها كل ما يقابله */
-export function messageAll(list) {
-  const { board, want } = list[0];
-  // رابط واتساب محدود الطول: ثمانية عروض مختصرة على الأكثر
+/** رسالة واحدة للطرف الواحد فيها كل من يقابله وأرقامهم */
+export function messageAll(list, hub = 'want') {
+  const { board } = list[0]; const other = hub === 'want' ? 'offer' : 'want';
+  // رابط واتساب محدود الطول: ثمانية إعلانات مختصرة على الأكثر
   const short = (a) => { const t = (infoOf(board, a) || title(board, a)).replace(/\n/g, '، '); return t.length > 95 ? `${t.slice(0, 94)}…` : t; };
-  const lines = list.slice(0, MAX).map((m, i) => `📌 ${i + 1}) ${short(m.offer)}\n📞 ${m.offer.phone}`).join('\n\n');
-  return `${intro}\n\nنكتب لك بخصوص إعلانك «${mineOf(board, want)}»: وجدنا أكثر من إعلان قد يناسبك، وتواصلك مع أصحابها مباشرة:\n\n${lines}${list.length > MAX ? `\n\nوغيرها: ${SITE}${BOARDS[board].page}` : ''}\n\n${outro}`;
+  const lines = list.slice(0, MAX).map((m, i) => `📌 ${i + 1}) ${short(m[other])}\n📞 ${m[other].phone}`).join('\n\n');
+  const found = hub === 'want' ? 'وجدنا أكثر من إعلان قد يناسبك' : 'وجدنا أكثر من شخص قد يناسبه ما تعرضه';
+  return `${intro}\n\nنكتب لك بخصوص إعلانك «${mineOf(board, list[0][hub])}»: ${found}، وتواصلك مع أصحابها مباشرة:\n\n${lines}${list.length > MAX ? `\n\nوغيرها: ${SITE}${BOARDS[board].page}` : ''}\n\n${outro}`;
 }
 
 export function mount(kit) {
@@ -339,11 +364,12 @@ export function mount(kit) {
     const value = Object.fromEntries(Object.entries(log).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 4000));
     await api('/rest/v1/settings?on_conflict=key', { method: 'POST', quiet: true, body: { key: 'match_done', value, is_public: false }, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' } });
   }).catch(() => { /* بلا اتصال: يُعاد مع أول ضغطة أو فتح */ }); return saving; };
-  // العارض الظاهر في البطاقة: أول من لم يُراسل، وبعد مراسلته يظهر الذي يليه
-  const nextOffer = (c) => c.all.find((m) => !sentTo(m, 'offer', log));
-  const unsent = (c) => c.all.filter((m) => !sentTo(m, 'want', log));
-  const send = (c, k) => {
-    const now = Date.now(); const list = k === 'want' ? unsent(c) : [nextOffer(c)].filter(Boolean); if (!list.length) return;
+  // من لم يُراسل الطرفُ الواحد بأرقامهم بعد
+  const unsent = (c) => c.all.filter((m) => !isDone(m, log) && !sentTo(m, c.hub, log));
+  const otherOf = (c) => (c.hub === 'want' ? 'offer' : 'want');
+  // الطرف الواحد: رسالة بكل الأرقام. وغيره: كل رقم بزره
+  const send = (c, k, key) => {
+    const now = Date.now(); const list = k === c.hub ? unsent(c) : c.all.filter((m) => m.key === key); if (!list.length) return;
     put({ [`p:${list[0][k].phone}`]: now, ...Object.fromEntries(list.map((m) => [`s:${k}:${pairKey(m)}`, now])) }); save();
   };
   /** «لا تناسب» تُخفي البطاقة كلها، و«أعدها» تعيدها بطرفيها */
@@ -372,7 +398,8 @@ export function mount(kit) {
       if (got.every((x) => !x)) throw new Error('تعذّر تحميل الإعلانات');
       const [row] = await api(REMOTE, { quiet: true }).catch(() => []);
       put(row && row.value);
-      const pairs = findPairs(Object.fromEntries(boards.map((b, i) => [b, got[i] || []])));
+      const [shop] = await api('/rest/v1/settings?key=eq.offers&select=value', { quiet: true }).catch(() => []);
+      const pairs = findPairs({ ...Object.fromEntries(boards.map((b, i) => [b, got[i] || []])), offers: shop?.value?.items || [] });
       adopt(pairs);
       if (Object.keys(log).some((k) => !row || !row.value || Math.abs(log[k]) > Math.abs(row.value[k] || 0))) save();
       return pairs;
@@ -381,29 +408,33 @@ export function mount(kit) {
     return cache;
   }
   // العروض الجديدة وحدها تظهر لمن رُوسل من قبل، وفي آخر القائمة
-  const todoOf = (pairs) => rank(cards(pairs.filter((m) => !isDone(m, log))), log);
+  const todoOf = (pairs) => rank(cards(pairs, log), log);
   const open = async (fresh) => todoOf(await load(fresh));
 
   // الطرف الذي رُوسل يبقى ظاهراً بتفاصيله (مجيد 1/1: كل مطابقة عملية شراء مستقلة)
-  const side = (c, k) => {
-    const over = done(c); const list = over ? c.all : unsent(c); const next = over ? c : nextOffer(c); const who = BOARDS[c.board][k];
-    const sent = !over && (k === 'want' ? !list.length : !next);
-    const m = k === 'want' ? (next || c) : (next || c.all[c.all.length - 1]);
-    const a = m[k]; const left = k === 'offer' && !over && !sent ? c.all.filter((x) => !sentTo(x, 'offer', log)).length - 1 : 0;
-    const text = !sent && k === 'want' && list.length > 1 ? messageAll(list) : message(!sent && k === 'want' ? list[0] : m, k);
-    const again = over || sent;
-    return `<div style="margin-top:8px"><p style="margin:0"><small class="muted">${who}${left ? ` · بقي بعده ${left}` : ''}${sent ? ' · ✓ أُرسلت' : ''}</small><br><b>${esc(title(m.board, a))}</b>${detail(a) ? `<br><small>${esc(detail(a))}</small>` : ''}</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><a class="btn ${again ? 'btn-soft' : 'btn-primary'}" ${again ? '' : `data-wa="${k}" `}href="${esc(waHref(a.phone, text))}" target="_blank" rel="noopener">${again ? 'راسله ثانية' : `راسل ${who}`}</a><a class="btn btn-soft" href="${esc(telHref(a.phone))}"><bdi dir="ltr">${esc(formatPhone(a.phone))}</bdi></a></div></div>`;
+  const person = (board, k, a, text, sent, { label = '', attr = '', x = '', short = false } = {}) => `<div style="margin-top:8px"><p style="margin:0">${label ? `<small class="muted">${label}${sent ? ' · ✓ أُرسلت' : ''}</small><br>` : ''}<b>${esc(title(board, a))}</b>${detail(a) ? `<br><small>${esc(detail(a))}</small>` : ''}${!label && sent ? ' <small class="muted">✓ أُرسلت</small>' : ''}</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><a class="btn ${sent ? 'btn-soft' : 'btn-primary'}" ${sent ? '' : `data-wa="${k}" ${attr} `}href="${esc(waHref(a.phone, text))}" target="_blank" rel="noopener">${sent ? 'راسله ثانية' : short ? 'راسل' : `راسل ${BOARDS[board][k]}`}</a><a class="btn btn-soft" href="${esc(telHref(a.phone))}"><bdi dir="ltr">${esc(formatPhone(a.phone))}</bdi></a>${x}</div></div>`;
+  const sides = (c) => {
+    const over = done(c); const { hub, board } = c; const other = otherOf(c); const many = c.all.length > 1;
+    const list = over ? [] : unsent(c);
+    const text = list.length > 1 ? messageAll(list, hub) : message(list[0] || c, hub);
+    const head = person(board, hub, c[hub], text, !list.length, { label: `${BOARDS[board][hub]}${list.length > 1 ? ` · رسالة واحدة فيها ${Math.min(list.length, MAX)} أرقام` : ''}` });
+    const rows = c.all.map((m) => person(board, other, m[other], message(m, other), over || isDone(m, log) || sentTo(m, other, log), {
+      label: many ? '' : BOARDS[board][other],
+      attr: `data-p="${esc(m.key)}"`, short: many,
+      x: many && !over && !isDone(m, log) ? `<button class="btn btn-ghost" type="button" data-one="${esc(m.key)}" style="margin-inline-start:auto;padding-inline:12px" aria-label="لا يناسب">✕</button>` : '',
+    })).join('');
+    return `${head}${many ? `<p class="muted" style="margin:12px 0 0;border-top:1px solid var(--line, #ddd);padding-top:8px">يقابله ${c.all.length}، كلٌّ برسالته:</p>` : ''}${rows}`;
   };
 
-  const card = (m) => `<div class="panel" data-key="${esc(m.key)}"><p style="margin:0"><b>${BOARDS[m.board].label}</b> · <small class="muted">${esc(m.why)}</small></p>${side(m, 'want')}${side(m, 'offer')}
+  const card = (m) => `<div class="panel" data-key="${esc(m.key)}"><p style="margin:0"><b>${BOARDS[m.board].label}</b> · <small class="muted">${esc(m.why)}</small></p>${sides(m)}
         <p style="margin:10px 0 0"><button class="btn btn-ghost" type="button" data-x>${done(m) ? 'أعدها إلى القائمة' : 'لا تناسب، أخفها'}</button></p></div>`;
   /** نقرة على بطاقة: «راسل» يُنهي طرفه وحده، ثم يُعاد الرسم بالترتيب نفسه فلا تقفز البطاقة من مكانها */
   const act = (e, list, redraw) => {
     const box = e.target.closest('[data-key]'); if (!box) return;
-    const wa = e.target.closest('[data-wa]'); if (!wa && !e.target.closest('[data-x]')) return;
+    const wa = e.target.closest('[data-wa]'); const one = e.target.closest('[data-one]'); if (!wa && !one && !e.target.closest('[data-x]')) return;
     const c = list().find((x) => x.key === box.dataset.key && done(x) === !!box.closest('details')); if (!c) return;
-    if (wa) send(c, wa.dataset.wa); else hide(c, !done(c));
+    if (wa) send(c, wa.dataset.wa, wa.dataset.p); else if (one) hide({ all: c.all.filter((m) => m.key === one.dataset.one) }); else hide(c, !done(c));
     setTimeout(redraw, wa ? 300 : 0);
   };
   const keep = (list, order) => { const at = (m) => { const i = order.indexOf(m.key); return i < 0 ? 1e6 : i; }; const out = [...list].sort((a, b) => at(a) - at(b)); order.splice(0, order.length, ...out.map((m) => m.key)); return out; };
@@ -470,6 +501,7 @@ export function mount(kit) {
   }
 
   const keysOf = (c) => c.all.map((x) => x.key);
+  const head = (c) => title(c.board, c[c.hub]);
   // إشعار بالجديد وحده: مرة لكل مطابقة
   async function announce() {
     let list; try { list = await open(true); } catch { return; }
@@ -477,7 +509,7 @@ export function mount(kit) {
     const fresh = list.filter((m) => keysOf(m).some((k) => !seen.has(k)));
     if (!fresh.length) return;
     write('dh:match:seen', [...seen, ...fresh.flatMap(keysOf)].slice(-2000));
-    const text = fresh.length === 1 ? `${BOARDS[fresh[0].board].label}: ${title(fresh[0].board, fresh[0].want)}` : `${fresh.length} مطابقات جديدة`;
+    const text = fresh.length === 1 ? `${BOARDS[fresh[0].board].label}: ${head(fresh[0])}` : `${fresh.length} مطابقات جديدة`;
     toast(`🔔 مطابقة: ${text}`);
     if ('Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) {
       navigator.serviceWorker.ready.then((r) => r.showNotification('دليل حماة: طلب وعرض متوافقان', { body: text, tag: 'dh-match', dir: 'rtl', lang: 'ar', icon: '/assets/img/admin-apple-touch.png', data: { url: '/admin/#match' } })).catch(() => {});
@@ -489,8 +521,8 @@ export function mount(kit) {
   const task = () => [{ href: '#match', n: 0, rank: 1, label: 'مطابقات طلب وعرض', hint: 'بلّغ الطرفين', icon: 'check', load: () => open().then((l) => l.length) }];
   // بنود «الوارد»: فيدخل عددها في الشارة الحمراء
   const inbox = () => open(true).then((l) => l.map((m) => ({
-    at: new Date(when(m.want)).toISOString(), tag: 'مطابقة', phone: m.want.phone, title: `${BOARDS[m.board].label}: ${title(m.board, m.want)}`,
-    text: `يقابله: ${title(m.board, m.offer)} · ${m.why}`,
+    at: new Date(when(m.want)).toISOString(), tag: 'مطابقة', phone: m[m.hub].phone, title: `${BOARDS[m.board].label}: ${head(m)}`,
+    text: `يقابله: ${title(m.board, m[m.hub === 'want' ? 'offer' : 'want'])} · ${m.why}`,
     acts: [['open', 'افتح وبلّغ', true], ['x', 'لا تناسب']],
     run: async (k) => {
       if (k === 'open') { tab = m.board; location.hash = 'match'; return false; }
