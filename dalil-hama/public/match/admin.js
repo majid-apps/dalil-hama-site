@@ -384,12 +384,16 @@ export function mount(kit) {
   const todoOf = (pairs) => rank(cards(pairs.filter((m) => !isDone(m, log))), log);
   const open = async (fresh) => todoOf(await load(fresh));
 
+  // الطرف الذي رُوسل يبقى ظاهراً بتفاصيله (مجيد 1/1: كل مطابقة عملية شراء مستقلة)
   const side = (c, k) => {
-    const over = done(c); const list = over ? c.all : unsent(c); const m = k === 'want' ? c : (over ? c : nextOffer(c)); const who = BOARDS[c.board][k];
-    if (!over && (k === 'want' ? !list.length : !m)) return `<p style="margin:8px 0 0"><small class="muted">✓ أُرسلت إلى ${k === 'offer' && c.all.length > 1 ? 'كل العارضين' : who}</small></p>`;
-    const a = m[k]; const left = k === 'offer' && !over ? c.all.filter((x) => !sentTo(x, 'offer', log)).length - 1 : 0;
-    return `<div style="margin-top:8px"><p style="margin:0"><small class="muted">${who}${left ? ` · بقي بعده ${left}` : ''}</small><br><b>${esc(title(m.board, a))}</b>${detail(a) ? `<br><small>${esc(detail(a))}</small>` : ''}</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><a class="btn ${over ? 'btn-soft' : 'btn-primary'}" ${over ? '' : `data-wa="${k}" `}href="${esc(waHref(a.phone, k === 'want' && list.length > 1 ? messageAll(list) : message(k === 'want' ? list[0] : m, k)))}" target="_blank" rel="noopener">${over ? 'راسله ثانية' : `راسل ${who}`}</a><a class="btn btn-soft" href="${esc(telHref(a.phone))}"><bdi dir="ltr">${esc(formatPhone(a.phone))}</bdi></a></div></div>`;
+    const over = done(c); const list = over ? c.all : unsent(c); const next = over ? c : nextOffer(c); const who = BOARDS[c.board][k];
+    const sent = !over && (k === 'want' ? !list.length : !next);
+    const m = k === 'want' ? (next || c) : (next || c.all[c.all.length - 1]);
+    const a = m[k]; const left = k === 'offer' && !over && !sent ? c.all.filter((x) => !sentTo(x, 'offer', log)).length - 1 : 0;
+    const text = !sent && k === 'want' && list.length > 1 ? messageAll(list) : message(!sent && k === 'want' ? list[0] : m, k);
+    const again = over || sent;
+    return `<div style="margin-top:8px"><p style="margin:0"><small class="muted">${who}${left ? ` · بقي بعده ${left}` : ''}${sent ? ' · ✓ أُرسلت' : ''}</small><br><b>${esc(title(m.board, a))}</b>${detail(a) ? `<br><small>${esc(detail(a))}</small>` : ''}</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><a class="btn ${again ? 'btn-soft' : 'btn-primary'}" ${again ? '' : `data-wa="${k}" `}href="${esc(waHref(a.phone, text))}" target="_blank" rel="noopener">${again ? 'راسله ثانية' : `راسل ${who}`}</a><a class="btn btn-soft" href="${esc(telHref(a.phone))}"><bdi dir="ltr">${esc(formatPhone(a.phone))}</bdi></a></div></div>`;
   };
 
   const card = (m) => `<div class="panel" data-key="${esc(m.key)}"><p style="margin:0"><b>${BOARDS[m.board].label}</b> · <small class="muted">${esc(m.why)}</small></p>${side(m, 'want')}${side(m, 'offer')}
