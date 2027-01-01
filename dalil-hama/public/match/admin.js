@@ -272,6 +272,13 @@ export function findPairs({ souq = [], darb = [], shahn = [], amal = [], offers 
   for (const m of out.sort((a, b) => at(b) - at(a))) if (!one.has(pairKey(m))) one.set(pairKey(m), m);
   return [...one.values()];
 }
+/** مقابلة يطلبها مجيد بين إعلان طلب وبطاقات من الدليل (مجيد 1/1: فضلات الفري ← منتجو الفري): settings.match_cards = { رقم إعلان السوق: [أرقام بطاقات] } */
+export function cardPairs(souq, links = {}, cardsList = []) {
+  const byId = new Map(cardsList.map((c) => [c.id, c]));
+  return souq.filter((a) => a.status === 'live' && a.kind === 'want').flatMap((w) => (links[w.id] || []).map((id) => byId.get(id)).filter((c) => c && c.phones?.[0])
+    // الرقم السالب يميّز البطاقة عن أرقام الإعلانات
+    .map((c) => ({ key: `souq:${w.id}:c${c.id}`, board: 'souq', why: 'من بطاقات الدليل', want: w, offer: { id: -c.id, card: true, kind: 'offer', title: c.name, area: c.area || '', phone: c.phones[0] } })));
+}
 /** بطاقة واحدة لمن يقابله عدة أطراف، طالباً كان أو عارضاً (مجيد 1/1):
  *  { key, board, why, hub: 'want'|'offer', want, offer, all: [أزواج] }؛ hub هو الطرف الواحد ورسالته فيها أرقام الجميع */
 export function cards(pairs, log = {}) {
@@ -338,6 +345,8 @@ const infoOf = (board, a) => [title(board, a), detail(a)].filter((x) => x && x !
 /** رسالة لأحد الطرفين فيها إعلان الآخر ورقمه */
 export function message(m, side) {
   const other = m[side === 'want' ? 'offer' : 'want'];
+  // صاحب البطاقة لم ينشر إعلاناً: يُخاطَب بنشاطه
+  if (side === 'offer' && m.offer.card) return `${intro}\n\nنكتب لك بخصوص نشاطك «${m.offer.title}» المذكور في الدليل: وجدنا من يطلب شيئاً قد يكون عندك.\n\n📌 الإعلان (${BOARDS[m.board].want}):\n${infoOf(m.board, other)}\n📞 للتواصل معه مباشرة: ${other.phone}\n\n${outro}`;
   return `${intro}\n\nنكتب لك بخصوص إعلانك «${mineOf(m.board, m[side])}»: ${WHY[m.board][side]}.\n\n📌 الإعلان (${BOARDS[m.board][side === 'want' ? 'offer' : 'want']}):\n${infoOf(m.board, other)}\n📞 للتواصل معه مباشرة: ${other.phone}\n\n${outro}`;
 }
 /** رسالة واحدة للطرف الواحد فيها كل من يقابله وأرقامهم */
@@ -401,7 +410,10 @@ export function mount(kit) {
       const [row] = await api(REMOTE, { quiet: true }).catch(() => []);
       put(row && row.value);
       const [shop] = await api('/rest/v1/settings?key=eq.offers&select=value', { quiet: true }).catch(() => []);
-      const pairs = findPairs({ ...Object.fromEntries(boards.map((b, i) => [b, got[i] || []])), offers: shop?.value?.items || [] });
+      const [picked] = await api('/rest/v1/settings?key=eq.match_cards&select=value', { quiet: true }).catch(() => []);
+      const links = picked?.value || {}; const ids = [...new Set(Object.values(links).flat())];
+      const chosen = ids.length ? await api(`/rest/v1/listings?select=id,name,area,phones&status=eq.approved&id=in.(${ids.join(',')})`, { quiet: true }).catch(() => []) : [];
+      const pairs = [...cardPairs(got[0] || [], links, chosen || []), ...findPairs({ ...Object.fromEntries(boards.map((b, i) => [b, got[i] || []])), offers: shop?.value?.items || [] })];
       adopt(pairs);
       if (Object.keys(log).some((k) => !row || !row.value || Math.abs(log[k]) > Math.abs(row.value[k] || 0))) save();
       return pairs;

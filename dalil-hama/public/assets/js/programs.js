@@ -8,7 +8,7 @@ export const PROGRAMS = {
   amal: { site: '/amal/site.js?v=10', admin: '/amal/admin.js?v=17' },
   souq: { site: '/souq/site.js?v=9', admin: '/souq/admin.js?v=19' },
   ourood: { site: '/ourood/site.js?v=18', admin: '/ourood/admin.js?v=10' },
-  match: { admin: '/match/admin.js?v=20', view: ['match', 'المطابقات', 'check'] },
+  match: { admin: '/match/admin.js?v=21', view: ['match', 'المطابقات', 'check'] },
   stats: { admin: '/stats/admin.js?v=2', view: ['stats', 'عداد الدليل', 'chart'] },
   paste: { admin: '/paste/admin.js?v=2', view: ['paste', 'لصق جماعي', 'plus'] },
   tasbih: { site: '/tasbih/site.js?v=3', css: '/tasbih/site.css?v=5', admin: '/tasbih/admin.js?v=5', view: ['tasbih', 'المسبحة', 'heart'] },
