@@ -80,7 +80,7 @@ export function mount(kit) {
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Damascus' }).format(new Date());
     const [s, souq, amal, darb, shahn, off, ts, fj, tr] = await Promise.all([
       rpc('admin_stats'), ads('souq'), ads('amal'), ads('darb'), ads('shahn'),
-      api('/rest/v1/settings?key=eq.offers&select=value', { quiet: true }), tasbih(), campaign(), traffic(today),
+      api('/rest/v1/settings?key=eq.offers&select=value', { quiet: true }), tasbih(), campaign(), traffic(new Date().toISOString().slice(0, 10)), // daily_stats يومه بتوقيت UTC
     ]);
     const items = (off[0] && off[0].value && off[0].value.items) || [];
     const num = (k) => Number(s && s[k]) || 0;
