@@ -11,7 +11,9 @@ export function over(o) {
 }
 
 export function mount(kit) {
-  const live = () => (((kit.settings() || {}).offers || {}).items || []).filter((o) => o && o.t && !over(o) && (o.c ? kit.item(o.c) : o.p));
+  // بطاقة العرض إن كانت منشورة. المرشحة لا تظهر بعد: يظهر عرضها باسم صاحبه ورقمه (n وp)، وينتقل إلى بطاقته حين تُنشر
+  const card = (o) => o.c && kit.item(o.c);
+  const live = () => (((kit.settings() || {}).offers || {}).items || []).filter((o) => o && o.t && !over(o) && (card(o) || o.p));
   const of = (id) => live().filter((o) => o.c === id);
   const day = (u) => u.split('-').reverse().join('/');
   // صورة العرض (اختيارية): o.s = رقم إعلان سوق حماة الذي رُفعت صورته. تُطلب عند ظهور العرض على الشاشة وحده، فلا يثقل الموقع.
@@ -30,7 +32,7 @@ export function mount(kit) {
     .observe(document.body, { childList: true, subtree: true });
   const one = (o, link) => `<div style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;overflow-wrap:anywhere">
     ${o.s ? `<img data-ofr-pic="${Number(o.s)}" alt="${esc(o.t)}" style="display:block;width:100%;aspect-ratio:1;object-fit:contain;background:var(--line);border-radius:10px;margin-bottom:10px">` : ''}<b>${esc(o.t)}</b>${o.d ? `<p style="margin:6px 0 0;white-space:pre-line">${esc(o.d)}</p>` : ''}
-    <p class="muted" style="margin:6px 0 0">ينتهي ${day(o.u)}${o.h ? ` الساعة ${esc(o.h)}` : ''}</p>${link && o.c ? `<a class="btn btn-soft btn-block" style="margin-top:8px" href="/?l=${o.c}">${esc(kit.item(o.c).n)}</a>` : ''}${o.c ? '' : `<p style="margin:6px 0 0">${esc(o.n)} · <bdi dir="ltr">${esc(formatPhone(o.p))}</bdi></p><div style="display:flex;gap:8px;margin-top:8px"><a class="btn btn-soft" style="flex:1" href="${esc(telHref(o.p))}">اتصال</a><a class="btn btn-soft" style="flex:1" target="_blank" rel="noopener" href="${esc(waHref(o.p))}">واتساب</a></div>`}</div>`;
+    <p class="muted" style="margin:6px 0 0">ينتهي ${day(o.u)}${o.h ? ` الساعة ${esc(o.h)}` : ''}</p>${link && card(o) ? `<a class="btn btn-soft btn-block" style="margin-top:8px" href="/?l=${o.c}">${esc(card(o).n)}</a>` : ''}${card(o) || !o.p ? '' : `<p style="margin:6px 0 0">${esc(o.n)} · <bdi dir="ltr">${esc(formatPhone(o.p))}</bdi></p><div style="display:flex;gap:8px;margin-top:8px"><a class="btn btn-soft" style="flex:1" href="${esc(telHref(o.p))}">اتصال</a><a class="btn btn-soft" style="flex:1" target="_blank" rel="noopener" href="${esc(waHref(o.p))}">واتساب</a></div>`}</div>`;
   const btn = (key, text) => `<button class="btn btn-block" type="button" data-ofr="${key}" style="background:#b4232a;color:#fff">${text}</button>`;
 
   // البطاقة التي لها عرض: زر العرض وزر البرنامج مناصفة في سطر واحد، ولا يُخفى زر أي برنامج (طلب مجيد 31/12)
@@ -53,7 +55,7 @@ export function mount(kit) {
 
   // تبويبات نافذة العروض بتصنيف البطاقة: بوابة لكل نوع، تظهر ولو كانت فارغة (طلب مجيد 31/12)
   const TABS = [['🍽 طعام', FOOD], ['🏠 عقار وآجار', [32]], ['🚗 سيارات', [22, 23, 24, 115]], ['🍳 أدوات منزلية', [109]], ['🛋 مفروشات', [17]], ['🔌 كهربائيات', [16]], ['👕 ألبسة', [12]], ['🛒 بقاليات', [10, 20]], ['🕋 عمرة ورحلات', [31]], ['✨ غيرها', null]];
-  const tabOf = (o) => { const c = o.c && kit.item(o.c).c; const i = TABS.findIndex((t) => t[1] && t[1].includes(c)); return i < 0 ? TABS.length - 1 : i; };
+  const tabOf = (o) => { const c = card(o) && card(o).c; const i = TABS.findIndex((t) => t[1] && t[1].includes(c)); return i < 0 ? TABS.length - 1 : i; };
   const sheet = (list, tab = -1) => {
     const used = TABS.map((t, i) => i);   // كل نوع له بوابته ولو كانت فارغة الآن
     // مربعات متساوية: أربعة في السطر، الرمز فوق الاسم
