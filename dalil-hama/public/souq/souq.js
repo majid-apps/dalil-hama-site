@@ -106,7 +106,7 @@ async function load() {
     const b = $('#again'); if (b) b.onclick = route;
     return false;
   }
-  data = { ...r, inOffers: new Set((((off[0] || {}).value || {}).items || []).map((o) => o.s || o.a)) };
+  data = { ...r, inOffers: new Set((((off[0] || {}).value || {}).items || []).filter((o) => !o.b).map((o) => o.s || o.a)) };
   return true;
 }
 

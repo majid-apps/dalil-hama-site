@@ -2,7 +2,7 @@
 // الرمز بعد # فلا يصل إلى سجلات الخادم، ولا يتغير شيء إلا بضغط زر.
 import { rpc, esc, formatPhone, fmtNum } from './core.js';
 import { PROGRAMS } from './programs.js';
-import { mountPosts } from './owner-posts.js?v=1';
+import { mountPosts } from './owner-posts.js?v=2';
 
 const box = document.getElementById('box');
 const readToken = () => { const h = location.hash.slice(1); try { return decodeURIComponent(h).replace(/^t=/, '').trim(); } catch { return h; } };

@@ -1,6 +1,6 @@
 // «عروض» (طلب مجيد 30/12): عروض المحلات بتاريخ انتهاء، من settings.offers = { items: [{ id, c: رقم البطاقة, t, d, u: 'YYYY-MM-DD' }] }.
 // زر صغير في الشريط العلوي بين اسم الدليل و«الأقرب إليك»، وزر على البطاقة التي لها عرض يحل محل دعوة «اعرض بضاعتك» فلا تكبر البطاقة. المنتهي (بعد يوم u بتوقيت دمشق) لا يظهر. بلا قاعدة ولا صفحة مستقلة.
-import { esc, rpc } from '/assets/js/core.js';
+import { esc, rpc, formatPhone, telHref, waHref, normalizePhone, toLatinDigits } from '/assets/js/core.js';
 
 // أصناف الطعام: عرضها يُحذف من القائمة بعد انتهائه (الإدارة تستورد الاثنين)
 export const FOOD = [7, 8, 9, 11, 62, 104, 114];
@@ -11,7 +11,7 @@ export function over(o) {
 }
 
 export function mount(kit) {
-  const live = () => (((kit.settings() || {}).offers || {}).items || []).filter((o) => o && o.t && !over(o) && kit.item(o.c));
+  const live = () => (((kit.settings() || {}).offers || {}).items || []).filter((o) => o && o.t && !over(o) && (o.c ? kit.item(o.c) : o.p));
   const of = (id) => live().filter((o) => o.c === id);
   const day = (u) => u.split('-').reverse().join('/');
   // صورة العرض (اختيارية): o.s = رقم إعلان سوق حماة الذي رُفعت صورته. تُطلب عند ظهور العرض على الشاشة وحده، فلا يثقل الموقع.
@@ -30,7 +30,7 @@ export function mount(kit) {
     .observe(document.body, { childList: true, subtree: true });
   const one = (o, link) => `<div style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;overflow-wrap:anywhere">
     ${o.s ? `<img data-ofr-pic="${Number(o.s)}" alt="${esc(o.t)}" style="display:block;width:100%;aspect-ratio:1;object-fit:contain;background:var(--line);border-radius:10px;margin-bottom:10px">` : ''}<b>${esc(o.t)}</b>${o.d ? `<p style="margin:6px 0 0;white-space:pre-line">${esc(o.d)}</p>` : ''}
-    <p class="muted" style="margin:6px 0 0">ينتهي ${day(o.u)}${o.h ? ` الساعة ${esc(o.h)}` : ''}</p>${link ? `<a class="btn btn-soft btn-block" style="margin-top:8px" href="/?l=${o.c}">${esc(kit.item(o.c).n)}</a>` : ''}</div>`;
+    <p class="muted" style="margin:6px 0 0">ينتهي ${day(o.u)}${o.h ? ` الساعة ${esc(o.h)}` : ''}</p>${link && o.c ? `<a class="btn btn-soft btn-block" style="margin-top:8px" href="/?l=${o.c}">${esc(kit.item(o.c).n)}</a>` : ''}${o.c ? '' : `<p style="margin:6px 0 0">${esc(o.n)} · <bdi dir="ltr">${esc(formatPhone(o.p))}</bdi></p><div style="display:flex;gap:8px;margin-top:8px"><a class="btn btn-soft" style="flex:1" href="${esc(telHref(o.p))}">اتصال</a><a class="btn btn-soft" style="flex:1" target="_blank" rel="noopener" href="${esc(waHref(o.p))}">واتساب</a></div>`}</div>`;
   const btn = (key, text) => `<button class="btn btn-block" type="button" data-ofr="${key}" style="background:#b4232a;color:#fff">${text}</button>`;
 
   // البطاقة التي لها عرض: زر العرض وزر البرنامج مناصفة في سطر واحد، ولا يُخفى زر أي برنامج (طلب مجيد 31/12)
@@ -53,14 +53,41 @@ export function mount(kit) {
 
   // تبويبات نافذة العروض بتصنيف البطاقة: بوابة لكل نوع، تظهر ولو كانت فارغة (طلب مجيد 31/12)
   const TABS = [['🍽 طعام', FOOD], ['🏠 عقار وآجار', [32]], ['🚗 سيارات', [22, 23, 24, 115]], ['🍳 أدوات منزلية', [109]], ['🛋 مفروشات', [17]], ['🔌 كهربائيات', [16]], ['👕 ألبسة', [12]], ['🛒 بقاليات', [10, 20]], ['🕋 عمرة ورحلات', [31]], ['✨ غيرها', null]];
-  const tabOf = (o) => { const c = kit.item(o.c).c; const i = TABS.findIndex((t) => t[1] && t[1].includes(c)); return i < 0 ? TABS.length - 1 : i; };
+  const tabOf = (o) => { const c = o.c && kit.item(o.c).c; const i = TABS.findIndex((t) => t[1] && t[1].includes(c)); return i < 0 ? TABS.length - 1 : i; };
   const sheet = (list, tab = -1) => {
     const used = TABS.map((t, i) => i);   // كل نوع له بوابته ولو كانت فارغة الآن
     // مربعات متساوية: أربعة في السطر، الرمز فوق الاسم
     const chip = (i, text) => { const [ic, ...w] = text.split(' '); return `<button class="btn ${i === tab ? 'btn-primary' : 'btn-soft'}" type="button" data-ofr-tab="${i}" style="display:flex;flex-direction:column;justify-content:center;gap:4px;height:72px;min-width:0;padding:4px 2px;font-size:12px;line-height:1.25;white-space:normal;text-align:center"><span aria-hidden="true" style="font-size:22px;line-height:1">${ic}</span><span>${w.join(' ')}</span></button>`; };
-    const sh = kit.showSheet('ofr', '🔥 عروض', `<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px">${chip(-1, '🔥 الكل')}${used.map((i) => chip(i, TABS[i][0])).join('')}</div>`
+    const sh = kit.showSheet('ofr', '🔥 عروض', `<button class="btn btn-soft btn-block" type="button" data-ofr-new style="margin-bottom:10px">➕ أضف عرضك</button><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px">${chip(-1, '🔥 الكل')}${used.map((i) => chip(i, TABS[i][0])).join('')}</div>`
       + (list.filter((o) => tab < 0 || tabOf(o) === tab).map((o) => one(o, true)).join('') || '<p class="muted">لا عروض الآن.</p>'));
+    sh.querySelector('[data-ofr-new]').onclick = form;
     sh.querySelectorAll('[data-ofr-tab]').forEach((b) => { b.onclick = () => sheet(list, Number(b.dataset.ofrTab)); });
+  };
+
+  // أي شخص يضيف عرضاً (migration 0102): يراجعه المشرف قبل ظهوره، ولا يُربط ببطاقة
+  const ERR = { rate: 'محاولات كثيرة. حاول غداً.', max: 'لك عرضان ينتظران المراجعة.', banned: 'هذا الرقم موقوف عن النشر.', bad: 'تحقق من الاسم والعنوان ورقم الجوال (09…).' };
+  const form = () => {
+    const field = (label, html) => `<label style="display:grid;gap:4px;font-weight:700">${label}${html}</label>`;
+    const sh = kit.showSheet('ofr', '➕ أضف عرضك', `<form style="display:grid;gap:10px">${field('اسمك', '<input class="input" name="name" maxlength="40" required>')}${field('رقم الجوال', '<input class="input" name="phone" inputmode="tel" dir="ltr" maxlength="14" placeholder="09xxxxxxxx" required>')}
+      ${field('العرض أو المطلوب', '<input class="input" name="title" maxlength="80" required>')}${field('التفاصيل (اختياري)', '<textarea class="input" name="note" maxlength="300" rows="3"></textarea>')}
+      ${field('المدة', '<select class="input" name="days"><option value="1">يوم</option><option value="3">3 أيام</option><option value="7" selected>أسبوع</option></select>')}${field('صورة (اختياري)', '<input class="input" type="file" name="photo" accept="image/*">')}
+      <p class="muted" style="margin:0">يظهر بعد مراجعته. صاحب المحل ينشر على بطاقته من رابطه الخاص.</p><p data-st role="status" style="margin:0"></p><button class="btn btn-primary btn-block">أرسل العرض</button></form>`);
+    const f = sh.querySelector('form');
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = f.querySelector('button'); const st = f.querySelector('[data-st]'); const fd = new FormData(f); const p = {};
+      for (const [k, v] of fd) if (k !== 'photo') p[k] = String(v).trim();
+      p.phone = normalizePhone(toLatinDigits(p.phone));
+      btn.disabled = true; st.textContent = 'جارٍ الإرسال…';
+      const file = fd.get('photo');
+      if (file && file.size) {
+        p.pic = await (await import('/ourood/shrink.js?v=1')).shrink(file).catch(() => '');
+        if (!p.pic) { btn.disabled = false; st.textContent = 'تعذّرت قراءة الصورة، اختر غيرها.'; return; }
+      }
+      const r = await rpc('offer_add', { p }).catch(() => null);
+      if (r && r.ok) f.innerHTML = '<p><b>وصل عرضك ✓</b><br>يظهر بعد مراجعته.</p>';
+      else { btn.disabled = false; st.textContent = ERR[r && r.error] || 'تعذّر الإرسال. حاول لاحقاً.'; }
+    };
   };
 
   document.addEventListener('click', (e) => {

@@ -1,26 +1,15 @@
 // «عروض» في إدارة الدليل (شاشة «البرامج»): إضافة عرض لأي بطاقة بتاريخ انتهاء، وحذفه. يُحفظ في settings.offers العامة.
 import { esc } from '/assets/js/core.js';
-import { FOOD, over } from '/ourood/site.js?v=16';
-
-// تصغير الصورة حتى تقبلها القاعدة (65 ألف حرف)
-async function shrink(file) {
-  const img = await createImageBitmap(file);
-  for (const side of [900, 750, 620, 520, 440, 360]) {
-    const k = Math.min(1, side / Math.max(img.width, img.height));
-    const c = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * k), height: Math.round(img.height * k) });
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    const url = c.toDataURL('image/jpeg', 0.66);
-    if (url.length <= 64000) return url;
-  }
-  throw new Error('الصورة كبيرة');
-}
+import { FOOD, over } from '/ourood/site.js?v=17';
+import { shrink } from '/ourood/shrink.js?v=1';
 
 export function mount(kit) {
-  const { A, api, toast, errMsg, confirmBox } = kit;
+  const { A, api, toast, errMsg, confirmBox, openSheet } = kit;
   const today = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
   const read = async () => { const [s] = await api('/rest/v1/settings?key=eq.offers&select=value'); return ((s && s.value) || {}).items || []; };
   const write = (items) => api('/rest/v1/settings?on_conflict=key', { method: 'POST', body: { key: 'offers', value: { items }, is_public: true }, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' } });
   const nameOf = (c) => (A.byId.get(c) || {}).name || `#${c}`;
+  const pending = () => rpc('offer_admin', { p_act: 'list' }).then((r) => r.items || [], () => []);   // قبل تحديث القاعدة: لا شيء
   const rpc = (f, body) => api(`/rest/v1/rpc/${f}`, { method: 'POST', body });
   // إعلان السوق الذي أُنشئ لحمل صورة العرض (o.x) يُحذف مع عرضه
   const dropAd = async (o) => { if (o && o.x && (o.s || o.a)) await rpc('souq_admin', { p_act: 'drop', p_arg: { id: o.s || o.a } }); };
@@ -37,7 +26,7 @@ export function mount(kit) {
   async function panel(el) {
     const n = document.createElement('div'); n.className = 'panel'; n.innerHTML = '<h2>🔥 عروض</h2><p class="muted">جارٍ التحميل…</p>'; el.append(n);
     const draw = (items) => {
-      n.innerHTML = `<h2>🔥 عروض</h2>${items.map((o) => `<div style="border-top:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere"><b>${esc(o.t)}</b><br><span class="muted">${esc(nameOf(o.c))} · حتى ${esc(o.u)}${o.h ? ` الساعة ${esc(o.h)}` : ''}${over(o) ? ' (منتهٍ)' : ''}</span><br><button class="btn btn-soft" type="button" data-del="${esc(o.id)}">حذف</button></div>`).join('')}
+      n.innerHTML = `<h2>🔥 عروض</h2>${items.map((o) => `<div style="border-top:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere"><b>${esc(o.t)}</b><br><span class="muted">${esc(o.c ? nameOf(o.c) : `${o.n} ${o.p} (عام)`)} · حتى ${esc(o.u)}${o.h ? ` الساعة ${esc(o.h)}` : ''}${over(o) ? ' (منتهٍ)' : ''}</span><br><button class="btn btn-soft" type="button" data-del="${esc(o.id)}">حذف</button></div>`).join('')}
         <form style="display:grid;gap:8px;margin-top:12px"><input class="input" name="c" inputmode="numeric" required placeholder="رقم البطاقة"><input class="input" name="t" maxlength="80" required placeholder="العرض"><textarea class="input" name="d" maxlength="300" placeholder="تفاصيل (اختياري)"></textarea><label>ينتهي<input class="input" type="date" name="u" min="${today()}" required></label><label>الساعة (اختياري)<input class="input" type="time" name="h"></label><label>صورة (اختياري)<input class="input" type="file" name="pic" accept="image/*"></label><p class="muted">الصورة تُنشر أيضاً إعلاناً في سوق حماة برقم البطاقة. عرض الطعام المنتهي يُحذف مع صورته.</p><button class="btn btn-primary">إضافة العرض</button></form>`;
       n.querySelectorAll('[data-del]').forEach((b) => { b.onclick = async () => {
         if (!(await confirmBox('حذف هذا العرض؟', { ok: 'احذف', danger: true }))) return;
@@ -68,5 +57,13 @@ export function mount(kit) {
     };
     try { draw(await prune()); } catch (er) { n.querySelector('p').textContent = errMsg(er); }
   }
-  return { progs: panel };
+  // العروض العامة تنتظر موافقتك في «الوارد»
+  const inbox = async () => (await pending()).map((q) => ({ at: q.created_at, tag: 'عرض عام', title: q.title, text: [q.name, q.note, q.pic ? '📷 معه صورة' : ''].filter(Boolean).join(' · '), phone: q.phone,
+    acts: [['ok', 'انشر', true], ...(q.pic ? [['see', '📷 الصورة']] : []), ['no', 'احذف'], ['ban', 'احظر الرقم']],
+    run: async (k) => {
+      if (k !== 'see') return (await rpc('offer_admin', { p_act: k, p_id: q.id })).ok;
+      if (/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(q.pic)) openSheet('صورة العرض', `<img src="${q.pic}" alt="" style="max-width:100%;border-radius:12px">`);
+      return false;
+    } }));
+  return { progs: panel, inbox };
 }

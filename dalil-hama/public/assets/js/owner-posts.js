@@ -43,7 +43,7 @@ const FORM = {
 export function mountPosts(el, token, category) {
   const list = choices(category || '');
   const menu = async (msg = '') => {
-    el.innerHTML = `<h2 style="font-size:18px;margin:18px 0 4px">📢 انشروا من بطاقتكم</h2><p class="o-note" style="margin:0 0 10px">يظهر فوراً برقمكم، وتحذفونه من هنا متى شئتم.</p>${msg ? `<p role="status"><b>${msg}</b></p>` : ''}
+    el.innerHTML = `<h2 style="font-size:18px;margin:18px 0 4px">📢 انشروا من بطاقتكم</h2><p class="o-note" style="margin:0 0 10px">يظهر فوراً برقمكم على بطاقتكم وفي «🔥 عروض»، وتحذفونه من هنا متى شئتم.</p>${msg ? `<p role="status"><b>${msg}</b></p>` : ''}
       <div class="o-acts">${list.map(([b, k, t], i) => `<button class="btn btn-soft btn-lg" type="button" data-new="${i}">${t}</button>`).join('')}</div><div data-mine></div>`;
     el.querySelectorAll('[data-new]').forEach((b) => { b.onclick = () => form(...list[Number(b.dataset.new)]); });
     const r = await rpc('owner_posts', { p_token: token }).catch(() => null);
