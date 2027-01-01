@@ -2,6 +2,7 @@
 // الرمز بعد # فلا يصل إلى سجلات الخادم، ولا يتغير شيء إلا بضغط زر.
 import { rpc, esc, formatPhone, fmtNum } from './core.js';
 import { PROGRAMS } from './programs.js';
+import { mountPosts } from './owner-posts.js?v=1';
 
 const box = document.getElementById('box');
 const readToken = () => { const h = location.hash.slice(1); try { return decodeURIComponent(h).replace(/^t=/, '').trim(); } catch { return h; } };
@@ -60,7 +61,10 @@ function render() {
        <p class="o-note" style="margin:0 0 12px">وإن كان الرقم أو أي معلومة خاطئة فاختاروا من الأزرار التالية:</p>`
     : `<p>حصلنا على رقمكم باسم «${esc(info.name)}» من تطبيق «دليل حماة»، الدليل الإلكتروني لأهل المدينة. فإن كان الرقم أو أي معلومة خاطئة أو تغيّرت، فعدّلوها أو احذفوا الرقم أو أبلغونا برسالة.</p>`}
     ${tools()}
-    ${info.published ? `<div class="o-acts" style="margin-top:10px">${Object.values(PROGRAMS).filter((p) => p.owner && !(p.owner.skip && p.owner.skip.test(info.category || ''))).map((p) => `<a class="btn btn-soft" href="${p.owner.href}${esc(token)}">${p.owner.label}</a>`).join('')}<a class="btn btn-soft" href="/?l=${info.id}">عرض البطاقة في الدليل</a></div>` : ''}`;
+    ${info.published ? `<div class="o-acts" style="margin-top:10px">${Object.values(PROGRAMS).filter((p) => p.owner && !(p.owner.skip && p.owner.skip.test(info.category || ''))).map((p) => `<a class="btn btn-soft" href="${p.owner.href}${esc(token)}">${p.owner.label}</a>`).join('')}<a class="btn btn-soft" href="/?l=${info.id}">عرض البطاقة في الدليل</a></div>` : ''}
+    ${info.published ? '<div id="o-posts"></div>' : ''}`;
+  const posts = document.getElementById('o-posts');
+  if (posts) mountPosts(posts, token, info.category);
 }
 
 function askReject() {
@@ -174,6 +178,7 @@ box.addEventListener('click', (e) => {
   else if (a === 'loc') shopLocate(b.closest('form'));
 });
 box.addEventListener('submit', async (e) => {
+  if (e.target.closest('#o-posts')) return;
   e.preventDefault();
   const f = e.target;
   const btn = f.querySelector('[type=submit]');
