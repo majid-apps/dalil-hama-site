@@ -1,5 +1,5 @@
 // عامل الخدمة: يجعل الدليل يعمل بسرعة وحتى دون إنترنت بعد أول زيارة.
-const VERSION = 'dh-v347';
+const VERSION = 'dh-v349';
 /** قارئ صور الإعلانات (نحو 9 ميغابايت): يبقى على الجهاز بين الإصدارات فلا يُنزَّل مع كل تحديث. يتغير الرقم مع ocr.js إن تغيّرت ملفاته */
 const VAULT = 'dh-ocr-1';
 /** شوارع حماة لخريطة الدبوس في الإدارة: تبقى على الجهاز بين الإصدارات. يتغير ?v= في pinmap.js مع تغيّر الملف */
@@ -9,10 +9,10 @@ const SHELL = [
   '/assets/css/app.css?v=44',
   '/assets/js/theme.js?v=3',
   '/assets/js/resume.js?v=2',
-  '/assets/js/app.js?v=126',
+  '/assets/js/app.js?v=127',
   '/assets/js/trade.js?v=4',
   '/assets/js/programs.js',
-  '/assets/js/specialty.js?v=1',
+  '/assets/js/specialty.js?v=2',
   '/assets/js/neighbors.js?v=6',
   '/assets/js/core.js',
   '/assets/js/search.js',
