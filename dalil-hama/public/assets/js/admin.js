@@ -137,7 +137,7 @@ const reportsQuery = () => `reports?select=*&or=(status.eq.open,created_at.gte.$
 // ─────────────── الحالة ───────────────
 
 const A = {
-  me: null, listings: [], byId: new Map(), cats: [], catById: new Map(), areas: [], settings: {}, stats: null, reports: [], excluded: [], exSet: new Set(), rev: 0, sorted: null, inboxTab: 'cand', candTab: 'todo', candQ: '', candSel: new Set(), idxDirty: false, candLimit: PEND_PAGE,
+  me: null, listings: [], byId: new Map(), cats: [], catById: new Map(), areas: [], settings: {}, stats: null, reports: [], excluded: [], exSet: new Set(), rev: 0, sorted: null, candTab: 'todo', candQ: '', candSel: new Set(), idxDirty: false, candLimit: PEND_PAGE,
   index: new SearchIndex(), f: { q: '', cat: '', status: 'approved', flag: '', area: '', sort: 'new' }, selected: new Set(), page: 0, reportTab: 'open',
 };
 
@@ -535,10 +535,13 @@ const pv = (id) => (PROGRAMS[id] ? [PROGRAMS[id].view] : []);
 const VIEWS = [
   ['wared', 'الوارد', 'inbox'],
   ['add', 'أضف إعلانات', 'plus'],
+  ['card', 'بطاقة وعنوان', 'plus'],
+  ['portals', 'البوابات', 'grid'],
+  ['reports', 'البلاغات', 'flag'],
   ...pv('match'),
   ...pv('paste'),
   ...pv('fajr'),
-  ['cands', 'الأرقام الواردة', 'inbox'],
+  ['cands', 'المرشحون', 'inbox'],
   ['listings', 'البرنامج العام', 'list'],
   ['dash', 'الإدارة', 'chart'],
   ...pv('asaar'),
@@ -554,25 +557,36 @@ const VIEWS = [
   ['settings', 'الإعدادات', 'settings'],
 ];
 
-// الشريط السفلي (طلب مجيد 29/12): الدليل، ثم بوابتا البرنامجين (شاشة كل منهما من سطره في programs.js وتفريعاتها داخلها)، ثم الإدارة.
-// GROUPS: تفريعات البوابة في شريط أعلى الشاشة [الرابط، الاسم]، وأولها جذر البوابة. البرامج تضيف تفريعها بـ sub().
-const TABS = [['wared', 'الدليل', 'list'], ...pv('fajr'), ...pv('tasbih'), ['dash', 'الإدارة', 'settings']];
-const GROUPS = {
-  wared: () => [['wared', 'الوارد'], ['cands', 'المرشحون والبلاغات'], ...pv('match').map(([k, l]) => [k, l]), ['add', 'أضف'], ...pv('paste').map(([k, l]) => [k, l]), ['listings', 'البطاقات'], ...P.hook('sub'), ['areas', 'الأحياء'], ['cats', 'التصنيفات']],
-  dash: () => [['dash', 'الرئيسية'], ['progs', 'البرامج'], ...pv('asaar').map(([k, l]) => [k, l]), ['quality', 'جودة البيانات'], ['io', 'استيراد وتصدير'], ['excl', 'الأرقام المستبعدة'], ['log', 'سجل التعديلات'], ['settings', 'الإعدادات']],
+// الشريط السفلي: الدليل، والبوابات (البرامج)، ثم بوابتا البرنامجين، ثم الإدارة.
+// GATES: أقسام كل زر بوابات سفلية فوقه (طلب مجيد 1/1)، لا أزرار أعلى الشاشة. القسم: [الرابط، الأيقونة، الاسم، شاشاته المتقاربة].
+// شاشة البرنامج لها بواباتها من مجلدها، فلا تُزاد فوقها بوابات.
+const TABS = [['wared', 'الدليل', 'list'], ['portals', 'البوابات', 'grid'], ...pv('fajr'), ...pv('tasbih'), ['dash', 'الإدارة', 'settings']];
+const GATES = {
+  wared: () => [['wared', '📥', 'الوارد'], ['listings', '📒', 'البطاقات'], ['add', '➕', 'أضف', [['add', 'إعلانات للبوابات'], ['card', 'بطاقة وعنوان'], ...pv('paste').map(([k, l]) => [k, l])]], ['cands', '📞', 'المرشحون'], ['reports', '🚩', 'البلاغات']],
+  dash: () => [['dash', '🏠', 'الرئيسية'],
+    ['quality', '🗂️', 'البيانات', [['quality', 'جودة البيانات'], ['cats', 'التصنيفات'], ['areas', 'الأحياء'], ['excl', 'المستبعدة']]],
+    ['progs', '🧩', 'البرامج'],
+    ['io', '💾', 'النسخ', [['io', 'استيراد وتصدير'], ['log', 'سجل التعديلات']]],
+    ['settings', '⚙️', 'الإعدادات']],
 };
-/** بوابة الشاشة الحالية وتفريعها: { tab, subs, at } */
+/** بوابات البرامج في «البوابات»: [الرابط، الأيقونة، الاسم] */
+const PORTALS = () => [['progs?souq', '🛒', 'بيع وشراء'], ['progs?amal', '💼', 'العمل'], ['progs?darb', '🚗', 'رفيق الدرب'], ['progs?shahn', '📦', 'اشحنلي'],
+  ...pv('match').map(([k, l]) => [k, '🤝', l]), ...pv('asaar').map(([k, l]) => [k, '🏷️', l])].filter(([h]) => !h.startsWith('progs?') || P.hook('sub').some(([x]) => x === h));
+/** موضع الشاشة: { tab, gate, kids } */
 function placeOf(view) {
-  const q = location.hash.slice(1).split('=')[0];   // progs?x=r تفريع progs?x
-  for (const [tab, list] of Object.entries(GROUPS)) {
-    const subs = list(); const at = (view === 'progs' && subs.find(([h]) => h === q && h.includes('?'))) || (view === 'progs' && q.includes('?') && q !== 'progs?asks' ? null : subs.find(([h]) => h === view));
-    if (at) return { tab, subs, at: at[0], label: at[1] };
+  const q = location.hash.slice(1).split('=')[0];   // progs?x=r هو progs?x
+  if (view === 'portals' || pv('match').concat(pv('asaar')).some(([k]) => k === view) || (view === 'progs' && q.includes('?') && q !== 'progs?asks')) return { tab: 'portals', label: (PORTALS().find(([h]) => h === q) || [])[2] };
+  for (const [tab, list] of Object.entries(GATES)) {
+    for (const g of list()) {
+      const kid = (g[3] || []).find(([h]) => h === view);
+      if (kid || g[0] === view) return { tab, gate: g, kids: g[3] || [], label: kid ? kid[1] : g[2] };
+    }
   }
-  return { tab: TABS.some(([x]) => x === view) ? view : 'dash', subs: [], at: view, label: '' };
+  return { tab: TABS.some(([x]) => x === view) ? view : 'dash' };
 }
 let lastTab = 'wared';   // جذر البوابة الحالية: إليه يعود زر «رجوع»
 const HOME = 'wared';   // يفتح البرنامج على ما ينتظرك
-const ALIAS = { inbox: ['cands', null], pending: ['cands', 'cand'], reports: ['cands', 'rep'] };
+const ALIAS = { inbox: 'cands', pending: 'cands' };
 
 function renderShell() {
   $('#app').innerHTML = `<div class="shell">
@@ -589,7 +603,6 @@ function renderShell() {
       </div>
     </aside>
     <div class="scrim" id="scrim" hidden></div>
-    <a class="btn btn-gold add-fab" id="fab" href="#add" hidden>${I('plus', 'sm')}أضف</a>
     <nav class="tabbar" id="tabbar" aria-label="الشاشات">${TABS.map(([k, l, ic]) => `<a href="#${k}" data-tab="${k}">${I(ic)}<span>${l}</span><b class="n" data-count="${k}" hidden></b></a>`).join('')}</nav>
     <div class="main">
       <header class="bar"><button class="btn btn-soft" type="button" id="back" hidden>→ رجوع</button><button class="icon-btn menu" type="button" id="menu" aria-label="القائمة">${I('menu')}</button><h1 id="title"></h1><div id="bar-actions" style="display:flex;gap:8px"></div></header>
@@ -677,30 +690,33 @@ function route() {
   if (!$('#content')) return; // شاشة الدخول ظاهرة (بعد الخروج أو انتهاء الجلسة): لا شاشة إدارة لنرسمها
   const dl = deepLink();
   let v = location.hash.slice(1).split('?')[0].split('/')[0] || HOME;
-  if (dl) v = dl.v === 'rm' || dl.v === 'sig' ? 'cands' : 'listings';
-  if (dl && (dl.v === 'rm' || dl.v === 'sig')) A.inboxTab = 'rep';
-  if (ALIAS[v]) { if (ALIAS[v][1]) A.inboxTab = ALIAS[v][1]; v = ALIAS[v][0]; }
-  if (v === 'diag') { gates(null); P.hook('shown', v); $('#back').hidden = false; $('#subs').hidden = true; $('#fab').hidden = true; delete $('#content').dataset.at; return viewDiag($('#content')); }
+  if (dl) v = dl.v === 'rm' || dl.v === 'sig' ? 'reports' : 'listings';
+  if (v === 'cands') {   // روابط قديمة: البلاغات والاستيراد صارا شاشتين
+    const t = hashParam('tab'); const to = { rep: 'reports', imp: 'io' }[t];
+    if (to) { v = to; history.replaceState(null, '', `#${to}`); }
+  }
+  v = ALIAS[v] || v;
+  if (v === 'diag') { gates(null); P.hook('shown', v); $('#back').hidden = false; $('#subs').hidden = true; delete $('#content').dataset.at; return viewDiag($('#content')); }
   const def = VIEWS.find((x) => x[0] === v) || VIEWS[0];
   $$('#nav a').forEach((a) => (a.dataset.view === def[0] ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   const place = placeOf(def[0]); const { tab } = place;
   $$('#tabbar a').forEach((a) => (a.dataset.tab === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
-  $('#title').textContent = place.at === tab ? def[1] : place.label || def[1];
-  drawSubs(place);
+  $('#title').textContent = place.label || def[1];
   $('#bar-actions').innerHTML = '';
-  const root = place.at === tab; lastTab = tab;
+  const root = !!place.gate || def[0] === tab; lastTab = tab;
   $('#back').hidden = root; $('#menu').hidden = !root;
   P.hook('shown', def[0]);
-  const fn = { wared: viewInbox, add: viewAdd, dash: viewDash, progs: viewProgs, cands: viewCands, listings: viewListings, quality: viewQuality, cats: viewCats, areas: viewAreas, io: viewIO, excl: viewExcluded, log: viewLog, settings: viewSettings }[def[0]] || ((el) => viewProgram(def[0], el));
+  const fn = { wared: viewInbox, add: viewAdd, card: viewCard, portals: viewPortals, reports: viewReports, dash: viewDash, progs: viewProgs, cands: viewCands, listings: viewListings, quality: viewQuality, cats: viewCats, areas: viewAreas, io: viewIO, excl: viewExcluded, log: viewLog, settings: viewSettings }[def[0]] || ((el) => viewProgram(def[0], el));
   window.scrollTo(0, 0);
   typed = false;
   gates(null);   // بوابات البرنامج السابق
   Object.assign($('#content'), { onclick: null, onchange: null, oninput: null }); // مستمعات الشاشة السابقة لا تبقى تعمل في التالية
   const c = $('#content'); const same = c.dataset.at === location.hash; c.dataset.at = location.hash;   // same: تحديث الشاشة نفسها، فيبقى ما فيها حتى يصل الجديد
   fn(c, same);
+  drawNav(place);
   if (dl) {
     // نُرجع العنوان إلى القائمة حتى لا يُعاد فتح النافذة عند التحديث أو الرجوع
-    history.replaceState(null, '', dl.v === 'rm' || dl.v === 'sig' ? '#cands' : '#listings');
+    history.replaceState(null, '', dl.v === 'rm' || dl.v === 'sig' ? '#reports' : '#listings');
     if (dl.v === 'sig') confirmSignal(dl);
     else if (dl.v === 'rm') {
       // رابط «الرقم خطأ» من رسالة واتساب: نافذة تأكيد واحدة لحذف الرقم
@@ -715,10 +731,12 @@ function route() {
 /** عدد ما ينتظرك على كل تفريع: من task() في كل برنامج (ما رتبته غير 0)، ومجموع «الإدارة» على زرها السفلي */
 const subN = {}; let subAt = 0; let subBusy = false;
 function subBadges() {
-  subN.wared = inboxTotal(); subN.cands = A.reports.filter((r) => r.status === 'open').length; subN.progs = A.progAsks || 0;
+  subN.wared = inboxTotal(); subN.cands = hubCounts().cand; subN.reports = A.reports.filter((r) => r.status === 'open').length; subN.progs = A.progAsks || 0;
   const put = (el, n) => { el.hidden = !n; el.textContent = fmtNum(n); };
   $$('[data-sub]').forEach((el) => put(el, subN[el.dataset.sub] || 0));
-  $$('#tabbar [data-count="dash"]').forEach((el) => put(el, GROUPS.dash().reduce((n, [h]) => n + (subN[h] || 0), 0)));
+  // على الزر السفلي: مجموع ما تحت بواباته
+  $$('#tabbar [data-count="dash"]').forEach((el) => put(el, subN.progs));
+  $$('#tabbar [data-count="portals"]').forEach((el) => put(el, PORTALS().reduce((n, [h]) => n + (subN[h] || 0), 0)));
 }
 async function subCounts() {
   if (subBusy || Date.now() - subAt < 30000) return;
@@ -729,14 +747,23 @@ async function subCounts() {
   }));
   subBusy = false; Object.assign(subN, sum); subBadges();
 }
-/** شريط تفريعات البوابة أعلى الشاشة، والمختار ظاهر دائماً */
-function drawSubs({ subs, at }) {
-  const box = $('#subs'); box.hidden = !subs.length;
-  box.innerHTML = subs.map(([h, l]) => `<a href="#${h}"${h === at ? ' aria-current="page"' : ''}>${esc(l)}<b class="n" data-sub="${h}" hidden></b></a>`).join('');
+/** بوابات القسم أسفل الشاشة، والشاشات المتقاربة تحتها مبدّل صغير أعلاها */
+function drawNav({ tab, gate, kids }) {
+  if (gate) gates(GATES[tab]().map(([h, ic, l]) => [h, ic, l, h === 'wared' || h === 'reports' || h === 'cands' || h === 'progs' ? subN[h] || 0 : 0]), gate[0], (h) => { location.hash = h; });
+  const box = $('#subs'); box.hidden = !(kids && kids.length);
+  const at = location.hash.slice(1).split('?')[0] || HOME;
+  box.innerHTML = box.hidden ? '' : kids.map(([h, l]) => `<a href="#${h}"${h === at ? ' aria-current="page"' : ''}>${esc(l)}</a>`).join('');
   subBadges(); subCounts();
-  $('#fab').hidden = !subs.length || ['add', 'settings', 'io'].includes(at);
-  const on = $('[aria-current]', box);
-  if (on) box.scrollLeft += on.getBoundingClientRect().left + on.offsetWidth / 2 - box.getBoundingClientRect().left - box.offsetWidth / 2;
+}
+
+/** «البوابات»: البرامج وحدها، كل واحد يفتح شاشته ببواباتها */
+function viewPortals(el) {
+  el.innerHTML = `<div class="portals">${PORTALS().map(([h, ic, l]) => `<a href="#${h}"><span>${ic}</span>${esc(l)}<b class="n" data-sub="${h}" hidden></b></a>`).join('')}</div>`;
+}
+/** «بطاقة وعنوان»: إعلان يُضاف بطاقةً أو يحدّث الموجودة، وصور تُقرأ */
+function viewCard(el) {
+  el.innerHTML = adBoxHtml();
+  adBoxInit(el, () => { if (el.isConnected) renderNavCounts(); });
 }
 /** إعادة رسم الشاشة نفسها بعد حفظ أو حذف أو تحديث، مع البقاء في موضع التمرير */
 function reroute() { const y = window.scrollY; route(); window.scrollTo(0, y); }
@@ -755,7 +782,7 @@ let typed = false;
 document.addEventListener('input', (e) => { if (e.target.closest && e.target.closest('#content')) typed = true; });
 
 // العودة من أيقونة البرنامج وهو مفتوح (resume.js): الشاشة والبحث والموضع، ونافذة التعديل بما كُتب فيها ولم يُحفظ
-const KEEP = ['f', 'page', 'inboxTab', 'candTab', 'candQ', 'reportTab'];
+const KEEP = ['f', 'page', 'candTab', 'candQ', 'reportTab'];
 window.dhView = () => (window.dhResume || !A.me || !$('#content') ? null : { a: Object.fromEntries(KEEP.map((k) => [k, A[k]])), edit: sheet && sheet.draft ? sheet.draft() : null });
 function resumeRoute() {
   const r = window.dhResume; window.dhResume = null;
@@ -1143,7 +1170,7 @@ function viewDash(el) {
       <div class="tasks">
         ${task('#cands?tab=todo', t.todo, 'مرشحون للمراسلة', 'أرسل لهم رسالة الموافقة', 'wa', 5)}
         ${task('#cands?tab=sent', t.sent, 'بانتظار ردّهم', t.stale ? `منهم ${fmtNum(t.stale)} منذ أكثر من أسبوع: أعد مراسلتهم` : 'انشر من وافق منهم', 'clock', 6)}
-        ${task('#cands?tab=rep', t.rep, 'بلاغات', t.sender ? `منها ${fmtNum(t.sender)} من جهاز المرسل لا صاحب الرقم` : 'صحّح أو أخفِ', 'flag', 3)}
+        ${task('#reports', t.rep, 'بلاغات', t.sender ? `منها ${fmtNum(t.sender)} من جهاز المرسل لا صاحب الرقم` : 'صحّح أو أخفِ', 'flag', 3)}
         ${t.edit ? task('#cands?tab=edit', t.edit, 'بطاقات عُدّلت', 'أشعر أصحابها بالتعديل', 'edit', 4) : ''}
         ${progTasks.map((x) => task(x.href, x.n, x.label, x.hint, x.icon, x.rank ?? 2)).join('')}
         ${progList().length ? task('#progs?asks', A.progAsks || 0, 'طلبات البرامج', 'طلبات تفعيل تنتظر موافقتك', 'grid', 1) : ''}
@@ -1152,12 +1179,7 @@ function viewDash(el) {
     <div class="quick-links">
       <a class="btn btn-primary" href="/" target="_blank" rel="noopener">${I('external', 'sm')}فتح الدليل العام</a>
       <a class="btn btn-gold" href="#new">${I('plus', 'sm')}نشاط جديد</a>
-      <a class="btn btn-gold" href="#add">${I('plus', 'sm')}أضف إعلانات</a>
       ${P.hook('quick').join('')}
-    </div>
-    <div class="more-links">
-      <a href="#quality">${I('check')}جودة البيانات</a><a href="#cats">${I('grid')}التصنيفات</a><a href="#areas">${I('pin')}الأحياء</a>
-      <a href="#cands">${I('inbox')}الأرقام الواردة</a><a href="#progs">${I('grid')}البرامج</a>${[...pv('fajr'), ...pv('tasbih')].map(([k, l, ic]) => `<a href="#${k}">${I(ic)}${l}</a>`).join('')}<a href="#settings">${I('settings')}الإعدادات</a><a href="#io">${I('download')}استيراد وتصدير</a><a href="#excl">${I('x')}الأرقام المستبعدة</a><a href="#log">${I('history')}سجل التعديلات</a>
     </div>
     <details class="panel" id="dash-stats" style="margin-top:12px"${statsOpen ? ' open' : ''}><summary><b>📊 الإحصاءات</b></summary>
     <div class="kpis" style="margin-top:12px">
@@ -1233,7 +1255,7 @@ async function viewInbox(el, same) {
   const tel = (p) => (p ? `<bdi dir="ltr">${esc(formatPhone(p))}</bdi>` : '');
   const wa = (p) => (p && isMobile(p) ? `<a class="btn btn-soft" target="_blank" rel="noopener" href="${esc(waHref(p))}">${I('wa', 'sm')}واتساب</a>` : '');
   const links = () => [A.progAsks ? `<a class="btn btn-primary btn-block" href="#progs?asks">طلبات تفعيل البرامج (${fmtNum(A.progAsks)})</a>` : '',
-    reports ? `<a class="btn btn-primary btn-block" href="#cands?tab=rep">${I('flag', 'sm')}بلاغات مفتوحة (${fmtNum(reports)})</a>` : ''].filter(Boolean).join('');
+    reports ? `<a class="btn btn-primary btn-block" href="#reports">${I('flag', 'sm')}بلاغات مفتوحة (${fmtNum(reports)})</a>` : ''].filter(Boolean).join('');
   const itemBox = (x, i) => box(`<p style="margin:0"><span class="pill">${esc(x.tag)}</span> <b>${esc(x.title)}</b></p>`,
     `<p style="margin:4px 0 0">${x.text ? `${esc(x.text)}<br>` : ''}${tel(x.phone)}</p>${acts(x.acts.map(([k, l, main]) => `<button type="button" class="btn ${main ? 'btn-primary' : 'btn-soft'}" data-in="${i}" data-k="${k}">${esc(l)}</button>`).join('') + wa(x.phone))}`);
   const cardBox = (r) => box(`<p style="margin:0"><span class="pill">${r.source === 'public' ? 'طلب إضافة' : 'بطاقة مرشحة'}</span> <b>${esc(r.name)}</b></p>`,
@@ -2112,24 +2134,23 @@ function noteHtml(t) {
 function viewPending(el) {
   // ترتيب البوابة: 1) إضافة من إعلان (صندوق كبير) 2) التبويبات والبحث 3) القائمة 4) توثيق جماعي (عدّاد للعلم، آخراً)
   const nv = A.listings.filter(needVerify).length;
-  const top = adBoxHtml();
   const bottom = (nv ? `<button type="button" class="vq-bar" id="vq-go"><span class="vq-ic">${I('check', 'sm')}</span><span class="vq-tx"><b>توثيق جماعي</b><small>بطاقات منشورة غير موثّقة لم تُراسَل بعد</small></span><span class="vq-n">${fmtNum(nv)}</span></button>` : '');
   // إعادة الرسم بعد كل إجراء مع أعداد البوابة؛ ولا شيء إن انتقلتَ إلى شاشة أخرى قبل رد الخادم
   const again = () => { renderNavCounts(); if (el.isConnected) viewCands($('#content')); };
-  const bindTop = () => { adBoxInit(el, again); const vg = $('#vq-go', el); if (vg) vg.onclick = verifyQueue; };
+  const bindTop = () => { const vg = $('#vq-go', el); if (vg) vg.onclick = verifyQueue; };
   const newest = (fn) => A.listings.filter(fn).sort((a, b) => b.id - a.id);
   const all = newest(isCand);
   const later = newest(isLater);
   const edits = newest(isEdit);
   if (!all.length && !later.length && !edits.length) {
-    el.innerHTML = `${top}<div class="empty"><div class="big">📋</div><h3>لا يوجد مرشحون</h3><p>الصق منشوراً أو اختر صورة في الأعلى فيُضاف هنا مرشحاً قبل النشر.</p></div>${bottom}`;
+    el.innerHTML = `<div class="empty"><div class="big">📋</div><h3>لا يوجد مرشحون</h3><p>أضف منشوراً أو صورة من «➕ أضف» فيظهر هنا قبل النشر.</p></div>${bottom}`;
     bindTop();
     return;
   }
   for (const id of A.candSel) { const r = A.byId.get(id); if (!r || !isCand(r)) A.candSel.delete(id); }
   const sent = all.filter(isSent).length;
   const tabs = [['todo', 'لم يُراسَل', all.length - sent], ['sent', 'بانتظار الرد', sent], ['all', 'الكل', all.length], ['later', 'قائمة البحث', later.length], ['edit', 'تعديل', edits.length], ['sel', 'المحدّدون', A.candSel.size]];
-  el.innerHTML = `${top}<div class="ctabs"><div class="seg-tabs">${tabs.map(([k, l, n]) => `<button type="button" data-ctab="${k}" aria-pressed="${A.candTab === k}">${l} (${fmtNum(n)})</button>`).join('')}</div></div>
+  el.innerHTML = `<div class="ctabs"><div class="seg-tabs">${tabs.map(([k, l, n]) => `<button type="button" data-ctab="${k}" aria-pressed="${A.candTab === k}">${l} (${fmtNum(n)})</button>`).join('')}</div></div>
     <input class="input cand-q" id="cand-q" type="search" placeholder="ابحث بالاسم أو جزء من الرقم…" value="${esc(A.candQ)}"><div id="cand-bulk"></div><div id="pend-list"></div>${bottom}`;
   bindTop();
   // فهرس الأرقام المنشورة مرة واحدة بدل مسح كل الأنشطة لكل بطاقة
@@ -2402,29 +2423,10 @@ function hubCounts() {
 function viewCands(el) {
   let tp = hashParam('tab');
   if (tp === 'req') tp = 'todo';   // رابط «طلبات انضمام» في لوحة الحملة: الطلبات صارت مرشحين
-  if (['cand', 'rep', 'imp'].includes(tp)) { A.inboxTab = tp; history.replaceState(null, '', '#cands'); }
-  else if (['todo', 'sent', 'all', 'later', 'edit'].includes(tp)) { A.inboxTab = 'cand'; A.candTab = tp; history.replaceState(null, '', '#cands'); }
-  else if (tp === 'verify') { A.inboxTab = 'cand'; history.replaceState(null, '', '#cands'); setTimeout(verifyQueue, 0); }
-  const tab = A.inboxTab;
-  const c = hubCounts();
-  const tile = (k, ic, l, n, hint) => `<button type="button" class="hub-tile${tab === k ? ' on' : ''}${n ? ' has' : ''}" data-itab="${k}" aria-pressed="${tab === k}">${I(ic)}<b>${n === null ? '' : fmtNum(n)}</b><span>${l}</span><small>${hint}</small></button>`;
-  const tiles = [tile('cand', 'tag', 'المرشحون', c.cand, c.todo ? `${fmtNum(c.todo)} للمراسلة` : 'للمراجعة قبل النشر'),
-    tile('rep', 'flag', 'البلاغات', c.rep, 'تصحيح أو إخفاء'),
-    tile('imp', 'upload', 'استيراد CSV', null, 'ملف أرقام')];
-  if (c.rep) [tiles[0], tiles[1]] = [tiles[1], tiles[0]];   // بلاغ مفتوح ينتظرك: أول البوابة
-  el.innerHTML = `<div class="hub-tiles">${tiles.join('')}</div><div id="hub-box"></div>`;
-  el.querySelectorAll('[data-itab]').forEach((b) => b.addEventListener('click', () => { A.inboxTab = b.dataset.itab; A.candQ = ''; viewCands(el); }));
-  const box = $('#hub-box', el);
-  // من مربع أو رابط يقصد قائمة بعينها: تظهر مباشرة دون تمرير فوق مربعات البوابة
-  if (tp) requestAnimationFrame(() => box.scrollIntoView());
-  if (tab === 'rep') viewReports(box);
-  else if (tab === 'imp') {
-    box.innerHTML = '<div class="warnbox" style="margin-bottom:12px">كل ما يُستورد هنا يُضاف «مرشحاً» للمراجعة، ولا يُنشر حتى توافق عليه.</div><div class="panel" style="margin:0"><div id="imp-c"></div></div>';
-    csvImportPanel($('#imp-c', box), { forceCand: true, onDone: () => { A.inboxTab = 'cand'; A.candTab = 'todo'; if (location.hash === '#cands') reroute(); else location.hash = 'cands'; } });
-  } else {
-    box.innerHTML = `<div id="cand-box"></div><details class="hub-help"><summary>${I('info', 'sm')}كيف يعمل المرشحون؟</summary><p>المرشحون أرقام للمراجعة فقط، لا تظهر في الدليل. اضغط «رسالة الموافقة» فيُفتح واتساب وينتقل الرقم وحده إلى «بانتظار الرد». وحين يرد صاحب الرقم ابحث عنه بجزء من رقمه، واضغط «وافق — انشر».</p></details>`;
-    viewPending($('#cand-box', box));
-  }
+  if (['todo', 'sent', 'all', 'later', 'edit'].includes(tp)) { A.candTab = tp; history.replaceState(null, '', '#cands'); }
+  else if (tp === 'verify') { history.replaceState(null, '', '#cands'); setTimeout(verifyQueue, 0); }
+  el.innerHTML = `<div id="cand-box"></div><details class="hub-help"><summary>${I('info', 'sm')}كيف يعمل المرشحون؟</summary><p>المرشحون أرقام للمراجعة فقط، لا تظهر في الدليل. اضغط «رسالة الموافقة» فيُفتح واتساب وينتقل الرقم وحده إلى «بانتظار الرد». وحين يرد صاحب الرقم ابحث عنه بجزء من رقمه، واضغط «وافق — انشر».</p></details>`;
+  viewPending($('#cand-box', el));
 }
 
 // ─────────────── «الرقم خطأ»: حذف الرقم أو تأكيده (من البلاغات أو من رابط الرسالة #rm) ───────────────
@@ -2559,7 +2561,7 @@ const reportLoc = (r) => { const m = LOC_RE.exec(r.details || ''); return m ? { 
 
 function viewReports(el) {
   // بعد كل إجراء تُرسم البوابة كلها ليتبع العددُ في مربعها ما بقي؛ ولا شيء إن انتقلتَ إلى شاشة أخرى
-  const again = () => { renderNavCounts(); if (el.isConnected) viewCands($('#content')); };
+  const again = () => { renderNavCounts(); if (el.isConnected) reroute(); };
   const tab = A.reportTab;
   const rows = A.reports.filter((r) => (tab === 'open' ? r.status === 'open' : r.status !== 'open'));
   const nSender = senderReports().length;
