@@ -22,3 +22,5 @@
 /* العرض بحسب طول الكلمة: المسبحة أصغر والفرسان أكبر (مجيد 1/1) */
 .actions:has(.btn-masbaha) .btn.btn-masbaha, .hook-line:has(.btn-masbaha):has(.btn-sahar) .btn.btn-masbaha { flex-grow: .82; }
 .actions:has(.btn-masbaha) .btn.btn-fajr, .hook-line:has(.btn-masbaha):has(.btn-sahar) .btn.btn-fajr { flex-grow: 1.18; }
+/* خط أكبر يملأ الزر (مجيد 1/1) */
+.actions:has(.btn-masbaha) .btn:is(.btn-masbaha, .btn-fajr, .btn-sahar), .hook-line:has(.btn-masbaha):has(.btn-sahar) .btn:is(.btn-masbaha, .btn-fajr, .btn-sahar) { flex: 1 1 auto; font-size: min(14px, 3.3vw); font-weight: 800; }
