@@ -276,19 +276,21 @@ export function findPairs({ souq = [], darb = [], shahn = [], amal = [], offers 
  *  { key, board, why, hub: 'want'|'offer', want, offer, all: [أزواج] }؛ hub هو الطرف الواحد ورسالته فيها أرقام الجميع */
 export function cards(pairs, log = {}) {
   let open = pairs.filter((m) => !isDone(m, log));
-  const closed = pairs.filter((m) => isDone(m, log) && !(log[`d:${pairKey(m)}`] > 0));
+  let closed = pairs.filter((m) => isDone(m, log) && !(log[`d:${pairKey(m)}`] > 0));
   const out = []; const node = (m, h) => `${m.board}:${h}:${m[h].id}`;
   while (open.length) {
-    const n = {}; for (const m of open) for (const h of ['want', 'offer']) n[node(m, h)] = (n[node(m, h)] || 0) + 1;
-    // الأكثر مقابلة أولاً، وعند التساوي يُجمع على العارض
-    const [key] = Object.entries(n).sort((a, b) => b[1] - a[1] || (b[0].includes(':offer:') ? 1 : 0) - (a[0].includes(':offer:') ? 1 : 0))[0];
-    const hub = key.includes(':offer:') && n[key] > 1 ? 'offer' : 'want';
-    const first = open.find((m) => node(m, 'want') === key || node(m, 'offer') === key);
+    // العرض الذي يطلبه أكثر من واحد يُجمع على صاحبه أولاً (غرفة النوم)، ثم يُجمع الباقي على الطالب.
+    // العدّ يشمل ما رُوسل، فلا تتفكك البطاقة بعد أول رسالة
+    const n = {}; for (const m of [...open, ...closed]) n[node(m, 'offer')] = (n[node(m, 'offer')] || 0) + 1;
+    const top = open.filter((m) => n[node(m, 'offer')] > 1).sort((a, b) => n[node(b, 'offer')] - n[node(a, 'offer')])[0];
+    const hub = top ? 'offer' : 'want'; const first = top || open[0];
     const k = node(first, hub);
     const mine = open.filter((m) => node(m, hub) === k);
+    const past = closed.filter((m) => node(m, hub) === k);
     open = open.filter((m) => !mine.includes(m));
+    closed = closed.filter((m) => !past.includes(m));
     // من رُوسل من الطرفين يبقى سطره ظاهراً ما دام في البطاقة غيره
-    const all = [...mine, ...closed.filter((m) => node(m, hub) === k)];
+    const all = [...mine, ...past];
     out.push({ ...first, key: k, hub, all, why: all.length > 1 ? `${first.why} · يقابله ${all.length}` : first.why });
   }
   return out.sort((a, b) => pairs.indexOf(a.all[0]) - pairs.indexOf(b.all[0]));
@@ -468,7 +470,8 @@ export function mount(kit) {
     let shown = []; const order = [];
     const draw = () => {
       if (!location.hash.startsWith('#match')) return;
-      const todo = keep(todoOf(all), order); const old = cards(all.filter((m) => isDone(m, log)));
+      const todo = keep(todoOf(all), order); const up = new Set(todo.flatMap((c) => c.all.map((m) => m.key)));   // ما ظهر في بطاقة مفتوحة لا يتكرر
+      const old = cards(all.filter((m) => isDone(m, log) && !up.has(m.key)));
       shown = [...todo, ...old];
       const list = todo.filter((m) => !tab || m.board === tab);
       kit.gates(GATES.map(([k, ic, l]) => [k, ic, l, todo.filter((m) => !k || m.board === k).length]), tab, (k) => { tab = k; draw(); window.scrollTo(0, 0); });
