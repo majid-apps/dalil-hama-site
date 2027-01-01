@@ -3,6 +3,21 @@
 import { esc, fmtNum } from '/assets/js/core.js';
 
 const PEAK = '/rest/v1/settings?key=eq.stats_peak&select=value';
+const FAJR = 'https://majid.cfd/fajr/admin/'; const FAJR_ORIGIN = 'https://majid.cfd';
+
+/** أعداد «فرسان الفجر وحور السحر» من لوحتها نفسها (خادمها مستقل): تُفتح في إطار مخفي ويُطلب منها العدّ. null إن لم تردّ */
+function campaign() {
+  return new Promise((done) => {
+    const f = Object.assign(document.createElement('iframe'), { src: FAJR, hidden: true, title: 'أعداد الحملة' });
+    let ask; let quit;
+    const end = (s) => { clearInterval(ask); clearTimeout(quit); window.removeEventListener('message', got); f.remove(); done(s); };
+    const got = (e) => { if (e.origin === FAJR_ORIGIN && e.source === f.contentWindow && e.data && e.data.t === 'stats') end(e.data.s || null); };
+    window.addEventListener('message', got);
+    f.onload = () => { ask = setInterval(() => f.contentWindow && f.contentWindow.postMessage({ t: 'stats?' }, FAJR_ORIGIN), 700); };
+    quit = setTimeout(() => end(null), 8000);
+    document.body.append(f);
+  });
+}
 
 export function mount(kit) {
   const { api, errMsg, A } = kit;
@@ -19,13 +34,54 @@ export function mount(kit) {
     return { last, n };
   }
 
+  /** المسبحة: من دالة إدارتها، ومن كل مسجد فيه مشتركون عدد من سبّح هذا الأسبوع */
+  async function tasbih() {
+    const over = (m) => rpc('admin_tasbih_overview', m ? { p_mosque: m } : {});
+    try {
+      const d = await over();
+      const joined = (d.mosques || []).filter((m) => Number(m.names) > 0);
+      const each = await Promise.all(joined.map((m) => (m.id === d.mosque ? d : over(m.id))));
+      const sum = (list, k) => list.reduce((t, x) => t + (Number(x[k]) || 0), 0);
+      const week = d.current && d.current.start;
+      return { mosques: joined.length, names: sum(joined, 'names'), people: each.reduce((t, x) => t + (Number(((x.weeks || []).find((w) => w.start === week) || {}).people) || 0), 0), week: sum(joined, 'week'), total: Number(d.total) || 0 };
+    } catch { return null; }
+  }
+
+  /** كل صفوف استعلام، ألفاً بعد ألف */
+  async function all(path) {
+    const out = [];
+    for (let page = 1000; page === 1000;) { const rows = await api(`/rest/v1/${path}&limit=1000&offset=${out.length}`, { quiet: true }); page = rows.length; out.push(...rows); }
+    return out;
+  }
+  /** الزيارات والبحث وأزرار البطاقات: اليوم، ومنذ البداية من daily_stats */
+  async function traffic(today) {
+    try {
+      const [days, terms, recs, [done]] = await Promise.all([
+        all('daily_stats?select=day,kind,count&order=day.asc,kind.asc'), all('search_terms?select=hits,misses&order=term.asc'),
+        all('listing_stats?select=recs&recs=gt.0&order=listing_id.asc'), api('/rest/v1/settings?key=eq.match_done&select=value', { quiet: true }),
+      ]);
+      const row = (kind, label, sub) => { const mine = days.filter((d) => d.kind === kind); return [`t_${kind}`, label, mine.reduce((t, d) => t + (d.day === today ? d.count : 0), 0), mine.reduce((t, d) => t + d.count, 0), sub]; };
+      const log = Object.entries((done && done.value) || {}).filter(([, v]) => v > 0);
+      const since = (key, label, n, sub) => [key, label, '', n, sub];
+      return [
+        ['🔎 الزيارات والبحث', [
+          row('visit', 'زيارات الدليل'), row('search', 'عمليات البحث'),
+          since('t_terms', 'عبارات بحث مختلفة', terms.length, true), since('t_misses', 'عبارات بلا نتيجة', terms.filter((t) => t.misses > 0).length, true),
+          row('view', 'فتح البطاقات'), row('call', 'ضغط «اتصال»'), row('whatsapp', 'ضغط «واتساب»'), row('map', 'فتح الخريطة'), row('share', 'المشاركة'), row('report', 'البلاغات'),
+          since('t_recs', 'التوصيات', recs.reduce((t, r) => t + r.recs, 0))], '', 'اليوم'],
+        ['🤝 المطابقات', [
+          since('m_sent', 'رسائل أُرسلت', log.filter(([k]) => k.startsWith('s:')).length), since('m_phones', 'أرقام رُوسلت', log.filter(([k]) => k.startsWith('p:')).length)], '', ''],
+      ];
+    } catch { return [['🔎 الزيارات والبحث', [], 'تعذّر العدّ، حدّث ثانية.', 'اليوم']]; }
+  }
+
   async function count() {
     const ads = (p) => rpc(`${p}_admin`, { p_act: 'ads' }).then((r) => r.ads || []).catch(() => null);
-    const [s, souq, amal, darb, shahn, off] = await Promise.all([
-      rpc('admin_stats'), ads('souq'), ads('amal'), ads('darb'), ads('shahn'),
-      api('/rest/v1/settings?key=eq.offers&select=value', { quiet: true }),
-    ]);
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Damascus' }).format(new Date());
+    const [s, souq, amal, darb, shahn, off, ts, fj, tr] = await Promise.all([
+      rpc('admin_stats'), ads('souq'), ads('amal'), ads('darb'), ads('shahn'),
+      api('/rest/v1/settings?key=eq.offers&select=value', { quiet: true }), tasbih(), campaign(), traffic(today),
+    ]);
     const items = (off[0] && off[0].value && off[0].value.items) || [];
     const num = (k) => Number(s && s[k]) || 0;
     const total = num('approved') + num('pending') + num('hidden') + num('rejected');
@@ -48,6 +104,15 @@ export function mount(kit) {
         ...board('amal', '💼 العمل', amal, [['seek', 'يبحث عن عمل'], ['need', 'مطلوب للعمل']]),
         ...board('darb', '🚗 رفيق الدرب', darb, []),
         ...board('shahn', '📦 اشحنلي', shahn, [])]],
+      ['📿 المسبحة', [
+        ['ts_mosques', 'المساجد التي فيها مشتركون', ts && ts.mosques], ['ts_names', 'المشتركون', ts && ts.names], ['ts_people', 'من سبّح هذا الأسبوع', ts && ts.people],
+        ['ts_week', 'تسبيح هذا الأسبوع', ts && ts.week], ['ts_total', 'مجموع التسبيح', ts && ts.total]]],
+      ['💪 فرسان الفجر وحور السحر 🌙', [
+        ['fj_mosques', 'المساجد التي فيها مشتركون', fj && fj.mosques], ['fj_active', 'المساجد المفعّلة', fj && fj.active],
+        ['fj_boys', 'الفرسان', fj && fj.boys], ['fj_boys_mosques', 'مساجد فيها فرسان', fj && fj.boysMosques, 0, true], ['fj_boys_today', 'أثبت يومه اليوم', fj && fj.boysToday, 0, true],
+        ['fj_girls', 'الحور', fj && fj.girls], ['fj_girls_mosques', 'مساجد فيها حور', fj && fj.girlsMosques, 0, true], ['fj_girls_today', 'أثبتت يومها اليوم', fj && fj.girlsToday, 0, true],
+        ['fj_new', 'انضموا خلال 24 ساعة', fj && fj.new24h]], fj ? '' : 'لم تردّ لوحة الحملة: افتح «الحملة» مرة وسجّل الدخول، ثم حدّث.'],
+      ...tr,
     ];
   }
 
@@ -76,17 +141,17 @@ export function mount(kit) {
     // الشامل: البطاقات وإعلانات البوابات منذ أولها. العروض لا تُجمع معها لأنها نسخة من الإعلانات
     const parts = [['cards', 'بطاقة'], ['souq', 'إعلان سوق'], ['amal', 'عمل'], ['darb', 'رفيق الدرب'], ['shahn', 'اشحنلي']];
     const grand = parts.reduce((t, [k]) => t + (peak[k] || 0), 0);
-    const table = ([title, rows]) => `<div class="panel" style="margin-top:12px"><h2>${title}</h2>
-      <table style="width:100%;border-collapse:collapse"><thead><tr class="muted"><th style="text-align:start;padding:4px 6px">الباب</th><th style="padding:4px 6px">الآن</th><th style="padding:4px 6px">منذ البداية</th></tr></thead><tbody>
-      ${rows.map(([key, name, now, , sub]) => `<tr><td style="${cell}${sub ? ';padding-inline-start:22px' : ';font-weight:700'}">${name}</td><td style="${cell};text-align:center">${now === null ? '—' : fmtNum(now)}</td><td style="${cell};text-align:center;font-weight:700;color:var(--brand)">${peak[key] ? fmtNum(peak[key]) : '—'}</td></tr>`).join('')}
-      </tbody></table></div>`;
+    const table = ([title, rows, hint, head = 'الآن']) => `<div class="panel" style="margin-top:12px"><h2>${title}</h2>
+      <table style="width:100%;border-collapse:collapse"><thead><tr class="muted"><th style="text-align:start;padding:4px 6px">الباب</th><th style="padding:4px 6px">${head}</th><th style="padding:4px 6px">منذ البداية</th></tr></thead><tbody>
+      ${rows.map(([key, name, now, , sub]) => `<tr><td style="${cell}${sub ? ';padding-inline-start:22px' : ';font-weight:700'}">${name}</td><td style="${cell};text-align:center">${now === '' ? '' : now === null || now === undefined ? '—' : fmtNum(now)}</td><td style="${cell};text-align:center;font-weight:700;color:var(--brand)">${peak[key] ? fmtNum(peak[key]) : '—'}</td></tr>`).join('')}
+      </tbody></table>${hint ? `<p class="muted" style="font-size:13px;margin:8px 0 0">${hint}</p>` : ''}</div>`;
     el.innerHTML = `<button class="btn btn-primary btn-block" type="button" data-again>🔄 تحديث الأعداد</button>
       <p class="muted" style="margin:8px 0 0">آخر تحديث: ${new Date().toLocaleTimeString('ar-SY-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}</p>
       <div class="panel" style="margin-top:12px;text-align:center"><div class="muted">العدد الشامل منذ البداية حتى الآن</div>
         <div style="font-size:40px;font-weight:700;color:var(--brand)">${fmtNum(grand)}</div>
         <div class="muted" style="font-size:13px">${parts.map(([k, l]) => `${fmtNum(peak[k] || 0)} ${l}`).join(' + ')}</div></div>
       ${groups.map(table).join('')}
-      <p class="muted" style="font-size:13px">«منذ البداية»: في كل البطاقات وسوق حماة والعمل ورفيق الدرب واشحنلي هو كل ما دخل، ولو حُذف أو أُضيف بالخطأ. وفي بقية الأسطر أعلى رقم سُجّل منذ تشغيل العداد.</p>`;
+      <p class="muted" style="font-size:13px">«منذ البداية»: في كل البطاقات وسوق حماة والعمل ورفيق الدرب واشحنلي هو كل ما دخل، ولو حُذف أو أُضيف بالخطأ. وفي بقية الأسطر أعلى رقم سُجّل منذ تشغيل العداد. والزيارات والبحث منذ بدء عدّها.</p>`;
     el.querySelector('[data-again]').onclick = () => view(el);
   }
 
