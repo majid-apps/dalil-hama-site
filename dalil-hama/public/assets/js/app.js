@@ -575,6 +575,9 @@ function openStatus(it) {
   return { open, text: open ? `مفتوح الآن حتى ${fmt(c)}` : `مغلق الآن، يفتح ${fmt(o)}`, range: `${fmt(o)} – ${fmt(c)}` };
 }
 
+// سطر البرامج تحت أزرار البطاقة، في غلاف واحد ليصطفّ تنسيقياً
+const hookLine = (it, cat) => { const x = P.hook('line', it, cat).join(''); return x && `<div class="hook-line">${x}</div>`; };
+
 function card(it, terms = []) {
   const [title, sub] = splitName(it.n);
   const cat = catOf(it);
@@ -606,7 +609,7 @@ function card(it, terms = []) {
       <button class="btn btn-soft share" type="button" data-act="share" aria-label="مشاركة">${I('share', 'sm')}</button>
       ${adminOn() ? `<a class="btn btn-soft" href="/admin/#edit/${it.i}" aria-label="تعديل في الإدارة" title="تعديل في الإدارة">${I('edit', 'sm')}</a>` : ''}
     </div>
-    ${appLabel(it) ? `<div style="margin-top:8px">${appBtn(it)}</div>` : ''}${P.hook('line', it, cat).join('')}${progLine(it)}
+    ${appLabel(it) ? `<div style="margin-top:8px">${appBtn(it)}</div>` : ''}${hookLine(it, cat)}${progLine(it)}
   </article>`;
 }
 
