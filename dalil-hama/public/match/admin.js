@@ -306,7 +306,7 @@ export function hit(m, query) {
 
 // لكل طرف رسالته (طلب مجيد 31/12): «راسل» يُنهي ذلك الطرف وحده ويبقى الآخر، ولا تنتهي البطاقة إلا بمراسلة الطرفين أو بـ«لا تناسب».
 // السجل { 's:want|offer:لوحة:رقم الطالب:رقم العارض': أُرسل للطرف، 'd:…': أُخفي الزوج، 'p:رقم': رُوسل من قبل }، والقيمة وقت، والسالب إلغاء. الأحدث يغلب عند الدمج بين الأجهزة.
-const MAX = 8;
+const MAX = 12;
 export const pairKey = (m) => `${m.board}:${m.want.phone}:${m.offer.phone}`;
 export const sentTo = (m, k, log) => log[`s:${k}:${pairKey(m)}`] > 0;
 export const isDone = (m, log) => log[`d:${pairKey(m)}`] > 0 || (sentTo(m, 'want', log) && sentTo(m, 'offer', log));
@@ -343,7 +343,7 @@ export function message(m, side) {
 /** رسالة واحدة للطرف الواحد فيها كل من يقابله وأرقامهم */
 export function messageAll(list, hub = 'want') {
   const { board } = list[0]; const other = hub === 'want' ? 'offer' : 'want';
-  // رابط واتساب محدود الطول: ثمانية إعلانات مختصرة على الأكثر
+  // رابط واتساب محدود الطول: اثنا عشر إعلاناً مختصراً على الأكثر
   const short = (a) => { const t = (infoOf(board, a) || title(board, a)).replace(/\n/g, '، '); return t.length > 95 ? `${t.slice(0, 94)}…` : t; };
   const lines = list.slice(0, MAX).map((m, i) => `📌 ${i + 1}) ${short(m[other])}\n📞 ${m[other].phone}`).join('\n\n');
   const found = hub === 'want' ? 'وجدنا أكثر من إعلان قد يناسبك' : 'وجدنا أكثر من شخص قد يناسبه ما تعرضه';
@@ -419,8 +419,9 @@ export function mount(kit) {
   const sides = (c) => {
     const over = done(c); const { hub, board } = c; const other = otherOf(c); const many = c.all.length > 1;
     const list = over ? [] : unsent(c);
-    const text = list.length > 1 ? messageAll(list, hub) : message(list[0] || c, hub);
-    const head = person(board, hub, c[hub], text, !list.length, { label: `${BOARDS[board][hub]}${list.length > 1 ? ` · رسالة واحدة فيها ${Math.min(list.length, MAX)} أرقام` : ''}` });
+    // رسالة الطرف الواحد فيها كل الأرقام المقابلة، ومنها من رُوسل (مجيد 1/1)
+    const text = many ? messageAll(c.all, hub) : message(c, hub);
+    const head = person(board, hub, c[hub], text, !list.length, { label: `${BOARDS[board][hub]}${many ? ` · رسالة واحدة فيها ${Math.min(c.all.length, MAX)} أرقام` : ''}` });
     const rows = c.all.map((m) => person(board, other, m[other], message(m, other), over || isDone(m, log) || sentTo(m, other, log), {
       label: many ? '' : BOARDS[board][other],
       attr: `data-p="${esc(m.key)}"`, short: many,
