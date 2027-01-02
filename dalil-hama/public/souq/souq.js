@@ -52,6 +52,9 @@ function nearMe(b) {
   }, () => { b.disabled = false; say('تعذّر تحديد الموقع'); }, { timeout: 15000, maximumAge: 600000 });
 }
 let want = { kind: 'offer', deal: '', cat: '', area: '', q: '' };
+// التصفية مطوية تحت زرها حتى تظهر الإعلانات مباشرة؛ العدد على الزر يذكّر بتصفية مفعّلة
+let filt = false;
+const filtText = () => { const n = [want.kind !== 'lost' && want.deal, want.cat, want.area, want.q].filter(Boolean).length; return `⚙️ تصفية وبحث${n ? ` (${n})` : ''}`; };
 
 const say = (t) => { const n = $('#say'); n.textContent = t; n.classList.add('on'); setTimeout(() => n.classList.remove('on'), 2600); };
 function ask(title, body, ok, fn) {
@@ -117,22 +120,22 @@ async function home() {
   const top = want.kind === 'lost' ? (want.deal === 'found' ? 'offer' : 'want') : want.kind;
   const [sub, subText] = top === 'offer' ? ['found', '🎁 الموجودات (وجدت شيئاً)'] : ['lost', '🔍 المفقودات (أضعت شيئاً)'];
   const subOn = want.kind === 'lost';
+  const short = { found: '🎁 الموجودات', lost: '🔍 المفقودات' }[sub];
   box.innerHTML = `${head('سوق حماة', false)}
     <div class="two" style="margin-bottom:8px">${['offer', 'want'].map((k) => `<a class="b${top === k ? ' main' : ''}" href="#${k}">${KIND[k]}</a>`).join('')}</div>
-    <a class="b full" href="#${subOn ? top : sub}" style="margin-bottom:12px;background:#6b4fa0;border-color:#6b4fa0;color:#fff">${subOn ? `↩ رجوع إلى ${KIND[top]}` : subText}</a>
-    <a class="b full" href="#new=${want.kind}" style="margin-bottom:12px">➕ أضف إعلانك</a>
-    <a class="b full" href="#dir" style="margin-bottom:12px">📒 المكاتب العقارية ومعارض السيارات</a>
-    ${want.kind === 'lost' ? LOST : SAFE}<div id="mine"></div>
-    <button class="b full${here ? ' main' : ''}" type="button" id="near" style="margin-bottom:12px">${here ? '📍 مرتبة من الأقرب إليك' : '📍 الأقرب إليّ'}</button>
-    <form class="card" id="find">${want.kind === 'lost' ? `<input type="hidden" name="deal" value="${esc(want.deal)}">` : chips('deal', [['', 'الكل'], ...Object.entries(DEAL[want.kind])], want.deal)}
+    <div class="bar three"><a class="b sm lostb" href="#${subOn ? top : sub}">${subOn ? '↩ رجوع' : short}</a><a class="b sm" href="#new=${want.kind}">➕ أضف إعلانك</a><a class="b sm" href="#dir">📒 المكاتب والمعارض</a></div>
+    <div class="bar"><button class="b sm" type="button" id="filt" aria-controls="find" aria-expanded="${filt}">${filtText()}</button><button class="b sm${here ? ' main' : ''}" type="button" id="near">${here ? '📍 مرتبة من الأقرب إليك' : '📍 الأقرب إليّ'}</button></div>
+    <form class="card" id="find"${filt ? '' : ' hidden'}>${want.kind === 'lost' ? `<input type="hidden" name="deal" value="${esc(want.deal)}">` : chips('deal', [['', 'الكل'], ...Object.entries(DEAL[want.kind])], want.deal)}
       <label>القسم<select name="cat">${opts(CAT, want.cat, 'الكل')}</select></label>
       <label>الحي أو القرية<select name="area">${areas(want.area, 'الكل')}</select></label>
       <label style="margin:0">بحث<input name="q" type="search" maxlength="40" placeholder="براد، بيت، دراجة…" value="${esc(want.q)}"></label></form>
+    ${want.kind === 'lost' ? LOST : SAFE}<div id="mine"></div>
     <div id="list"></div>`;
   const f = $('#find');
   $('#near').onclick = (e) => nearMe(e.currentTarget);
+  $('#filt').onclick = (e) => { filt = !filt; f.hidden = !filt; e.currentTarget.setAttribute('aria-expanded', filt); };
   f.onsubmit = (e) => e.preventDefault();
-  f.oninput = () => { want = { kind: want.kind, deal: f.elements.deal.value, cat: f.elements.cat.value, area: f.elements.area.value, q: f.elements.q.value }; drawList(); };
+  f.oninput = () => { want = { kind: want.kind, deal: f.elements.deal.value, cat: f.elements.cat.value, area: f.elements.area.value, q: f.elements.q.value }; $('#filt').textContent = filtText(); drawList(); };
   drawList(); drawMine();
   await loadMine(); drawMine();
 }
