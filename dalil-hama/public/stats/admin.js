@@ -77,13 +77,16 @@ export function mount(kit) {
 
   /** أرقام الهاتف المختلفة في البطاقات المنشورة (الرقم المكرر يُعدّ مرة) */
   async function phones() {
-    try { return new Set((await all('listings?status=eq.approved&select=phones&order=id')).flatMap((r) => r.phones || [])).size; } catch { return null; }
+    try {
+      const rows = await all('listings?status=eq.approved&select=phones,address&order=id');
+      return { nums: new Set(rows.flatMap((r) => r.phones || [])).size, addr: rows.filter((r) => r.address).length };
+    } catch { return {}; }
   }
 
   async function count() {
     const ads = (p) => rpc(`${p}_admin`, { p_act: 'ads' }).then((r) => r.ads || []).catch(() => null);
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Damascus' }).format(new Date());
-    const [s, souq, amal, darb, shahn, off, ts, fj, tr, nums] = await Promise.all([
+    const [s, souq, amal, darb, shahn, off, ts, fj, tr, { nums, addr }] = await Promise.all([
       rpc('admin_stats'), ads('souq'), ads('amal'), ads('darb'), ads('shahn'),
       api('/rest/v1/settings?key=eq.offers&select=value', { quiet: true }), tasbih(), campaign(), traffic(new Date().toISOString().slice(0, 10)), // daily_stats يومه بتوقيت UTC
       phones(),
@@ -102,7 +105,7 @@ export function mount(kit) {
       ['الدليل', [
         ['cards', 'كل البطاقات', total, total], ['approved', 'المنشورة', num('approved'), 0, true], ['pending', 'المرشحة', num('pending'), 0, true],
         ['hidden', 'المخفية', num('hidden'), 0, true], ['rejected', 'المرفوضة', num('rejected'), 0, true],
-        ['nums', 'أرقام الهاتف', nums], ['phone', 'منشورة برقم هاتف', num('approved') - num('no_phone'), 0, true], ['loc', 'منشورة بموقع', num('approved') - num('no_location'), 0, true],
+        ['nums', 'أرقام الهاتف', nums], ['addr', 'العناوين', addr], ['phone', 'منشورة برقم هاتف', num('approved') - num('no_phone'), 0, true], ['loc', 'منشورة بموقع', num('approved') - num('no_location'), 0, true],
         ['cats', 'التصنيفات', A.cats.length], ['areas', 'الأحياء والقرى', A.areas.length]]],
       ['البوابات', [
         ['offers', '🔥 العروض السارية', new Set(items.filter((o) => !o.u || o.u >= today).map((o) => o.id)).size, new Set(items.map((o) => o.id)).size],
@@ -143,21 +146,22 @@ export function mount(kit) {
       }
     }
     if (raised) api('/rest/v1/settings?on_conflict=key', { method: 'POST', quiet: true, body: { key: 'stats_peak', value: peak, is_public: false }, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' } }).catch(() => {});
+    const rowOf = (key) => groups.flatMap((g) => g[1]).find((r) => r[0] === key) || [];
     const cell = 'padding:9px 6px;border-top:1px solid var(--line)';
-    // الشامل (طلب مجيد 2/1): البطاقات وإعلانات البوابات منذ أولها، ومعها كل العروض وأرقام الهاتف
+    // الشامل (طلب مجيد 2/1): البطاقات وإعلانات البوابات منذ أولها، ومعها العروض وأرقام الهاتف والعناوين ومشتركو المسبحة والحملة
     const parts = [['cards', 'بطاقة'], ['souq', 'إعلان سوق'], ['amal', 'عمل'], ['darb', 'رفيق الدرب'], ['shahn', 'اشحنلي']];
     const base = parts.reduce((t, [k]) => t + (peak[k] || 0), 0);
-    parts.push(['offers', 'عرض'], ['nums', 'رقم هاتف']);
-    const grand = parts.reduce((t, [k]) => t + (peak[k] || 0), 0);
+    const people = ['ts_names', 'fj_boys', 'fj_girls'].reduce((t, k) => t + (peak[k] || 0), 0);
+    parts.push(['offers', 'عرض'], ['nums', 'رقم هاتف'], ['addr', 'عنوان']);
+    const grand = parts.reduce((t, [k]) => t + (peak[k] || 0), people);
     // للرئيسية: ما زاد به الشامل على المنشور الآن، فيزيد العدد هناك مع كل إضافة
     const extra = Math.max(0, base - (rowOf('approved')[2] || 0));
-    if (rowOf('approved')[2]) api('/rest/v1/settings?on_conflict=key', { method: 'POST', quiet: true, body: { key: 'grand', value: { extra }, is_public: true }, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' } }).catch(() => {});
+    if (rowOf('approved')[2]) api('/rest/v1/settings?on_conflict=key', { method: 'POST', quiet: true, body: { key: 'grand', value: { extra, people }, is_public: true }, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' } }).catch(() => {});
     const table = ([title, rows, hint, head = 'الآن']) => `<div class="panel" style="margin-top:12px"><h2>${title}</h2>
       <table style="width:100%;border-collapse:collapse"><thead><tr class="muted"><th style="text-align:start;padding:4px 6px">الباب</th><th style="padding:4px 6px">${head}</th><th style="padding:4px 6px">منذ البداية</th></tr></thead><tbody>
       ${rows.map(([key, name, now, , sub]) => `<tr><td style="${cell}${sub ? ';padding-inline-start:22px' : ';font-weight:700'}">${name}</td><td style="${cell};text-align:center">${now === '' ? '' : now === null || now === undefined ? '—' : fmtNum(now)}</td><td style="${cell};text-align:center;font-weight:700;color:var(--brand)">${peak[key] ? fmtNum(peak[key]) : '—'}</td></tr>`).join('')}
       </tbody></table>${hint ? `<p class="muted" style="font-size:13px;margin:8px 0 0">${hint}</p>` : ''}</div>`;
     // العداد الشامل في أعلى الشاشة مع زر نسخه للمجموعات (طلب مجيد 1/1 و2/1): رقم كبير لكل باب
-    const rowOf = (key) => groups.flatMap((g) => g[1]).find((r) => r[0] === key) || [];
     const val = (key, col = 2) => { const n = rowOf(key)[col]; return n === null || n === undefined || n === '' ? '—' : fmtNum(n); };
     // [الاسم، المفتاح، الوحدة، مفتاح عدد الجوامع، العمود (3 = منذ البداية)]
     const main = [['📿 المسبحة', 'ts_names', 'مشترك', 'ts_mosques'], ['✨ التسبيحات', 'ts_total', 'تسبيحة'],
@@ -174,7 +178,7 @@ export function mount(kit) {
       ${mainCard}
       <div class="panel" style="margin-top:12px;text-align:center"><div class="muted">العدد الشامل منذ البداية حتى الآن</div>
         <div style="font-size:40px;font-weight:700;color:var(--brand)">${fmtNum(grand)}</div>
-        <div class="muted" style="font-size:13px">${parts.map(([k, l]) => `${fmtNum(peak[k] || 0)} ${l}`).join(' + ')}</div></div>
+        <div class="muted" style="font-size:13px">${parts.map(([k, l]) => `${fmtNum(peak[k] || 0)} ${l}`).join(' + ')} + ${fmtNum(people)} مشترك</div></div>
       ${groups.map(table).join('')}
       <p class="muted" style="font-size:13px">«منذ البداية»: في كل البطاقات وسوق حماة والعمل ورفيق الدرب واشحنلي هو كل ما دخل، ولو حُذف أو أُضيف بالخطأ. وفي بقية الأسطر أعلى رقم سُجّل منذ تشغيل العداد. والزيارات والبحث منذ بدء عدّها.</p>`;
     el.querySelector('[data-again]').onclick = () => view(el);
