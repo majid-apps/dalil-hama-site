@@ -7,7 +7,7 @@ set client_min_messages = notice;
 begin;
 -- يبدأ من مسبحة فارغة (داخل المعاملة، فلا يمسّ ما في القاعدة)
 truncate tasbih.names, tasbih.weeks, tasbih.totals, tasbih.ops, tasbih.hits, tasbih.fb_base, tasbih.similar_ok, tasbih.renamed,
-         tasbih.fb_mirror, tasbih.fb_inflight;
+         tasbih.fb_mirror, tasbih.fb_inflight, tasbih.pins;
 update tasbih.counter set n = 0;
 update tasbih.settings set v = case k when 'manual_week' then 99999 when 'op_max' then 20000 when 'taps_day' then 200000 else v end;
 create schema tt;
@@ -381,8 +381,19 @@ alter sequence tasbih.lover_no restart with 20;
 select tt.ok(public.tasbih_claim('dev_guest01', 'مشتاقة للحبيب #', 'gen') ->> 'name' = 'مشتاقة للحبيب 20', 'الأخت تأخذ اسمها على الجوال نفسه');
 select tt.ok(public.tasbih_claim('dev_guest01', 'محب النبي #', 'gen') ->> 'name' = 'مشتاق للحبيب 01', 'ويبقى اسم أخيها');
 select tt.ok(public.tasbih_claim('dev_guest01', 'مشتاقة للحبيب #', 'gen') ->> 'name' = 'مشتاقة للحبيب 20', 'وتستعيد رقمها');
+-- 0107: رمز استرجاع الاسم من جوال آخر
+update tasbih.hits set n = 0;
+select public.tasbih_claim('dev_old0001', 'سمير شعيرة', 'gen');
+select tt.ok(public.tasbih_pin('dev_new0009', 'سمير شعيرة', '1234', 'gen') ->> 'error' = 'nopin', 'لا يُسترجع اسم بلا رمز');
+select tt.ok(public.tasbih_pin('dev_old0001', 'سمير شعيرة', '12', 'gen') ->> 'error' = 'pin', 'الرمز 4 أرقام');
+select tt.ok(public.tasbih_pin('dev_old0001', 'سمير شعيرة', '١٢٣٤', 'gen') ->> 'set' = 'true', 'صاحب الاسم يضع رمزه');
+select tt.ok(public.tasbih_pin('dev_new0009', 'سمير شعيرة', '0000', 'gen') = '{"error": "wrong", "left": 4}', 'رمز خاطئ');
+select tt.ok(public.tasbih_pin('dev_new0009', 'سمير شعيرة', '1234', 'gen') ->> 'ok' = 'true', 'الرمز الصحيح ينقل الاسم');
+select tt.ok(public.tasbih_claim('dev_new0009', 'سمير شعيرة', 'gen') ->> 'ok' = 'true' and public.tasbih_claim('dev_old0001', 'سمير شعيرة', 'gen') ->> 'error' = 'taken', 'صار للجوال الجديد');
+select public.tasbih_pin('dev_bad0001', 'سمير شعيرة', '0000', 'gen') from generate_series(1, 5);
+select tt.ok(public.tasbih_pin('dev_bad0001', 'سمير شعيرة', '1234', 'gen') ->> 'error' = 'locked', 'خمس محاولات خاطئة تقفل');
 
 select tt.ok((select count(*) from pg_proc p join pg_namespace s on s.oid = p.pronamespace
-               where s.nspname = 'public' and p.proname like '%tasbih%' and has_function_privilege('anon', p.oid, 'execute')) = 2, 'anon ينفّذ دالتين فقط');
+               where s.nspname = 'public' and p.proname like '%tasbih%' and has_function_privilege('anon', p.oid, 'execute')) = 3, 'anon ينفّذ ثلاث دوال فقط');
 rollback;
 \echo ALL TASBIH TESTS PASSED

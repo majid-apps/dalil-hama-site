@@ -8,7 +8,7 @@
 set client_min_messages = notice;
 begin;
 truncate tasbih.names, tasbih.weeks, tasbih.totals, tasbih.ops, tasbih.hits, tasbih.fb_base, tasbih.similar_ok, tasbih.renamed,
-         tasbih.fb_mirror, tasbih.fb_inflight;
+         tasbih.fb_mirror, tasbih.fb_inflight, tasbih.pins;
 update tasbih.counter set n = 0;
 update tasbih.fb_state set pulled_at = null, pushed_at = null, pulled = 0, pushed = 0, dropped = 0, capped = 0, err = null, err_at = null;
 update tasbih.settings set v = case k when 'manual_week' then 99999 when 'op_max' then 20000 when 'taps_day' then 200000 else v end;

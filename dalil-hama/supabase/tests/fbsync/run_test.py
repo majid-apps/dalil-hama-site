@@ -112,7 +112,7 @@ def same(msg):
 
 WK, WK2 = sql("select tasbih.fb_week_key(tasbih.week_of()) || ' ' || tasbih.fb_week_key(tasbih.week_of() + 7)").split()
 sql("""
-truncate tasbih.names, tasbih.weeks, tasbih.totals, tasbih.ops, tasbih.hits, tasbih.fb_base, tasbih.similar_ok, tasbih.renamed,
+truncate tasbih.pins, tasbih.names, tasbih.weeks, tasbih.totals, tasbih.ops, tasbih.hits, tasbih.fb_base, tasbih.similar_ok, tasbih.renamed,
          tasbih.fb_mirror, tasbih.fb_inflight;
 update tasbih.counter set n = 0;
 update tasbih.fb_state set pulled_at = null, pushed_at = null, pulled = 0, pushed = 0, dropped = 0, capped = 0, err = null, err_at = null;
