@@ -147,6 +147,9 @@ export function mount(kit) {
     // الشامل: البطاقات وإعلانات البوابات منذ أولها. العروض لا تُجمع معها لأنها نسخة من الإعلانات
     const parts = [['cards', 'بطاقة'], ['souq', 'إعلان سوق'], ['amal', 'عمل'], ['darb', 'رفيق الدرب'], ['shahn', 'اشحنلي']];
     const grand = parts.reduce((t, [k]) => t + (peak[k] || 0), 0);
+    // للرئيسية: ما زاد به الشامل على المنشور الآن، فيزيد العدد هناك مع كل إضافة
+    const extra = Math.max(0, grand - (rowOf('approved')[2] || 0));
+    if (rowOf('approved')[2]) api('/rest/v1/settings?on_conflict=key', { method: 'POST', quiet: true, body: { key: 'grand', value: { extra }, is_public: true }, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' } }).catch(() => {});
     const table = ([title, rows, hint, head = 'الآن']) => `<div class="panel" style="margin-top:12px"><h2>${title}</h2>
       <table style="width:100%;border-collapse:collapse"><thead><tr class="muted"><th style="text-align:start;padding:4px 6px">الباب</th><th style="padding:4px 6px">${head}</th><th style="padding:4px 6px">منذ البداية</th></tr></thead><tbody>
       ${rows.map(([key, name, now, , sub]) => `<tr><td style="${cell}${sub ? ';padding-inline-start:22px' : ';font-weight:700'}">${name}</td><td style="${cell};text-align:center">${now === '' ? '' : now === null || now === undefined ? '—' : fmtNum(now)}</td><td style="${cell};text-align:center;font-weight:700;color:var(--brand)">${peak[key] ? fmtNum(peak[key]) : '—'}</td></tr>`).join('')}

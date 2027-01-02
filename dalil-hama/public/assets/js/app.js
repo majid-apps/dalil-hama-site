@@ -644,6 +644,9 @@ function renderChrome() {
   const total = state.items.length;
   const nCats = state.cats.filter((c) => state.allCounts.get(c.i)).length;
   $('#hero-stats').innerHTML = `<span><b>${fmtNum(total)}</b> رقماً وعنواناً</span><span><b>${fmtNum(nCats)}</b> تصنيفاً</span><span>${state.hasRural ? 'حماة ونواحيها' : 'حماة حصراً'}</span>`;
+  // العدد الشامل منذ البداية (طلب مجيد 2/1): المنشور الآن + ما سواه ممّا دخل (settings.grand يحفظه «عداد الدليل»)
+  const grand = state.settings.grand;
+  if (grand && total) $('#hero-lead').textContent = `${fmtNum(total + (grand.extra || 0))} اسماً ورقماً وعنواناً مع برامج خدمية وحسابات`;
   $('#nav-rural').hidden = !state.hasRural;
   $('#foot-rural').hidden = !state.hasRural;
   const an = state.settings.announcement;
