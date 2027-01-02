@@ -59,6 +59,7 @@ export function mount(kit) {
   };
   const mine = (it) => (it ? `<button class="btn btn-soft btn-block" type="button" data-ofr-own="${Number(it.i)}">➕ أدخل عرضك (لصاحب الرقم)</button>` : '');
   let back = null;
+  let tabs = false;   // مربعات الأنواع مطوية تحت زرها حتى تظهر العروض مباشرة
   window.addEventListener('popstate', () => setTimeout(() => {
     if (!back || ((history.state && history.state.idx) || 0) !== back.idx) return;
     const { list, tab, y } = back; back = null; sheet(list, tab, false, { y });
@@ -68,14 +69,15 @@ export function mount(kit) {
     const used = TABS.map((t, i) => i);   // كل نوع له بوابته ولو كانت فارغة الآن
     // مربعات متساوية: أربعة في السطر، الرمز فوق الاسم
     const chip = (i, text) => { const [ic, ...w] = text.split(' '); return `<button class="btn ${i === tab ? 'btn-primary' : 'btn-soft'}" type="button" data-ofr-tab="${i}" style="display:flex;flex-direction:column;justify-content:center;gap:4px;height:72px;min-width:0;padding:4px 2px;font-size:12px;line-height:1.25;white-space:normal;text-align:center"><span aria-hidden="true" style="font-size:22px;line-height:1">${ic}</span><span>${w.join(' ')}</span></button>`; };
-    const sh = kit.showSheet('ofr', '🔥 عروض', `<button class="btn btn-soft btn-block" type="button" data-ofr-new style="margin-bottom:10px">➕ أضف عرضك</button><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px">${chip(-1, '🔥 الكل')}${used.map((i) => chip(i, TABS[i][0])).join('')}</div>`
+    const sh = kit.showSheet('ofr', '🔥 عروض', `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px"><button class="btn btn-soft" type="button" data-ofr-new>➕ أضف عرضك</button><button class="btn btn-soft" type="button" data-ofr-tabs aria-expanded="${tabs}">${tab < 0 ? '⚙️ الأنواع' : TABS[tab][0]}</button></div><div data-ofr-chips style="display:${tabs ? 'grid' : 'none'};grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px">${chip(-1, '🔥 الكل')}${used.map((i) => chip(i, TABS[i][0])).join('')}</div>`
       + `<div data-ofr-list>${list.filter((o) => tab < 0 || tabOf(o) === tab).map((o) => one(o, true)).join('') || '<p class="muted">لا عروض الآن.</p>'}</div>`);
     const body = sh.querySelector('.sheet-body') || sh;
     // فتح بطاقة من العروض: يُحفظ المكان ليعود إليه «×» أو زر الرجوع (طلب مجيد 2/1)
     body.addEventListener('click', (e) => { if (e.target.closest('[data-ofr-list] a[href^="/?l="]')) back = { list, tab, y: body.scrollTop, idx: (history.state && history.state.idx) || 0 }; }, true);
     sh.querySelector('[data-ofr-new]').onclick = () => form();
+    sh.querySelector('[data-ofr-tabs]').onclick = (e) => { tabs = !tabs; sh.querySelector('[data-ofr-chips]').style.display = tabs ? 'grid' : 'none'; e.currentTarget.setAttribute('aria-expanded', tabs); };
     // اختيار تبويب يسحب عروضه إلى أعلى النافذة (طلب مجيد 2/1)
-    sh.querySelectorAll('[data-ofr-tab]').forEach((b) => { b.onclick = () => sheet(list, Number(b.dataset.ofrTab), false, { to: '[data-ofr-list]' }); });
+    sh.querySelectorAll('[data-ofr-tab]').forEach((b) => { b.onclick = () => { tabs = false; sheet(list, Number(b.dataset.ofrTab), false, { to: '[data-ofr-list]' }); }; });
     if (at) {
       const now = sh.querySelector('.sheet-body') || sh; const el = at.to && now.querySelector(at.to);
       now.scrollTop = el ? now.scrollTop + el.getBoundingClientRect().top - now.getBoundingClientRect().top : at.y || 0;

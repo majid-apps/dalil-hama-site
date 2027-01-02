@@ -44,6 +44,9 @@ function nearMe(b) {
   }, () => { b.disabled = false; say('تعذّر تحديد الموقع'); }, { timeout: 15000, maximumAge: 600000 });
 }
 let want = { kind: 'need', job: '', area: '', q: '' };
+// التصفية مطوية تحت زرها حتى تظهر الإعلانات مباشرة؛ العدد على الزر يذكّر بتصفية مفعّلة
+let filt = false;
+const filtText = () => { const n = [want.job, want.area, want.q].filter(Boolean).length; return `⚙️ تصفية وبحث${n ? ` (${n})` : ''}`; };
 
 const say = (t) => { const n = $('#say'); n.textContent = t; n.classList.add('on'); setTimeout(() => n.classList.remove('on'), 2600); };
 function ask(title, body, ok, fn) {
@@ -100,18 +103,19 @@ async function home() {
   if (!(await load())) return;
   box.innerHTML = `${head('وظائف وأعمال', false)}
     <div class="two" style="margin-bottom:12px">${Object.entries(KIND).map(([k, t]) => `<a class="b${want.kind === k ? ' main' : ''}" href="#${k}" style="text-align:center;line-height:1.5;font-size:14px;padding-inline:8px">${t.replace(': ', ':<br>')}</a>`).join('')}</div>
-    <a class="b full" href="#new=${want.kind}" style="margin-bottom:12px">➕ أضف إعلانك</a>
+    <div class="bar"><a class="b sm" href="#new=${want.kind}">➕ أضف إعلانك</a><button class="b sm" type="button" id="filt" aria-controls="find" aria-expanded="${filt}">${filtText()}</button></div>
+    <div class="bar"><button class="b sm${here ? ' main' : ''}" type="button" id="near" style="grid-column:1/-1">${here ? '📍 مرتبة من الأقرب إليك' : '📍 الأقرب إليّ'}</button></div>
     <div class="note">لا تدفع مالاً مقابل وظيفة. الدليل يعرّف الطرفين فقط ولا يضمن أحداً.</div>
     <div id="mine"></div>
-    <button class="b full${here ? ' main' : ''}" type="button" id="near" style="margin-bottom:12px">${here ? '📍 مرتبة من الأقرب إليك' : '📍 الأقرب إليّ'}</button>
-    <form class="card" id="find">${chips('job', [['', 'الكل'], ['job', JOB.job], ['day', JOB.day]], want.job)}
+    <form class="card" id="find"${filt ? '' : ' hidden'}>${chips('job', [['', 'الكل'], ['job', JOB.job], ['day', JOB.day]], want.job)}
       <label>الحي أو القرية<select name="area">${areas(want.area, 'الكل')}</select></label>
       <label style="margin:0">بحث<input name="q" type="search" maxlength="40" placeholder="معلم دهان، محاسب…" value="${esc(want.q)}"></label></form>
     <div id="list"></div>`;
   const f = $('#find');
   $('#near').onclick = (e) => nearMe(e.currentTarget);
+  $('#filt').onclick = (e) => { filt = !filt; f.hidden = !filt; e.currentTarget.setAttribute('aria-expanded', filt); };
   f.onsubmit = (e) => e.preventDefault();
-  f.oninput = () => { want = { kind: want.kind, job: f.elements.job.value, area: f.elements.area.value, q: f.elements.q.value }; drawList(); };
+  f.oninput = () => { want = { kind: want.kind, job: f.elements.job.value, area: f.elements.area.value, q: f.elements.q.value }; $('#filt').textContent = filtText(); drawList(); };
   drawList(); drawMine();
   await loadMine(); drawMine();
 }

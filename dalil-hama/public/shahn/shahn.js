@@ -146,6 +146,9 @@ function contact(a) {
 // ─────────────── اللوحة ───────────────
 
 let want = { kind: '', from: '', to: '', day: '', at: '', flex: '', near: 0 };   // البحث
+// التصفية مطوية تحت زرها حتى تظهر الإعلانات مباشرة؛ العدد على الزر يذكّر بتصفية مفعّلة
+let filt = false;
+const filtText = () => { const n = [want.kind, want.from, want.to, want.day, want.at, want.near].filter(Boolean).length; return `⚙️ تصفية وبحث${n ? ` (${n})` : ''}`; };
 let card = '';   // رمز سائق: إعلاناته وحده
 
 // مكان الإعلان يناسب المطلوب: «حماة المدينة» تشمل أحياءها، ومكاتب السفر والشحن تكتب «جميع المحافظات» أو «المطارات والمعابر»
@@ -208,9 +211,9 @@ async function home() {
   const sel = (k, label) => `<label>${label}<select name="${k}">${places(want[k], 'الكل')}</select></label>`;
   box.innerHTML = `${head('اشحنلي/صندوقي فاضي', false)}
     <div class="two" style="margin-bottom:12px"><a class="b main" href="#new=load">📦 عندي بضاعة</a><a class="b main" href="#new=truck">🚚 صندوقي فاضي</a></div>
-    <a class="b full" href="#dir" style="margin-bottom:12px">📒 مكاتب الشحن والنقل (الأقرب إليك)</a>
+    <div class="bar"><a class="b sm" href="#dir">📒 مكاتب الشحن والنقل</a><button class="b sm" type="button" id="filt" aria-controls="find" aria-expanded="${filt}">${filtText()}</button></div>
     <div id="mine"></div>
-    <form class="card" id="find"><h2>🔎 تصفية الإعلانات</h2>${chips('kind', [['', 'الكل'], ['truck', 'سيارات فاضية'], ['load', 'بضاعة']], want.kind)}
+    <form class="card" id="find"${filt ? '' : ' hidden'}>${chips('kind', [['', 'الكل'], ['truck', 'سيارات فاضية'], ['load', 'بضاعة']], want.kind)}
       <div class="two" style="margin-bottom:12px"><button class="b" type="button" id="near-btn" aria-pressed="${!!want.near}">📍 الأقرب إليّ</button>
         <select name="near" style="margin:0" aria-label="الدائرة">${radOptions(want.near || 2000)}</select></div>
       ${want.near ? `<p class="mut" style="margin-bottom:10px">من ${RADII[want.near]} حولك. <button class="b sm" type="button" id="nonear">إلغاء</button></p>` : ''}
@@ -220,6 +223,7 @@ async function home() {
     <div id="list"></div>`;
   const f = $('#find');
   f.onsubmit = (e) => e.preventDefault();
+  $('#filt').onclick = (e) => { filt = !filt; f.hidden = !filt; e.currentTarget.setAttribute('aria-expanded', filt); };
   $('#near-btn', f).onclick = (e) => locate(e.target, () => { want.near = Number(f.elements.near.value); home(); });
   if (want.near) $('#nonear', f).onclick = () => { want.near = 0; home(); };
   f.oninput = (e) => {
@@ -227,6 +231,7 @@ async function home() {
     want = { near: want.near, ...Object.fromEntries(['kind', 'from', 'to', 'day', 'at', 'flex'].map((k) => [k, f.elements[k].value])) };
     if (['from', 'to'].includes(e.target.name)) { f.flex.innerHTML = flexOptions(outer(want.from, want.to), want.flex); want.flex = f.flex.value; }
     $('[data-flex]', f).hidden = !want.at;
+    $('#filt').textContent = filtText();
     drawList();
   };
   drawList(); drawMine(); autoHere();
