@@ -313,14 +313,21 @@ select.pill { appearance: none; -webkit-appearance: none; padding-inline-end: 34
 @keyframes pop { 40% { transform: scale(1.3); } }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .actions .btn { min-width: 0; min-height: 42px; padding: 0 12px; font-size: 14.5px; border-radius: 12px; }
-.actions .call { flex: 1.4; min-width: 92px; }
+.actions .call { flex: 1; min-width: 78px; }
 .card .phones { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 4px; font-weight: 700; font-size: .95rem; color: var(--brand); letter-spacing: .2px; }
 .card .phones i { font-style: normal; opacity: .5; }
-.actions .wa, .actions .map { flex: 1; }
+.actions .map { flex: 1; }
+.actions .wa { flex: 1.8; min-width: 110px; }
+/* أزرار ما تحت البطاقة (عروض، طلبات، تطبيق) في سطر واحد */
+.card-extra { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin-top: 8px; }
+.card-extra .hook-line { display: contents; }
+.card-extra > div:not(.hook-line), .card-extra .hook-line > div { flex: 1 1 130px; min-width: 0; display: flex; flex-direction: column; gap: 8px; margin: 0 !important; }
+.card-extra .hook-line:has(.btn-masbaha) { flex-basis: 100%; }
+.card-extra .btn { width: 100%; flex: 1; min-height: 44px; padding: 6px 10px; font-size: 14px; line-height: 1.35; white-space: normal; text-align: center; }
 .actions .share, .actions .web { width: 42px; padding: 0; flex: none; }
 /* البطاقات الضيقة (هواتف أقل من ~372px): واتساب والموقع أيقونات فقط، والنص يبقى للقارئ الصوتي */
 @container (max-width: 340px) {
-  .card .actions .btn.wa, .card .actions .btn.map { font-size: 0; gap: 0; flex: 0 0 44px; padding: 0; }
+  .card .actions .btn.map { font-size: 0; gap: 0; flex: 0 0 44px; padding: 0; }
 }
 .no-phone { flex: 1; white-space: nowrap; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; min-height: 42px; border-radius: 12px; background: var(--surface-2); border: 1px dashed var(--line-2); color: var(--muted); font-size: 13.5px; }
 .no-phone button { padding: 9px 8px; margin: -9px -8px; color: var(--brand); font-weight: 700; font-size: 13.5px; }

@@ -35,14 +35,8 @@ export function mount(kit) {
     <p class="muted" style="margin:6px 0 0">ينتهي ${day(o.u)}${o.h ? ` الساعة ${esc(o.h)}` : ''}</p>${link && card(o) ? `<a class="btn btn-soft btn-block" style="margin-top:8px" href="/?l=${o.c}">${esc(card(o).n)}</a>` : ''}${card(o) || !o.p ? '' : `<p style="margin:6px 0 0">${esc(o.n)} · <bdi dir="ltr">${esc(formatPhone(o.p))}</bdi></p><div style="display:flex;gap:8px;margin-top:8px"><a class="btn btn-soft" style="flex:1" href="${esc(telHref(o.p))}">اتصال</a><a class="btn btn-soft" style="flex:1" target="_blank" rel="noopener" href="${esc(waHref(o.p))}">واتساب</a></div>`}</div>`;
   const btn = (key, text) => `<button class="btn btn-block" type="button" data-ofr="${key}" style="background:#b4232a;color:#fff">${text}</button>`;
 
-  // البطاقة التي لها عرض: زر العرض وزر البرنامج مناصفة في سطر واحد، ولا يُخفى زر أي برنامج (طلب مجيد 31/12)
-  const next = '.card:has(.ofr-line ~ div > .btn)';
-  const prev = '.card:has(> div > .btn-block[data-act="web"])';   // زر برنامج صاحب البطاقة (settings.apps) يأتي قبل العرض
-  document.head.insertAdjacentHTML('beforeend', `<style>${next},${prev}:has(.ofr-line){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);column-gap:8px}
-    ${prev}:has(.ofr-line){grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
-    ${next}>*,${prev}:has(.ofr-line)>*{grid-column:1/-1}
-    ${next}>.ofr-line,${next}>.ofr-line~div,${prev}>.ofr-line,${prev}:has(.ofr-line)>div:not(.actions):has(>.btn-block[data-act="web"]){grid-column:auto}
-    ${next}>div:not(.actions)>.btn,${prev}:has(.ofr-line)>div:not(.actions)>.btn{height:100%;min-width:0;font-size:13.5px;padding-inline:6px;gap:4px;white-space:normal;line-height:1.35;text-align:center}
+  // زر العرض وأزرار البرامج في سطر واحد: .card-extra في app.css
+  document.head.insertAdjacentHTML('beforeend', `<style>
     .ofr-top{display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;height:38px;flex:none;border:0;border-radius:12px;background:#b4232a;color:#fff;font:700 13px/1 var(--font);padding:0 7px}
     @media (max-width:520px){.topbar .wrap{gap:6px}.topnav .near-top{padding:0 6px;font-size:12.5px;gap:2px}.topnav .icon-btn{width:30px}.topbar .wrap,.topbar .topnav{gap:4px}}
     @media (max-width:520px){.topbar .brand{white-space:nowrap;font-size:clamp(21px,calc(21px + (100vw - 378px) * .22),28px)}.topbar .brand small{font-size:clamp(12.5px,calc(12.5px + (100vw - 378px) * .08),15px)}}</style>`);

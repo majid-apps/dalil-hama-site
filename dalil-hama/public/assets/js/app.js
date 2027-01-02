@@ -611,7 +611,7 @@ function card(it, terms = []) {
       <button class="btn btn-soft share" type="button" data-act="share" aria-label="مشاركة">${I('share', 'sm')}</button>
       ${adminOn() ? `<a class="btn btn-soft" href="/admin/#edit/${it.i}" aria-label="تعديل في الإدارة" title="تعديل في الإدارة">${I('edit', 'sm')}</a>` : ''}
     </div>
-    ${appLabel(it) ? `<div style="margin-top:8px">${appBtn(it)}</div>` : ''}${hookLine(it, cat)}${progLine(it)}
+    ${((x) => x && `<div class="card-extra">${x}</div>`)(`${appLabel(it) ? `<div>${appBtn(it)}</div>` : ''}${hookLine(it, cat)}${progLine(it)}`)}
   </article>`;
 }
 
