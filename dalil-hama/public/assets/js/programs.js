@@ -9,7 +9,7 @@ export const PROGRAMS = {
   souq: { site: '/souq/site.js?v=9', admin: '/souq/admin.js?v=19' },
   ourood: { site: '/ourood/site.js?v=20', admin: '/ourood/admin.js?v=11' },
   match: { admin: '/match/admin.js?v=21', view: ['match', 'المطابقات', 'check'] },
-  stats: { admin: '/stats/admin.js?v=4', view: ['stats', 'عداد الدليل', 'chart'] },
+  stats: { admin: '/stats/admin.js?v=5', view: ['stats', 'عداد الدليل', 'chart'] },
   paste: { admin: '/paste/admin.js?v=2', view: ['paste', 'لصق جماعي', 'plus'] },
   tasbih: { site: '/tasbih/site.js?v=3', css: '/tasbih/site.css?v=5', admin: '/tasbih/admin.js?v=8', view: ['tasbih', 'المسبحة', 'heart'] },
   fajr: { site: '/fajr/site.js?v=3', css: '/fajr/site.css?v=3', admin: '/fajr/admin.js?v=1', view: ['fajr', 'فرسان الفجر', 'moon'] },
