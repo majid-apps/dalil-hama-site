@@ -1631,10 +1631,11 @@ const VERIFY_MARK = `${SENT} طُلب التوثيق`;
 const fullAd = (r) => (!r.address ? (r.area ? `حماة، ${r.area}` : '') : r.area && !r.address.includes(r.area) ? `${r.area}، ${r.address}` : r.address);
 const VERIFY_MSG = (r, ph) => {
   const link = `${location.origin}/?l=${r.id}&w=1#p=${ph}`;
+  const nums = [...new Set([...(r.phones || []), r.whatsapp].filter(Boolean))].map((p) => `📞 ${p}\n`).join('');
   const k = Math.floor(A.listings.filter((x) => x.status === 'approved').length / 1000);
   return `السلام عليكم ورحمة الله وبركاته 🌿\n\n`
     + `حصلت على رقمكم من البرنامج الخدمي *دليل حماة «بين يديك»* 📒 باسم:\n*«${r.name}»*\n`
-    + `📂 ${catName(r.category_id)}\n${fullAd(r) ? `📍 ${fullAd(r)}\n` : ''}${mapOf(r) ? `🗺 ${mapOf(r)}\n` : ''}`
+    + `📂 ${catName(r.category_id)}\n${nums}${fullAd(r) ? `📍 ${fullAd(r)}\n` : ''}${mapOf(r) ? `🗺 ${mapOf(r)}\n` : ''}`
     + `\n👇 *للتثبيت أو التعديل أو الحذف ادخلوا الرابط:*\n${link}\n\n`
     + `*دليل حماة «بين يديك»* دليل خدمي لحماة ونواحيها${k ? ` فيه أكثر من ${fmtNum(k)} ألف نشاط` : ''}: لتسهيل البحث والاتصال بلمسة واحدة.\n`
     + `${location.origin}\n\nنشكر لكم حسن تعاونكم، ونتمنى لكم دوام التوفيق وسعة الرزق 🌹🤍`;
