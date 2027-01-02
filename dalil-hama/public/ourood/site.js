@@ -58,15 +58,28 @@ export function mount(kit) {
     return wa ? `<a class="btn btn-wa btn-block" target="_blank" rel="noopener" href="${esc(waHref(wa, `السلام عليكم، أنا صاحب بطاقة «${it.n}» في دليل حماة (رقمها ${it.i}). أريد نشر عرضي على بطاقتي، أرسلوا الرابط إلى رقمها.`))}">اطلب نشره على بطاقتك</a>` : '';
   };
   const mine = (it) => (it ? `<button class="btn btn-soft btn-block" type="button" data-ofr-own="${Number(it.i)}">➕ أدخل عرضك (لصاحب الرقم)</button>` : '');
-  const sheet = (list, tab = -1, own = false) => {
+  let back = null;
+  window.addEventListener('popstate', () => setTimeout(() => {
+    if (!back || ((history.state && history.state.idx) || 0) !== back.idx) return;
+    const { list, tab, y } = back; back = null; sheet(list, tab, false, { y });
+  }, 0));
+  const sheet = (list, tab = -1, own = false, at = null) => {
     if (own) { kit.showSheet('ofr', '🔥 عروض', (list.map((o) => one(o)).join('') || '<p class="muted">لا عروض الآن.</p>') + mine(list[0] && card(list[0]))); document.querySelector('[data-ofr-own]')?.addEventListener('click', (e) => form(kit.item(Number(e.currentTarget.dataset.ofrOwn)))); return; }
     const used = TABS.map((t, i) => i);   // كل نوع له بوابته ولو كانت فارغة الآن
     // مربعات متساوية: أربعة في السطر، الرمز فوق الاسم
     const chip = (i, text) => { const [ic, ...w] = text.split(' '); return `<button class="btn ${i === tab ? 'btn-primary' : 'btn-soft'}" type="button" data-ofr-tab="${i}" style="display:flex;flex-direction:column;justify-content:center;gap:4px;height:72px;min-width:0;padding:4px 2px;font-size:12px;line-height:1.25;white-space:normal;text-align:center"><span aria-hidden="true" style="font-size:22px;line-height:1">${ic}</span><span>${w.join(' ')}</span></button>`; };
     const sh = kit.showSheet('ofr', '🔥 عروض', `<button class="btn btn-soft btn-block" type="button" data-ofr-new style="margin-bottom:10px">➕ أضف عرضك</button><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px">${chip(-1, '🔥 الكل')}${used.map((i) => chip(i, TABS[i][0])).join('')}</div>`
-      + (list.filter((o) => tab < 0 || tabOf(o) === tab).map((o) => one(o, true)).join('') || '<p class="muted">لا عروض الآن.</p>'));
+      + `<div data-ofr-list>${list.filter((o) => tab < 0 || tabOf(o) === tab).map((o) => one(o, true)).join('') || '<p class="muted">لا عروض الآن.</p>'}</div>`);
+    const body = sh.querySelector('.sheet-body') || sh;
+    // فتح بطاقة من العروض: يُحفظ المكان ليعود إليه «×» أو زر الرجوع (طلب مجيد 2/1)
+    body.addEventListener('click', (e) => { if (e.target.closest('[data-ofr-list] a[href^="/?l="]')) back = { list, tab, y: body.scrollTop, idx: (history.state && history.state.idx) || 0 }; }, true);
     sh.querySelector('[data-ofr-new]').onclick = () => form();
-    sh.querySelectorAll('[data-ofr-tab]').forEach((b) => { b.onclick = () => sheet(list, Number(b.dataset.ofrTab)); });
+    // اختيار تبويب يسحب عروضه إلى أعلى النافذة (طلب مجيد 2/1)
+    sh.querySelectorAll('[data-ofr-tab]').forEach((b) => { b.onclick = () => sheet(list, Number(b.dataset.ofrTab), false, { to: '[data-ofr-list]' }); });
+    if (at) {
+      const now = sh.querySelector('.sheet-body') || sh; const el = at.to && now.querySelector(at.to);
+      now.scrollTop = el ? now.scrollTop + el.getBoundingClientRect().top - now.getBoundingClientRect().top : at.y || 0;
+    }
   };
 
   // أي شخص يضيف عرضاً (migration 0102): يراجعه المشرف قبل ظهوره، ولا يُربط ببطاقة
