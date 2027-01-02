@@ -374,6 +374,13 @@ select tt.ok(public.tasbih_sync('dev_guest01', 'مشتاق للحبيب 01', '[]
 update private.rate_limits set max_hits = 1 where kind = 'tasbih_guest';
 select tt.ok(public.tasbih_claim('dev_guest03', 'محب النبي #', 'gen') ->> 'error' = 'rate', 'حدّ الأرقام الجديدة');
 select tt.ok(public.tasbih_claim('dev_guest01', 'محب النبي #', 'gen') ->> 'ok' = 'true', 'ولا يشمل من له رقم');
+-- 0105: صاحب الرقم يبدّل الصيغة وتتبعه صلواته، ولا يأخذ رقم غيره
+update tasbih.hits set n = 0;
+select tt.ok(public.tasbih_claim('dev_guest02', 'مشتاقة للحبيب 01', 'gen') ->> 'error' = 'name', 'رقم غيره لا يُؤخذ بالصيغة الأخرى');
+select tt.ok(public.tasbih_claim('dev_guest01', 'مشتاقة للحبيب 01', 'gen') @> '{"ok": true, "name": "مشتاقة للحبيب 01"}', 'صاحب الرقم يبدّل الصيغة');
+select tt.ok(public.tasbih_sync('dev_guest01', 'مشتاقة للحبيب 01', '[]', true, 'gen') -> 'board' = '[["مشتاقة للحبيب 01", 33]]', 'وصلواته معه');
+select tt.ok(public.tasbih_claim('dev_guest01', 'محب النبي #', 'gen') ->> 'name' = 'مشتاقة للحبيب 01', 'ويبقى رقمه');
+select tt.ok(public.tasbih_claim('dev_guest01', 'مشتاق للحبيب 01', 'gen') ->> 'name' = 'مشتاق للحبيب 01', 'ويعود إن شاء');
 
 select tt.ok((select count(*) from pg_proc p join pg_namespace s on s.oid = p.pronamespace
                where s.nspname = 'public' and p.proname like '%tasbih%' and has_function_privilege('anon', p.oid, 'execute')) = 2, 'anon ينفّذ دالتين فقط');
