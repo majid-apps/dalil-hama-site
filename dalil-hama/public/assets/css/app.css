@@ -324,8 +324,8 @@ select.pill { appearance: none; -webkit-appearance: none; padding-inline-end: 34
 .card-extra > div:not(.hook-line), .card-extra .hook-line > div { flex: 1 1 130px; min-width: 0; display: flex; flex-direction: column; gap: 8px; margin: 0 !important; }
 .card-extra .hook-line:has(.btn-masbaha) { flex-basis: 100%; }
 .card-extra .btn { width: 100%; flex: 1; min-height: 44px; padding: 6px 10px; font-size: 14px; line-height: 1.35; white-space: normal; text-align: center; }
-.card-extra .hook-line > div.ofr-line { flex: 0 0 96px; }
-.card-extra .hook-line > div.ofr-line ~ div .btn { white-space: nowrap; font-size: min(14px, 3.4vw); gap: 5px; padding-inline: 6px; }
+.card-extra:has(.ofr-line ~ div, .hook-line ~ div) .hook-line > div.ofr-line { flex: 0 0 clamp(78px, 24vw, 96px); }  /* وحده يملأ السطر */
+.card-extra:has(.ofr-line) div:not(.ofr-line, .hook-line) > .btn { font-size: min(14px, 3.35vw); gap: 4px; padding-inline: 4px; }
 .actions .share, .actions .web { width: 42px; padding: 0; flex: none; }
 /* البطاقات الضيقة (هواتف أقل من ~372px): واتساب والموقع أيقونات فقط، والنص يبقى للقارئ الصوتي */
 @container (max-width: 340px) {
