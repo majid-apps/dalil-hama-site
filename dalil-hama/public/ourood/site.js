@@ -51,8 +51,13 @@ export function mount(kit) {
   const TABS = [['🍽 طعام', FOOD], ['🏠 عقار وآجار', [32]], ['🚗 سيارات', [22, 23, 24, 115]], ['🍳 أدوات منزلية', [109]], ['🛋 مفروشات', [17]], ['🔌 كهربائيات', [16]], ['👕 ألبسة', [12]], ['🛒 بقاليات', [10, 20]], ['🕋 عمرة ورحلات', [31]], ['✨ غيرها', null]];
   const tabOf = (o) => { const c = card(o) && card(o).c; const i = TABS.findIndex((t) => t[1] && t[1].includes(c)); return i < 0 ? TABS.length - 1 : i; };
   // زر «عروض» في البطاقة يعرض عروضها وحدها (own)، والتبويبات و«أضف عرضك» في العروض العامة وحدها (طلب مجيد 2/1)
+  // صاحب البطاقة يرسل عرضه إلى الإدارة على واتساب: من رقمه يُعرف أنه صاحبها فيُنشر على بطاقته (طلب مجيد 2/1)
+  const mine = (it) => {
+    const wa = ((kit.settings() || {}).contact || {}).whatsapp;
+    return it && wa ? `<a class="btn btn-soft btn-block" target="_blank" rel="noopener" href="${esc(waHref(wa, `السلام عليكم، أنا صاحب بطاقة «${it.n}» في دليل حماة (رقمها ${it.i}) وأريد إضافة عرض:`))}">➕ أدخل عرضك (لصاحب البطاقة)</a>` : '';
+  };
   const sheet = (list, tab = -1, own = false) => {
-    if (own) { kit.showSheet('ofr', '🔥 عروض', list.map((o) => one(o)).join('') || '<p class="muted">لا عروض الآن.</p>'); return; }
+    if (own) { kit.showSheet('ofr', '🔥 عروض', (list.map((o) => one(o)).join('') || '<p class="muted">لا عروض الآن.</p>') + mine(list[0] && card(list[0]))); return; }
     const used = TABS.map((t, i) => i);   // كل نوع له بوابته ولو كانت فارغة الآن
     // مربعات متساوية: أربعة في السطر، الرمز فوق الاسم
     const chip = (i, text) => { const [ic, ...w] = text.split(' '); return `<button class="btn ${i === tab ? 'btn-primary' : 'btn-soft'}" type="button" data-ofr-tab="${i}" style="display:flex;flex-direction:column;justify-content:center;gap:4px;height:72px;min-width:0;padding:4px 2px;font-size:12px;line-height:1.25;white-space:normal;text-align:center"><span aria-hidden="true" style="font-size:22px;line-height:1">${ic}</span><span>${w.join(' ')}</span></button>`; };
