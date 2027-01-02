@@ -105,7 +105,7 @@ export function mount(kit) {
         ['nums', 'أرقام الهاتف', nums], ['phone', 'منشورة برقم هاتف', num('approved') - num('no_phone'), 0, true], ['loc', 'منشورة بموقع', num('approved') - num('no_location'), 0, true],
         ['cats', 'التصنيفات', A.cats.length], ['areas', 'الأحياء والقرى', A.areas.length]]],
       ['البوابات', [
-        ['offers', '🔥 العروض السارية', new Set(items.filter((o) => !o.u || o.u >= today).map((o) => o.id)).size],
+        ['offers', '🔥 العروض السارية', new Set(items.filter((o) => !o.u || o.u >= today).map((o) => o.id)).size, new Set(items.map((o) => o.id)).size],
         ...board('souq', '🛒 سوق حماة', souq, [['offer', 'معروض'], ['want', 'مطلوب'], ['lost', 'مفقودات']]),
         ...board('amal', '💼 العمل', amal, [['seek', 'يبحث عن عمل'], ['need', 'مطلوب للعمل']]),
         ...board('darb', '🚗 رفيق الدرب', darb, []),
@@ -144,11 +144,13 @@ export function mount(kit) {
     }
     if (raised) api('/rest/v1/settings?on_conflict=key', { method: 'POST', quiet: true, body: { key: 'stats_peak', value: peak, is_public: false }, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' } }).catch(() => {});
     const cell = 'padding:9px 6px;border-top:1px solid var(--line)';
-    // الشامل: البطاقات وإعلانات البوابات منذ أولها. العروض لا تُجمع معها لأنها نسخة من الإعلانات
+    // الشامل (طلب مجيد 2/1): البطاقات وإعلانات البوابات منذ أولها، ومعها كل العروض وأرقام الهاتف
     const parts = [['cards', 'بطاقة'], ['souq', 'إعلان سوق'], ['amal', 'عمل'], ['darb', 'رفيق الدرب'], ['shahn', 'اشحنلي']];
+    const base = parts.reduce((t, [k]) => t + (peak[k] || 0), 0);
+    parts.push(['offers', 'عرض'], ['nums', 'رقم هاتف']);
     const grand = parts.reduce((t, [k]) => t + (peak[k] || 0), 0);
     // للرئيسية: ما زاد به الشامل على المنشور الآن، فيزيد العدد هناك مع كل إضافة
-    const extra = Math.max(0, grand - (rowOf('approved')[2] || 0));
+    const extra = Math.max(0, base - (rowOf('approved')[2] || 0));
     if (rowOf('approved')[2]) api('/rest/v1/settings?on_conflict=key', { method: 'POST', quiet: true, body: { key: 'grand', value: { extra }, is_public: true }, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' } }).catch(() => {});
     const table = ([title, rows, hint, head = 'الآن']) => `<div class="panel" style="margin-top:12px"><h2>${title}</h2>
       <table style="width:100%;border-collapse:collapse"><thead><tr class="muted"><th style="text-align:start;padding:4px 6px">الباب</th><th style="padding:4px 6px">${head}</th><th style="padding:4px 6px">منذ البداية</th></tr></thead><tbody>
