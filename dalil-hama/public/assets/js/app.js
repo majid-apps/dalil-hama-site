@@ -644,14 +644,15 @@ function renderChrome() {
   const total = state.items.length;
   const nCats = state.cats.filter((c) => state.allCounts.get(c.i)).length;
   $('#hero-stats').innerHTML = `<span><b>${fmtNum(total)}</b> رقماً وعنواناً</span><span><b>${fmtNum(nCats)}</b> تصنيفاً</span><span>${state.hasRural ? 'حماة ونواحيها' : 'حماة حصراً'}</span>`;
-  // العدد الشامل منذ البداية (طلب مجيد 2/1): البطاقات وأرقام هواتفها وعناوينها والعروض كما هي الآن فيزيد مع كل إضافة،
+  // العدد الشامل منذ البداية (طلب مجيد 2/1): البطاقات وأرقام هواتفها وعناوينها ومواقعها والعروض كما هي الآن فيزيد مع كل إضافة،
   // ومعها ما دخل سواها (settings.grand يحفظه «عداد الدليل»: المحذوف والمخفي وإعلانات البوابات ومشتركو المسبحة والحملة)
   const grand = state.settings.grand;
   if (grand && total) {
     const phones = new Set(state.items.flatMap((it) => it.p || [])).size;
     const addresses = state.items.filter((it) => it.d).length;
+    const places = state.items.filter((it) => it.x && it.y).length;
     const offers = new Set(((state.settings.offers || {}).items || []).map((o) => o.id)).size;
-    $('#hero-lead').textContent = `${fmtNum(total + phones + addresses + offers + (grand.extra || 0) + (grand.people || 0))} اسماً ورقماً وعنواناً مع برامج خدمية وحسابات`;
+    $('#hero-lead').textContent = `${fmtNum(total + phones + addresses + places + offers + (grand.extra || 0) + (grand.people || 0))} اسماً ورقماً وعنواناً وموقعاً مع برامج خدمية وحسابات`;
   }
   $('#nav-rural').hidden = !state.hasRural;
   $('#foot-rural').hidden = !state.hasRural;

@@ -78,15 +78,15 @@ export function mount(kit) {
   /** أرقام الهاتف المختلفة في البطاقات المنشورة (الرقم المكرر يُعدّ مرة) */
   async function phones() {
     try {
-      const rows = await all('listings?status=eq.approved&select=phones,address&order=id');
-      return { nums: new Set(rows.flatMap((r) => r.phones || [])).size, addr: rows.filter((r) => r.address).length };
+      const rows = await all('listings?status=eq.approved&select=phones,address,lat&order=id');
+      return { nums: new Set(rows.flatMap((r) => r.phones || [])).size, addr: rows.filter((r) => r.address).length, places: rows.filter((r) => r.lat).length };
     } catch { return {}; }
   }
 
   async function count() {
     const ads = (p) => rpc(`${p}_admin`, { p_act: 'ads' }).then((r) => r.ads || []).catch(() => null);
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Damascus' }).format(new Date());
-    const [s, souq, amal, darb, shahn, off, ts, fj, tr, { nums, addr }] = await Promise.all([
+    const [s, souq, amal, darb, shahn, off, ts, fj, tr, { nums, addr, places }] = await Promise.all([
       rpc('admin_stats'), ads('souq'), ads('amal'), ads('darb'), ads('shahn'),
       api('/rest/v1/settings?key=eq.offers&select=value', { quiet: true }), tasbih(), campaign(), traffic(new Date().toISOString().slice(0, 10)), // daily_stats يومه بتوقيت UTC
       phones(),
@@ -105,7 +105,7 @@ export function mount(kit) {
       ['الدليل', [
         ['cards', 'كل البطاقات', total, total], ['approved', 'المنشورة', num('approved'), 0, true], ['pending', 'المرشحة', num('pending'), 0, true],
         ['hidden', 'المخفية', num('hidden'), 0, true], ['rejected', 'المرفوضة', num('rejected'), 0, true],
-        ['nums', 'أرقام الهاتف', nums], ['addr', 'العناوين', addr], ['phone', 'منشورة برقم هاتف', num('approved') - num('no_phone'), 0, true], ['loc', 'منشورة بموقع', num('approved') - num('no_location'), 0, true],
+        ['nums', 'أرقام الهاتف', nums], ['addr', 'العناوين', addr], ['places', 'المواقع على الخريطة', places], ['phone', 'منشورة برقم هاتف', num('approved') - num('no_phone'), 0, true], ['loc', 'منشورة بموقع', num('approved') - num('no_location'), 0, true],
         ['cats', 'التصنيفات', A.cats.length], ['areas', 'الأحياء والقرى', A.areas.length]]],
       ['البوابات', [
         ['offers', '🔥 العروض السارية', new Set(items.filter((o) => !o.u || o.u >= today).map((o) => o.id)).size, new Set(items.map((o) => o.id)).size],
@@ -152,7 +152,7 @@ export function mount(kit) {
     const parts = [['cards', 'بطاقة'], ['souq', 'إعلان سوق'], ['amal', 'عمل'], ['darb', 'رفيق الدرب'], ['shahn', 'اشحنلي']];
     const base = parts.reduce((t, [k]) => t + (peak[k] || 0), 0);
     const people = ['ts_names', 'fj_boys', 'fj_girls'].reduce((t, k) => t + (peak[k] || 0), 0);
-    parts.push(['offers', 'عرض'], ['nums', 'رقم هاتف'], ['addr', 'عنوان']);
+    parts.push(['offers', 'عرض'], ['nums', 'رقم هاتف'], ['addr', 'عنوان'], ['places', 'موقع']);
     const grand = parts.reduce((t, [k]) => t + (peak[k] || 0), people);
     // للرئيسية: ما زاد به الشامل على المنشور الآن، فيزيد العدد هناك مع كل إضافة
     const extra = Math.max(0, base - (rowOf('approved')[2] || 0));
