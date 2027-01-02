@@ -75,12 +75,18 @@ export function mount(kit) {
     } catch { return [['🔎 الزيارات والبحث', [], 'تعذّر العدّ، حدّث ثانية.', 'اليوم']]; }
   }
 
+  /** أرقام الهاتف المختلفة في البطاقات المنشورة (الرقم المكرر يُعدّ مرة) */
+  async function phones() {
+    try { return new Set((await all('listings?status=eq.approved&select=phones&order=id')).flatMap((r) => r.phones || [])).size; } catch { return null; }
+  }
+
   async function count() {
     const ads = (p) => rpc(`${p}_admin`, { p_act: 'ads' }).then((r) => r.ads || []).catch(() => null);
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Damascus' }).format(new Date());
-    const [s, souq, amal, darb, shahn, off, ts, fj, tr] = await Promise.all([
+    const [s, souq, amal, darb, shahn, off, ts, fj, tr, nums] = await Promise.all([
       rpc('admin_stats'), ads('souq'), ads('amal'), ads('darb'), ads('shahn'),
       api('/rest/v1/settings?key=eq.offers&select=value', { quiet: true }), tasbih(), campaign(), traffic(new Date().toISOString().slice(0, 10)), // daily_stats يومه بتوقيت UTC
+      phones(),
     ]);
     const items = (off[0] && off[0].value && off[0].value.items) || [];
     const num = (k) => Number(s && s[k]) || 0;
@@ -96,7 +102,7 @@ export function mount(kit) {
       ['الدليل', [
         ['cards', 'كل البطاقات', total, total], ['approved', 'المنشورة', num('approved'), 0, true], ['pending', 'المرشحة', num('pending'), 0, true],
         ['hidden', 'المخفية', num('hidden'), 0, true], ['rejected', 'المرفوضة', num('rejected'), 0, true],
-        ['phone', 'منشورة برقم هاتف', num('approved') - num('no_phone'), 0, true], ['loc', 'منشورة بموقع', num('approved') - num('no_location'), 0, true],
+        ['nums', 'أرقام الهاتف', nums], ['phone', 'منشورة برقم هاتف', num('approved') - num('no_phone'), 0, true], ['loc', 'منشورة بموقع', num('approved') - num('no_location'), 0, true],
         ['cats', 'التصنيفات', A.cats.length], ['areas', 'الأحياء والقرى', A.areas.length]]],
       ['البوابات', [
         ['offers', '🔥 العروض السارية', new Set(items.filter((o) => !o.u || o.u >= today).map((o) => o.id)).size],
@@ -151,7 +157,7 @@ export function mount(kit) {
     // [الاسم، المفتاح، الوحدة، مفتاح عدد الجوامع، العمود (3 = منذ البداية)]
     const main = [['📿 المسبحة', 'ts_names', 'مشترك', 'ts_mosques'], ['✨ التسبيحات', 'ts_total', 'تسبيحة'],
       ['💪 فرسان الفجر', 'fj_boys', 'فارس', 'fj_boys_mosques'], ['🌙 حور السحر', 'fj_girls', 'مشتركة', 'fj_girls_mosques'],
-      ['📇 البطاقات', 'approved', 'بطاقة'], ['🔥 العروض', 'offers', 'عرض سارٍ'], ['👀 الزيارات', 't_visit', 'زيارة', '', 3], ['🔎 البحث', 't_search', 'عملية بحث', '', 3]];
+      ['📇 البطاقات', 'approved', 'بطاقة'], ['📞 أرقام الهاتف', 'nums', 'رقم هاتف'], ['🔥 العروض', 'offers', 'عرض سارٍ'], ['👀 الزيارات', 't_visit', 'زيارة', '', 3], ['🔎 البحث', 't_search', 'عملية بحث', '', 3]];
     const post = ['🌟 دليل حماة بالأرقام 🌟', ...main.map(([label, key, unit, ms, col]) => `${label}: ${val(key, col)} ${unit}${ms ? ` · 🕌 الجوامع: ${val(ms)}` : ''}`), 'https://dalil-hama.majid.cfd'].join('\n');
     const mainCard = `<div class="panel" style="margin-top:12px"><h2>📊 العداد الشامل</h2>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${main.map(([label, key, unit, ms, col]) => `<div style="border:1px solid var(--line);border-radius:14px;padding:12px 8px;text-align:center">
