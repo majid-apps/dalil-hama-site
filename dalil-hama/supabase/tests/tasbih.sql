@@ -366,7 +366,8 @@ select tt.ok(public.tasbih_claim('dev_guest01', 'محب النبي #', 'gen') @>
 select tt.ok(public.tasbih_claim('dev_guest01', 'محب النبي #', 'gen') ->> 'name' = 'مشتاق للحبيب 01', 'الجوال نفسه يستعيد رقمه');
 select tt.ok(public.tasbih_claim('dev_guest02', 'محب النبي #', 'zub') ->> 'name' = 'مشتاق للحبيب 03', 'جوال آخر رقم جديد يتخطى الموجود في أي مسجد');
 select tt.ok(public.tasbih_claim('dev_guest02', 'مشتاق للحبيب 01', 'gen') ->> 'error' = 'taken', 'رقم غيره محجوز');
-select tt.ok(public.tasbih_claim('dev_guest02', 'مشتاق للحبيب 77', 'gen') ->> 'error' = 'name', 'لا يُكتب رقم باليد');
+select tt.ok(public.tasbih_claim('dev_guest02', 'مشتاق للحبيب ٧٧', 'gen') ->> 'name' = 'مشتاق للحبيب 77', 'يُقبل اسم برقم');
+select tt.ok(public.tasbih_claim('dev_guest02', '12345', 'gen') ->> 'error' = 'name', 'ولا يُقبل رقم وحده');
 select tt.ok(public.tasbih_claim('x', 'محب النبي #', 'gen') ->> 'error' = 'device', 'ضيف بلا جوال صالح يُرفض');
 select tt.ok(public.tasbih_sync('dev_guest01', 'محب النبي #', '[{"id":"g-0","n":3}]', false, 'gen') ->> 'claim' = 'true', 'قبل الترقيم تبقى عملياته عند الجوال');
 select tt.ok((public.tasbih_sync('dev_guest01', 'مشتاق للحبيب 01', '[{"id":"g-1","n":33}]', true, 'gen') #>> '{me,week}')::bigint = 33, 'صلوات الضيف تُسجَّل باسمه');

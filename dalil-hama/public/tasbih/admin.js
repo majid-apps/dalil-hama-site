@@ -27,8 +27,8 @@ function tsSuspect(name) {
   const n = String(name || '').trim();
   if (/^(مشتاقة? للحبيب|محب النبي) \d+$/.test(n)) return '';   // من تجاوز كتابة اسمه (0038، 0104، 0105)
   if (/[A-Za-z]/.test(n)) return 'حروف لاتينية';
-  if (/[0-9٠-٩]/.test(n)) return 'أرقام';
-  if (/[^\u0621-\u064A\u064B-\u0652\u0640 ]/.test(n)) return 'رموز أو حروف غير عربية';
+  if (/[0-9٠-٩]/.test(n.replace(/ ?\d{1,4}$/, ''))) return 'أرقام';   // رقم في آخر الاسم مقبول (0106)
+  if (/[^\u0621-\u064A\u064B-\u0652\u0640 ]/.test(n.replace(/ ?\d{1,4}$/, ''))) return 'رموز أو حروف غير عربية';
   if (/(.)\1\1/.test(n)) return 'حرف مكرر';
   if (n.replace(/[\u064B-\u0652\u0640 ]/g, '').length < 3) return 'اسم قصير جداً';
   if (/(^| )[\u0621-\u064A]( |$)/.test(n)) return 'كلمة من حرف واحد';

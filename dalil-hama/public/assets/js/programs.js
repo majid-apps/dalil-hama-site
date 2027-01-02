@@ -11,7 +11,7 @@ export const PROGRAMS = {
   match: { admin: '/match/admin.js?v=21', view: ['match', 'المطابقات', 'check'] },
   stats: { admin: '/stats/admin.js?v=4', view: ['stats', 'عداد الدليل', 'chart'] },
   paste: { admin: '/paste/admin.js?v=2', view: ['paste', 'لصق جماعي', 'plus'] },
-  tasbih: { site: '/tasbih/site.js?v=3', css: '/tasbih/site.css?v=5', admin: '/tasbih/admin.js?v=7', view: ['tasbih', 'المسبحة', 'heart'] },
+  tasbih: { site: '/tasbih/site.js?v=3', css: '/tasbih/site.css?v=5', admin: '/tasbih/admin.js?v=8', view: ['tasbih', 'المسبحة', 'heart'] },
   fajr: { site: '/fajr/site.js?v=3', css: '/fajr/site.css?v=3', admin: '/fajr/admin.js?v=1', view: ['fajr', 'فرسان الفجر', 'moon'] },
   asaar: { site: '/asaar/site.js?v=4', admin: '/asaar/admin.js?v=6', view: ['goods', 'طلبات نشر البضاعة', 'tag'], owner: { href: '/asaar/#c=', label: 'اعرض ما أبيعه على بطاقتي', skip: /مستشف|عياد|مراكز طبية|صيدلي|مخابر|مطاعم مع|تجميل|صيانة|سيارات|وقود|ورشات|سباك|خدمات|صالات|فنادق|سفر|عقار|محام|مهندس|محاسب|بنوك|مدارس|مدرس|مساجد|دوائر|جمعيات|رياضية|معالم|راقي|مخاتير|برمجة|إنترنت|صهاريج|خردة|غاز|تصوير/ } },
 };
