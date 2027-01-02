@@ -51,30 +51,32 @@ export function mount(kit) {
   const TABS = [['🍽 طعام', FOOD], ['🏠 عقار وآجار', [32]], ['🚗 سيارات', [22, 23, 24, 115]], ['🍳 أدوات منزلية', [109]], ['🛋 مفروشات', [17]], ['🔌 كهربائيات', [16]], ['👕 ألبسة', [12]], ['🛒 بقاليات', [10, 20]], ['🕋 عمرة ورحلات', [31]], ['✨ غيرها', null]];
   const tabOf = (o) => { const c = card(o) && card(o).c; const i = TABS.findIndex((t) => t[1] && t[1].includes(c)); return i < 0 ? TABS.length - 1 : i; };
   // زر «عروض» في البطاقة يعرض عروضها وحدها (own)، والتبويبات و«أضف عرضك» في العروض العامة وحدها (طلب مجيد 2/1)
-  // النشر لصاحب الرقم وحده (طلب مجيد 2/1): يطلب رابط بطاقته، والإدارة ترسله إلى رقم البطاقة فقط، وما ينشره منه يظهر على بطاقته وفي العروض العامة (migration 0101)
-  const mine = (it) => {
+  // من البطاقة (طلب مجيد 2/1): العرض ينتظر المراجعة ثم يظهر في العروض العامة، ولا يصل البطاقة إلا بإثبات الرقم:
+  // رابط صاحب الرقم (يُرسل إلى رقم البطاقة وحده) أو نقل الإدارة له بعد التأكد
+  const askLink = (it) => {
     const wa = ((kit.settings() || {}).contact || {}).whatsapp;
-    return it && wa ? `<a class="btn btn-soft btn-block" target="_blank" rel="noopener" href="${esc(waHref(wa, `السلام عليكم، أنا صاحب بطاقة «${it.n}» في دليل حماة (رقمها ${it.i}). أرسلوا رابط بطاقتي إلى رقمها لأنشر عرضي.`))}">➕ أدخل عرضك (لصاحب الرقم)</a><p class="muted" style="margin:8px 0 0;text-align:center">يصلك رابط خاص على رقم البطاقة، تنشر منه فيظهر هنا وفي «🔥 عروض».</p>` : '';
+    return wa ? `<a class="btn btn-wa btn-block" target="_blank" rel="noopener" href="${esc(waHref(wa, `السلام عليكم، أنا صاحب بطاقة «${it.n}» في دليل حماة (رقمها ${it.i}). أريد نشر عرضي على بطاقتي، أرسلوا الرابط إلى رقمها.`))}">اطلب نشره على بطاقتك</a>` : '';
   };
+  const mine = (it) => (it ? `<button class="btn btn-soft btn-block" type="button" data-ofr-own="${Number(it.i)}">➕ أدخل عرضك (لصاحب الرقم)</button>` : '');
   const sheet = (list, tab = -1, own = false) => {
-    if (own) { kit.showSheet('ofr', '🔥 عروض', (list.map((o) => one(o)).join('') || '<p class="muted">لا عروض الآن.</p>') + mine(list[0] && card(list[0]))); return; }
+    if (own) { kit.showSheet('ofr', '🔥 عروض', (list.map((o) => one(o)).join('') || '<p class="muted">لا عروض الآن.</p>') + mine(list[0] && card(list[0]))); document.querySelector('[data-ofr-own]')?.addEventListener('click', (e) => form(kit.item(Number(e.currentTarget.dataset.ofrOwn)))); return; }
     const used = TABS.map((t, i) => i);   // كل نوع له بوابته ولو كانت فارغة الآن
     // مربعات متساوية: أربعة في السطر، الرمز فوق الاسم
     const chip = (i, text) => { const [ic, ...w] = text.split(' '); return `<button class="btn ${i === tab ? 'btn-primary' : 'btn-soft'}" type="button" data-ofr-tab="${i}" style="display:flex;flex-direction:column;justify-content:center;gap:4px;height:72px;min-width:0;padding:4px 2px;font-size:12px;line-height:1.25;white-space:normal;text-align:center"><span aria-hidden="true" style="font-size:22px;line-height:1">${ic}</span><span>${w.join(' ')}</span></button>`; };
     const sh = kit.showSheet('ofr', '🔥 عروض', `<button class="btn btn-soft btn-block" type="button" data-ofr-new style="margin-bottom:10px">➕ أضف عرضك</button><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px">${chip(-1, '🔥 الكل')}${used.map((i) => chip(i, TABS[i][0])).join('')}</div>`
       + (list.filter((o) => tab < 0 || tabOf(o) === tab).map((o) => one(o, true)).join('') || '<p class="muted">لا عروض الآن.</p>'));
-    sh.querySelector('[data-ofr-new]').onclick = form;
+    sh.querySelector('[data-ofr-new]').onclick = () => form();
     sh.querySelectorAll('[data-ofr-tab]').forEach((b) => { b.onclick = () => sheet(list, Number(b.dataset.ofrTab)); });
   };
 
   // أي شخص يضيف عرضاً (migration 0102): يراجعه المشرف قبل ظهوره، ولا يُربط ببطاقة
   const ERR = { rate: 'محاولات كثيرة. حاول غداً.', max: 'لك عرضان ينتظران المراجعة.', banned: 'هذا الرقم موقوف عن النشر.', bad: 'تحقق من الاسم والعنوان ورقم الجوال (09…).' };
-  const form = () => {
+  const form = (own) => {
     const field = (label, html) => `<label style="display:grid;gap:4px;font-weight:700">${label}${html}</label>`;
-    const sh = kit.showSheet('ofr', '➕ أضف عرضك', `<form style="display:grid;gap:10px">${field('اسمك', '<input class="input" name="name" maxlength="40" required>')}${field('رقم الجوال', '<input class="input" name="phone" inputmode="tel" dir="ltr" maxlength="14" placeholder="09xxxxxxxx" required>')}
+    const sh = kit.showSheet('ofr', '➕ أضف عرضك', `<form style="display:grid;gap:10px">${field('اسمك', `<input class="input" name="name" maxlength="40" value="${own ? esc(own.n.slice(0, 40)) : ''}" required>`)}${field('رقم الجوال', '<input class="input" name="phone" inputmode="tel" dir="ltr" maxlength="14" placeholder="09xxxxxxxx" required>')}
       ${field('العرض أو المطلوب', '<input class="input" name="title" maxlength="80" required>')}${field('التفاصيل (اختياري)', '<textarea class="input" name="note" maxlength="300" rows="3"></textarea>')}
       ${field('المدة', '<select class="input" name="days"><option value="1">يوم</option><option value="3">3 أيام</option><option value="7" selected>أسبوع</option></select>')}${field('صورة (اختياري)', '<input class="input" type="file" name="photo" accept="image/*">')}
-      <p class="muted" style="margin:0">يظهر بعد مراجعته. صاحب المحل ينشر على بطاقته من رابطه الخاص.</p><p data-st role="status" style="margin:0"></p><button class="btn btn-primary btn-block">أرسل العرض</button></form>`);
+      <p class="muted" style="margin:0">${own ? 'يظهر في العروض العامة بعد مراجعته، وعلى بطاقتك بعد التأكد أنك صاحب رقمها.' : 'يظهر بعد مراجعته. صاحب المحل ينشر على بطاقته من رابطه الخاص.'}</p><p data-st role="status" style="margin:0"></p><button class="btn btn-primary btn-block">أرسل العرض</button></form>`);
     const f = sh.querySelector('form');
     f.onsubmit = async (e) => {
       e.preventDefault();
@@ -88,7 +90,7 @@ export function mount(kit) {
         if (!p.pic) { btn.disabled = false; st.textContent = 'تعذّرت قراءة الصورة، اختر غيرها.'; return; }
       }
       const r = await rpc('offer_add', { p }).catch(() => null);
-      if (r && r.ok) f.innerHTML = '<p><b>وصل عرضك ✓</b><br>يظهر بعد مراجعته.</p>';
+      if (r && r.ok) f.innerHTML = '<p><b>وصل عرضك ✓</b><br>يظهر بعد مراجعته.</p>' + (own ? askLink(own) : '');
       else { btn.disabled = false; st.textContent = ERR[r && r.error] || 'تعذّر الإرسال. حاول لاحقاً.'; }
     };
   };

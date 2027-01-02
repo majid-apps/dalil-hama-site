@@ -9,6 +9,8 @@ export function mount(kit) {
   const read = async () => { const [s] = await api('/rest/v1/settings?key=eq.offers&select=value'); return ((s && s.value) || {}).items || []; };
   const write = (items) => api('/rest/v1/settings?on_conflict=key', { method: 'POST', body: { key: 'offers', value: { items }, is_public: true }, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' } });
   const nameOf = (c) => (A.byId.get(c) || {}).name || `#${c}`;
+  // العرض العام المنشور ينتقل إلى بطاقة رقمه بعد أن تتأكد أن صاحب الرقم أرسله (طلب مجيد 2/1)
+  const cardOf = (o) => !o.c && o.p && [...A.byId.values()].find((r) => r.status === 'approved' && (r.phones || []).includes(o.p));
   const pending = () => rpc('offer_admin', { p_act: 'list' }).then((r) => r.items || [], () => []);   // قبل تحديث القاعدة: لا شيء
   const rpc = (f, body) => api(`/rest/v1/rpc/${f}`, { method: 'POST', body });
   // إعلان السوق الذي أُنشئ لحمل صورة العرض (o.x) يُحذف مع عرضه
@@ -26,11 +28,18 @@ export function mount(kit) {
   async function panel(el) {
     const n = document.createElement('div'); n.className = 'panel'; n.innerHTML = '<h2>🔥 عروض</h2><p class="muted">جارٍ التحميل…</p>'; el.append(n);
     const draw = (items) => {
-      n.innerHTML = `<h2>🔥 عروض</h2>${items.map((o) => `<div style="border-top:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere"><b>${esc(o.t)}</b><br><span class="muted">${esc(o.c ? nameOf(o.c) : `${o.n} ${o.p} (عام)`)} · حتى ${esc(o.u)}${o.h ? ` الساعة ${esc(o.h)}` : ''}${over(o) ? ' (منتهٍ)' : ''}</span><br><button class="btn btn-soft" type="button" data-del="${esc(o.id)}">حذف</button></div>`).join('')}
+      n.innerHTML = `<h2>🔥 عروض</h2>${items.map((o) => `<div style="border-top:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere"><b>${esc(o.t)}</b><br><span class="muted">${esc(o.c ? nameOf(o.c) : `${o.n} ${o.p} (عام)`)} · حتى ${esc(o.u)}${o.h ? ` الساعة ${esc(o.h)}` : ''}${over(o) ? ' (منتهٍ)' : ''}</span><br><button class="btn btn-soft" type="button" data-del="${esc(o.id)}">حذف</button>${cardOf(o) ? ` <button class="btn btn-soft" type="button" data-card="${esc(o.id)}">إلى بطاقة «${esc(cardOf(o).name)}»</button>` : ''}</div>`).join('')}
         <form style="display:grid;gap:8px;margin-top:12px"><input class="input" name="c" inputmode="numeric" required placeholder="رقم البطاقة"><input class="input" name="t" maxlength="80" required placeholder="العرض"><textarea class="input" name="d" maxlength="300" placeholder="تفاصيل (اختياري)"></textarea><label>ينتهي<input class="input" type="date" name="u" min="${today()}" required></label><label>الساعة (اختياري)<input class="input" type="time" name="h"></label><label>صورة (اختياري)<input class="input" type="file" name="pic" accept="image/*"></label><p class="muted">الصورة تُنشر أيضاً إعلاناً في سوق حماة برقم البطاقة. عرض الطعام المنتهي يُحذف مع صورته.</p><button class="btn btn-primary">إضافة العرض</button></form>`;
       n.querySelectorAll('[data-del]').forEach((b) => { b.onclick = async () => {
         if (!(await confirmBox('حذف هذا العرض؟', { ok: 'احذف', danger: true }))) return;
         try { const all = await read(); await dropAd(all.find((o) => o.id === b.dataset.del)); const next = all.filter((o) => o.id !== b.dataset.del); await write(next); A.settings.offers = { items: next }; draw(next); } catch (er) { toast(errMsg(er), true); }
+      }; });
+      n.querySelectorAll('[data-card]').forEach((b) => { b.onclick = async () => {
+        if (!(await confirmBox('تأكدت أن صاحب الرقم هو من أرسل العرض؟', { ok: 'انشره على بطاقته' }))) return;
+        try {
+          const next = (await read()).map((o) => (o.id === b.dataset.card && cardOf(o) ? { ...o, c: cardOf(o).id } : o));
+          await write(next); A.settings.offers = { items: next }; draw(next); toast('صار على البطاقة');
+        } catch (er) { toast(errMsg(er), true); }
       }; });
       n.querySelector('form').onsubmit = async (e) => {
         e.preventDefault(); const f = e.currentTarget.elements; const c = Number(f.c.value);
