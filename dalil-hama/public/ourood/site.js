@@ -51,10 +51,10 @@ export function mount(kit) {
   const TABS = [['🍽 طعام', FOOD], ['🏠 عقار وآجار', [32]], ['🚗 سيارات', [22, 23, 24, 115]], ['🍳 أدوات منزلية', [109]], ['🛋 مفروشات', [17]], ['🔌 كهربائيات', [16]], ['👕 ألبسة', [12]], ['🛒 بقاليات', [10, 20]], ['🕋 عمرة ورحلات', [31]], ['✨ غيرها', null]];
   const tabOf = (o) => { const c = card(o) && card(o).c; const i = TABS.findIndex((t) => t[1] && t[1].includes(c)); return i < 0 ? TABS.length - 1 : i; };
   // زر «عروض» في البطاقة يعرض عروضها وحدها (own)، والتبويبات و«أضف عرضك» في العروض العامة وحدها (طلب مجيد 2/1)
-  // صاحب البطاقة يرسل عرضه إلى الإدارة على واتساب: من رقمه يُعرف أنه صاحبها فيُنشر على بطاقته (طلب مجيد 2/1)
+  // النشر لصاحب الرقم وحده (طلب مجيد 2/1): يطلب رابط بطاقته، والإدارة ترسله إلى رقم البطاقة فقط، وما ينشره منه يظهر على بطاقته وفي العروض العامة (migration 0101)
   const mine = (it) => {
     const wa = ((kit.settings() || {}).contact || {}).whatsapp;
-    return it && wa ? `<a class="btn btn-soft btn-block" target="_blank" rel="noopener" href="${esc(waHref(wa, `السلام عليكم، أنا صاحب بطاقة «${it.n}» في دليل حماة (رقمها ${it.i}) وأريد إضافة عرض:`))}">➕ أدخل عرضك (لصاحب البطاقة)</a>` : '';
+    return it && wa ? `<a class="btn btn-soft btn-block" target="_blank" rel="noopener" href="${esc(waHref(wa, `السلام عليكم، أنا صاحب بطاقة «${it.n}» في دليل حماة (رقمها ${it.i}). أرسلوا رابط بطاقتي إلى رقمها لأنشر عرضي.`))}">➕ أدخل عرضك (لصاحب الرقم)</a><p class="muted" style="margin:8px 0 0;text-align:center">يصلك رابط خاص على رقم البطاقة، تنشر منه فيظهر هنا وفي «🔥 عروض».</p>` : '';
   };
   const sheet = (list, tab = -1, own = false) => {
     if (own) { kit.showSheet('ofr', '🔥 عروض', (list.map((o) => one(o)).join('') || '<p class="muted">لا عروض الآن.</p>') + mine(list[0] && card(list[0]))); return; }
