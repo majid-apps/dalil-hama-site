@@ -360,17 +360,17 @@ select tt.ok(not exists (select 1 from tasbih.mosques where id = 'd900099') and 
 -- ───── الضيف والتجاوز (0038) ─────
 delete from tasbih.hits;
 update private.rate_limits set max_hits = 120 where kind = 'tasbih_claim';
-alter sequence tasbih.guest_no restart;
-insert into tasbih.names (mosque, name) values ('awf', 'محب النبي 2');
-select tt.ok(public.tasbih_claim('dev_guest01', 'محب النبي #', 'gen') @> '{"ok": true, "name": "محب النبي 1", "mosque": "gen"}', 'أول من تجاوز اسمه: محب النبي 1');
-select tt.ok(public.tasbih_claim('dev_guest01', 'محب النبي #', 'gen') ->> 'name' = 'محب النبي 1', 'الجوال نفسه يستعيد رقمه');
-select tt.ok(public.tasbih_claim('dev_guest02', 'محب النبي #', 'zub') ->> 'name' = 'محب النبي 3', 'جوال آخر رقم جديد يتخطى الموجود في أي مسجد');
-select tt.ok(public.tasbih_claim('dev_guest02', 'محب النبي 1', 'gen') ->> 'error' = 'taken', 'رقم غيره محجوز');
-select tt.ok(public.tasbih_claim('dev_guest02', 'محب النبي 77', 'gen') ->> 'error' = 'name', 'لا يُكتب رقم باليد');
+alter sequence tasbih.lover_no restart;
+insert into tasbih.names (mosque, name) values ('awf', 'مشتاق للحبيب 02');
+select tt.ok(public.tasbih_claim('dev_guest01', 'محب النبي #', 'gen') @> '{"ok": true, "name": "مشتاق للحبيب 01", "mosque": "gen"}', 'أول من تجاوز اسمه: محب النبي 1');
+select tt.ok(public.tasbih_claim('dev_guest01', 'محب النبي #', 'gen') ->> 'name' = 'مشتاق للحبيب 01', 'الجوال نفسه يستعيد رقمه');
+select tt.ok(public.tasbih_claim('dev_guest02', 'محب النبي #', 'zub') ->> 'name' = 'مشتاق للحبيب 03', 'جوال آخر رقم جديد يتخطى الموجود في أي مسجد');
+select tt.ok(public.tasbih_claim('dev_guest02', 'مشتاق للحبيب 01', 'gen') ->> 'error' = 'taken', 'رقم غيره محجوز');
+select tt.ok(public.tasbih_claim('dev_guest02', 'مشتاق للحبيب 77', 'gen') ->> 'error' = 'name', 'لا يُكتب رقم باليد');
 select tt.ok(public.tasbih_claim('x', 'محب النبي #', 'gen') ->> 'error' = 'device', 'ضيف بلا جوال صالح يُرفض');
 select tt.ok(public.tasbih_sync('dev_guest01', 'محب النبي #', '[{"id":"g-0","n":3}]', false, 'gen') ->> 'claim' = 'true', 'قبل الترقيم تبقى عملياته عند الجوال');
-select tt.ok((public.tasbih_sync('dev_guest01', 'محب النبي 1', '[{"id":"g-1","n":33}]', true, 'gen') #>> '{me,week}')::bigint = 33, 'صلوات الضيف تُسجَّل باسمه');
-select tt.ok(public.tasbih_sync('dev_guest01', 'محب النبي 1', '[]', true, 'gen') -> 'board' = '[["محب النبي 1", 33]]', 'وقائمة «محبّو النبي» مستقلة');
+select tt.ok((public.tasbih_sync('dev_guest01', 'مشتاق للحبيب 01', '[{"id":"g-1","n":33}]', true, 'gen') #>> '{me,week}')::bigint = 33, 'صلوات الضيف تُسجَّل باسمه');
+select tt.ok(public.tasbih_sync('dev_guest01', 'مشتاق للحبيب 01', '[]', true, 'gen') -> 'board' = '[["مشتاق للحبيب 01", 33]]', 'وقائمة «محبّو النبي» مستقلة');
 update private.rate_limits set max_hits = 1 where kind = 'tasbih_guest';
 select tt.ok(public.tasbih_claim('dev_guest03', 'محب النبي #', 'gen') ->> 'error' = 'rate', 'حدّ الأرقام الجديدة');
 select tt.ok(public.tasbih_claim('dev_guest01', 'محب النبي #', 'gen') ->> 'ok' = 'true', 'ولا يشمل من له رقم');
