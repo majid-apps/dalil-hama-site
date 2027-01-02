@@ -1,5 +1,5 @@
--- دليل حماة — المسبحة: صاحب رقم «مشتاق للحبيب NN» يغيّر اسمه إلى «مشتاقة للحبيب NN» (والعكس) من خانة الاسم (طلب مجيد 2/1).
--- الرقم رقمه وحده (الجوال نفسه في المسجد نفسه)، وتنتقل معه صلواته. لا يُكتب رقم لغير صاحبه. آمنة للإعادة.
+-- دليل حماة — المسبحة: من «حور السحر» يكون الاسم بلا كتابة «مشتاقة للحبيب NN»، ومن «فرسان الفجر» «مشتاق للحبيب NN»،
+-- ولكلٍّ رقمه واسمه ولو على جوال واحد (أخ وأخت، طلب مجيد 2/1). الصفحة ترسل للأنثى 'مشتاقة للحبيب #'. التسلسل واحد. آمنة للإعادة.
 
 create or replace function public.tasbih_claim(p_device text, p_name text, p_mosque text default 'awf')
 returns jsonb language plpgsql security definer set search_path = public as $$
@@ -9,45 +9,30 @@ declare
   nm  text;
   cur text;
   n   bigint;
-  alt text;
+  her boolean := p_name = 'مشتاقة للحبيب #';
 begin
   if ms is null then return jsonb_build_object('error', 'mosque'); end if;
   if not tasbih.allow('tasbih_claim', 120) then return jsonb_build_object('error', 'rate'); end if;
   if dev is null then return jsonb_build_object('error', 'device'); end if;
 
-  if p_name = 'محب النبي #' then
+  if p_name = 'محب النبي #' or her then
     perform pg_advisory_xact_lock(hashtext('tasbih_guest:' || dev));   -- ضغطتان متزامنتان من الجوال نفسه: رقم واحد
     select x.name into nm from tasbih.names x
-     where x.mosque = ms and x.device = dev and x.name ~ '^(مشتاقة? للحبيب|محب النبي) [0-9]+$' order by x.last_active desc nulls last limit 1;
+     where x.mosque = ms and x.device = dev and x.name ~ case when her then '^مشتاقة للحبيب [0-9]+$' else '^(مشتاق للحبيب|محب النبي) [0-9]+$' end order by x.last_active desc nulls last limit 1;
     if nm is null then
       if not tasbih.allow('tasbih_guest', 40) then return jsonb_build_object('error', 'rate'); end if;
       loop   -- يتخطى رقماً أنشأه المدير أو الاستيراد في أي مسجد
         n := nextval('tasbih.lover_no');
-        nm := 'مشتاق للحبيب ' || case when n < 10 then '0' else '' end || n;
-        alt := replace(nm, 'مشتاق ', 'مشتاقة ');
-        exit when not exists (select 1 from tasbih.names x where x.name in (nm, alt))
-              and not exists (select 1 from tasbih.renamed r where r.old in (nm, alt));
+        nm := case when her then 'مشتاقة' else 'مشتاق' end || ' للحبيب ' || case when n < 10 then '0' else '' end || n;
+        exit when not exists (select 1 from tasbih.names x where x.name = nm)
+              and not exists (select 1 from tasbih.renamed r where r.old = nm);
       end loop;
       insert into tasbih.names (mosque, name, device) values (ms, nm, dev);
     end if;
     return jsonb_build_object('ok', true, 'name', nm, 'mosque', ms, 'guest', true);
   end if;
 
-  -- رقمه بالصيغة الأخرى: يُعاد تسمية سجله فتتبعه الأسابيع والإجمالي (on update cascade)
-  nm := tasbih.clean_name(p_name);
-  if nm ~ '^مشتاقة? للحبيب [0-9]+$' then
-    alt := case when nm like 'مشتاقة %' then replace(nm, 'مشتاقة ', 'مشتاق ') else replace(nm, 'مشتاق ', 'مشتاقة ') end;
-    if exists (select 1 from tasbih.names x where x.mosque = ms and x.name = alt and x.device = dev)
-       and not exists (select 1 from tasbih.names x where x.mosque = ms and x.name = nm) then
-      delete from tasbih.renamed where mosque = ms and old = nm;
-      update tasbih.names set name = nm where mosque = ms and name = alt;
-      insert into tasbih.renamed (mosque, old, new) values (ms, alt, nm)
-        on conflict (mosque, old) do update set new = excluded.new, at = now();
-      return jsonb_build_object('ok', true, 'name', nm, 'mosque', ms);
-    end if;
-  end if;
-
-  nm := tasbih.resolve(ms, nm);
+  nm := tasbih.resolve(ms, tasbih.clean_name(p_name));
   if nm is null or char_length(nm) > 30 then return jsonb_build_object('error', 'name'); end if;
   if not exists (select 1 from tasbih.names where mosque = ms and name = nm) then
     if not tasbih.ok_new_name(nm) then return jsonb_build_object('error', 'name'); end if;
