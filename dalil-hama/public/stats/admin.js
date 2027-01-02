@@ -43,7 +43,7 @@ export function mount(kit) {
       const each = await Promise.all(joined.map((m) => (m.id === d.mosque ? d : over(m.id))));
       const sum = (list, k) => list.reduce((t, x) => t + (Number(x[k]) || 0), 0);
       const week = d.current && d.current.start;
-      return { mosques: joined.length, names: sum(joined, 'names'), people: each.reduce((t, x) => t + (Number(((x.weeks || []).find((w) => w.start === week) || {}).people) || 0), 0), week: sum(joined, 'week'), total: Number(d.total) || 0 };
+      return { mosques: joined.filter((m) => m.id !== 'gen').length, /* «محبّو النبي» قائمة بلا مسجد */ names: sum(joined, 'names'), people: each.reduce((t, x) => t + (Number(((x.weeks || []).find((w) => w.start === week) || {}).people) || 0), 0), week: sum(joined, 'week'), total: Number(d.total) || 0 };
     } catch { return null; }
   }
 
@@ -145,27 +145,22 @@ export function mount(kit) {
       <table style="width:100%;border-collapse:collapse"><thead><tr class="muted"><th style="text-align:start;padding:4px 6px">الباب</th><th style="padding:4px 6px">${head}</th><th style="padding:4px 6px">منذ البداية</th></tr></thead><tbody>
       ${rows.map(([key, name, now, , sub]) => `<tr><td style="${cell}${sub ? ';padding-inline-start:22px' : ';font-weight:700'}">${name}</td><td style="${cell};text-align:center">${now === '' ? '' : now === null || now === undefined ? '—' : fmtNum(now)}</td><td style="${cell};text-align:center;font-weight:700;color:var(--brand)">${peak[key] ? fmtNum(peak[key]) : '—'}</td></tr>`).join('')}
       </tbody></table>${hint ? `<p class="muted" style="font-size:13px;margin:8px 0 0">${hint}</p>` : ''}</div>`;
-    // الأساسيات في أعلى الشاشة (طلب مجيد 1/1): رقم كبير لكل منها، ومعه عدد اليوم حيث يُعرف
+    // العداد الشامل في أعلى الشاشة مع زر نسخه للمجموعات (طلب مجيد 1/1 و2/1): رقم كبير لكل باب
     const rowOf = (key) => groups.flatMap((g) => g[1]).find((r) => r[0] === key) || [];
-    const basics = [['t_visit', '👀 زيارات الدليل', true], ['t_search', '🔎 عمليات البحث', true], ['approved', '📇 البطاقات المنشورة'], ['offers', '🔥 العروض السارية']];
-    const tiles = basics.map(([key, label, daily]) => {
-      const [, , now, ever] = rowOf(key); const n = daily ? ever : now;
-      return `<div class="panel" style="margin:0;padding:12px 8px;text-align:center"><div class="muted" style="font-size:13px">${label}</div><div style="font-size:26px;font-weight:700;color:var(--brand)">${n === null || n === undefined ? '—' : fmtNum(n)}</div>${daily && n !== undefined ? `<div class="muted" style="font-size:12px">اليوم ${fmtNum(now)}</div>` : ''}</div>`;
-    }).join('');
-    // عدادات الحملة وحدها في أعلى الشاشة مع زر نسخها للمجموعات (طلب مجيد 2/1)
-    const val = (key) => { const n = rowOf(key)[2]; return n === null || n === undefined ? '—' : fmtNum(n); };
-    const camp = [['📿 المسبحة', 'ts_names', 'مشترك', 'ts_mosques'], ['✨ التسبيحات', 'ts_total', 'تسبيحة'],
-      ['💪 فرسان الفجر', 'fj_boys', 'فارس', 'fj_boys_mosques'], ['🌙 حور السحر', 'fj_girls', 'مشتركة', 'fj_girls_mosques']];
-    const post = ['🌟 حملتنا بالأرقام 🌟', ...camp.map(([label, key, unit, ms]) => `${label}: ${val(key)} ${unit}${ms ? ` · 🕌 الجوامع: ${val(ms)}` : ''}`), 'https://dalil-hama.majid.cfd'].join('\n');
-    const campCard = `<div class="panel" style="margin-top:12px"><h2>🕌 عدادات الحملة</h2>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${camp.map(([label, key, unit, ms]) => `<div style="border:1px solid var(--line);border-radius:14px;padding:12px 8px;text-align:center">
-        <div class="muted" style="font-size:13px">${label}</div><div style="font-size:24px;font-weight:700;color:var(--brand)">${val(key)}</div>
+    const val = (key, col = 2) => { const n = rowOf(key)[col]; return n === null || n === undefined || n === '' ? '—' : fmtNum(n); };
+    // [الاسم، المفتاح، الوحدة، مفتاح عدد الجوامع، العمود (3 = منذ البداية)]
+    const main = [['📿 المسبحة', 'ts_names', 'مشترك', 'ts_mosques'], ['✨ التسبيحات', 'ts_total', 'تسبيحة'],
+      ['💪 فرسان الفجر', 'fj_boys', 'فارس', 'fj_boys_mosques'], ['🌙 حور السحر', 'fj_girls', 'مشتركة', 'fj_girls_mosques'],
+      ['📇 البطاقات', 'approved', 'بطاقة'], ['🔥 العروض', 'offers', 'عرض سارٍ'], ['👀 الزيارات', 't_visit', 'زيارة', '', 3], ['🔎 البحث', 't_search', 'عملية بحث', '', 3]];
+    const post = ['🌟 دليل حماة بالأرقام 🌟', ...main.map(([label, key, unit, ms, col]) => `${label}: ${val(key, col)} ${unit}${ms ? ` · 🕌 الجوامع: ${val(ms)}` : ''}`), 'https://dalil-hama.majid.cfd'].join('\n');
+    const mainCard = `<div class="panel" style="margin-top:12px"><h2>📊 العداد الشامل</h2>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${main.map(([label, key, unit, ms, col]) => `<div style="border:1px solid var(--line);border-radius:14px;padding:12px 8px;text-align:center">
+        <div class="muted" style="font-size:13px">${label}</div><div style="font-size:24px;font-weight:700;color:var(--brand)">${val(key, col)}</div>
         <div class="muted" style="font-size:12px">${ms ? `🕌 الجوامع: ${val(ms)}` : unit}</div></div>`).join('')}</div>
       <button class="btn btn-soft btn-block" type="button" data-copy style="margin-top:10px">📋 نسخ للمنشور</button></div>`;
     el.innerHTML = `<button class="btn btn-primary btn-block" type="button" data-again>🔄 تحديث الأعداد</button>
       <p class="muted" style="margin:8px 0 0">آخر تحديث: ${new Date().toLocaleTimeString('ar-SY-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}</p>
-      ${campCard}
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px">${tiles}</div>
+      ${mainCard}
       <div class="panel" style="margin-top:12px;text-align:center"><div class="muted">العدد الشامل منذ البداية حتى الآن</div>
         <div style="font-size:40px;font-weight:700;color:var(--brand)">${fmtNum(grand)}</div>
         <div class="muted" style="font-size:13px">${parts.map(([k, l]) => `${fmtNum(peak[k] || 0)} ${l}`).join(' + ')}</div></div>
